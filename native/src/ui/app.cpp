@@ -215,6 +215,7 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
     settings_.root = std::clamp(settings_.root, 0, static_cast<int>(roots_.size()) - 1);
 
     filters_ = {{"In Akeno spielbar", "playable"},
+                {"itch.io: ganzer Store", "itch-store"},
                 {"Alles", "all"},
                 {"RPG Maker", "rpgmaker"},
                 {"Kostenlos", "free"},
@@ -238,6 +239,7 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
                 {"Game Jolt", "provider:gamejolt"},
                 {"GOG", "provider:gog"},
                 {"Epic Games", "provider:epic"}};
+    itch_init(); // itch.io store (ui/store_itch.cpp)
     catalog_->refresh();
     sync_data();
 }
@@ -726,6 +728,8 @@ void App::itch_menu()
 {
     std::vector<MenuItem> items;
     const std::string file = fs::join(platform::data_dir(), "itch-api-key.txt");
+    items.push_back({"Mit dem Handy verbinden (QR, WLAN)", [this] { itch_connect(false); }});
+    items.push_back({"Bei itch.io per QR-Code anmelden", [this] { itch_connect(true); }});
     items.push_back({"Schlüssel aus Datei lesen", [this, file] {
                          const auto text = fs::read_file(file, 4096);
                          std::string error;
@@ -752,6 +756,7 @@ void App::itch_menu()
                              fs::remove_tree(itch_key_path());
                              itch_key_.clear();
                              catalog_->set_itch_key("");
+                             itch_key_changed();
                              toast("itch.io getrennt", "Der Schlüssel wurde von der Konsole gelöscht");
                          }});
     items.push_back({"Abbrechen", [] {}});
@@ -777,6 +782,7 @@ bool App::set_itch_key(const std::string &key, std::string &error)
     }
     itch_key_ = key;
     catalog_->set_itch_key(key);
+    itch_key_changed();
     return true;
 }
 
@@ -1144,6 +1150,8 @@ void App::press(Button button)
     }
     if (keyboard_)
         return press_keyboard(button);
+    if (itch_press(button)) // itch.io store, its detail pages and the connect screen
+        return;
     if (detail_ >= 0)
         return press_detail(button);
     if (button == Button::L1 || button == Button::R1)
@@ -1284,6 +1292,9 @@ void App::press_store(Button button)
             rebuild_store();
             store_focus_ = 0;
         }
+        else if ((button == Button::Right || button == Button::Cross) &&
+                 filters_[static_cast<std::size_t>(filter_)].key == "itch-store")
+            itch_enter();
         else if ((button == Button::Right || button == Button::Cross) && count > 0)
             filter_focus_ = false;
         else if (button == Button::Triangle)
@@ -1476,6 +1487,7 @@ void App::press_settings(Button button)
     else if (settings_focus_ == 2)
     {
         settings_.adult = !settings_.adult;
+        itch_store_->set_allow_adult(settings_.adult);
         toast("Jugendschutz", settings_.adult ? "Wird nach dem nächsten Start wirksam (Inhalte ab 18 sichtbar)"
                                               : "Inhalte für Erwachsene werden ausgeblendet");
     }
@@ -1629,6 +1641,8 @@ void App::press_keyboard(Button button)
         }
         return;
     }
+    if (itch_keyboard())
+        return;
     if (query_.size() > 40)
         query_.resize(40);
     filter_ = 0;
@@ -1685,6 +1699,7 @@ void App::update(float dt)
     time_ += dt;
     library_poll_ -= dt;
     sync_data();
+    itch_update(dt);
     images_->pump(platform::is_console() ? 2 : 6);
     images_->next_frame();
     fade_ = std::min(1.0f, fade_ + dt * 5);
@@ -1811,7 +1826,11 @@ float App::draw_glyph(Button button, float x, float y, float size)
         break;
     default:
     {
-        const char *label = button == Button::L1 ? "L1" : button == Button::R1 ? "R1" : "";
+        const char *label = button == Button::L1 ? "L1"
+                            : button == Button::R1 ? "R1"
+                            : button == Button::L2 ? "L2"
+                            : button == Button::R2 ? "R2"
+                                                   : "";
         gfx_.text(label, cx, cy - 11, 18, theme::text, Weight::Bold, Align::Center);
         break;
     }
@@ -2010,6 +2029,9 @@ void App::draw_hints()
     else if (keyboard_)
         hints = {{Button::Cross, "Eingeben"}, {Button::Square, "Löschen"}, {Button::Triangle, "Leerzeichen"},
                  {Button::Circle, "Fertig"}};
+    else if (itch_hints(hints))
+    {
+    }
     else if (detail_ >= 0)
         hints = {{Button::Cross, "Ausführen"}, {Button::Circle, "Zurück"}};
     else
@@ -2200,7 +2222,9 @@ void App::draw_store()
         gfx_.text(g.provider_label + " · " + (g.price.empty() ? "Kostenlos" : g.price), x + 4, yy + kStoreTile + 46, 17,
                   theme::muted, Weight::Regular, Align::Left, kStoreTile - 8);
     }
-    if (store_items_.empty())
+    if (filters_[static_cast<std::size_t>(filter_)].key == "itch-store")
+        draw_itch_teaser({410, kTop + 100, kWidth - 410 - kMargin, 420});
+    else if (store_items_.empty())
         gfx_.text(catalog_->refreshing() ? "Kataloge werden geladen …" : "Keine Treffer für diese Auswahl", 410,
                   kTop + 140, 28, theme::dim, Weight::Bold);
     gfx_.set_clip(nullptr);
@@ -2728,6 +2752,7 @@ std::vector<std::string> App::diagnose_lines() const
     }
     lines.push_back("Bibliothek: " + std::to_string(profiles_.size()) + " Spiele in " + library_root());
     lines.push_back(std::string("itch.io-Konto: ") + (itch_key_.empty() ? "nicht verbunden" : "verbunden"));
+    lines.push_back("itch.io-Store: " + itch_store_->status());
     lines.push_back("# Letzter Start über den ELF-Loader");
     const auto last = fs::read_file(fs::join(platform::data_dir(), "launch/last.log"), 16 * 1024);
     if (last && !last->empty())
@@ -2982,7 +3007,10 @@ void App::draw()
         draw_discover();
         break;
     case Tab::Store:
-        draw_store();
+        if (itch_active())
+            draw_itch_store();
+        else
+            draw_store();
         break;
     case Tab::Library:
         draw_library();
@@ -3007,6 +3035,7 @@ void App::draw()
     draw_top_bar();
     if (detail_ >= 0 && detail_ < static_cast<int>(games_.size()))
         draw_detail();
+    draw_itch_overlays();
     if (keyboard_)
         draw_keyboard();
     if (!qr_url_.empty())

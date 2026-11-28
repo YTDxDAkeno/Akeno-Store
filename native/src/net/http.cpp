@@ -114,6 +114,26 @@ Response Client::once(const std::string &url, const std::vector<std::pair<std::s
     return transport_->send(request, Sink(), nullptr);
 }
 
+Response Client::post(const std::string &url, const std::string &form,
+                      const std::vector<std::pair<std::string, std::string>> &headers, std::uint64_t limit)
+{
+    Response response;
+    if (!is_https_url(url))
+    {
+        response.error = "Only HTTPS addresses are allowed";
+        return response;
+    }
+    Request request;
+    request.url = url;
+    request.limit = limit;
+    request.headers = headers;
+    request.headers.emplace_back("Content-Type", "application/x-www-form-urlencoded");
+    request.headers.emplace_back("User-Agent", user_agent());
+    // An empty form still has to go out as a POST.
+    request.body = form.empty() ? std::string("_=") : form;
+    return transport_->send(request, Sink(), nullptr);
+}
+
 Response Client::get(const std::string &url, std::uint64_t limit, Cancel *cancel,
                      const std::vector<std::pair<std::string, std::string>> &headers)
 {

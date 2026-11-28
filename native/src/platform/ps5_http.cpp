@@ -106,7 +106,9 @@ class SceHttpTransport final : public Transport
         if (rc >= 0)
             rc = h.connection = sceHttpCreateConnectionWithURL(h.tmpl, request.url.c_str(), 0);
         if (rc >= 0)
-            rc = h.request = sceHttpCreateRequestWithURL(h.connection, 0, request.url.c_str(), 0);
+            // Method 0 is GET, 1 is POST (with the body's length as the content length).
+            rc = h.request = sceHttpCreateRequestWithURL(h.connection, request.body.empty() ? 0 : 1, request.url.c_str(),
+                                                         request.body.size());
         for (const auto &[name, value] : request.headers)
             if (rc >= 0 && name != "User-Agent")
                 rc = sceHttpAddRequestHeader(h.request, name.c_str(), value.c_str(), 0);
@@ -117,7 +119,8 @@ class SceHttpTransport final : public Transport
         if (rc >= 0 && cancel && cancel->requested.load())
             rc = -1;
         if (rc >= 0)
-            rc = sceHttpSendRequest(h.request, nullptr, 0);
+            rc = request.body.empty() ? sceHttpSendRequest(h.request, nullptr, 0)
+                                      : sceHttpSendRequest(h.request, request.body.data(), request.body.size());
         if (rc >= 0)
             rc = sceHttpGetStatusCode(h.request, &out.status);
         char *headers = nullptr;
