@@ -24,6 +24,25 @@ jobs=${BUILD_JOBS:-2}
 sources() {
     ls "$loader"/src/*.c
     echo "$glue/platform_akeno.c"
+    echo "$glue/run_akeno.c"
+}
+
+# cxx_runtime <out dir>: the GCC C++ runtime (libstdc++.so.6, libgcc_s.so.1) of this x86-64 Linux build machine, unmodified,
+# as PokeMMO Prospero ships it (scripts/runtime-libs.sh): the guest's /lib. GPL-3.0 with the GCC Runtime Library Exception.
+cxx_runtime() {
+    local out=$1 compiler=${GUEST_CC:-gcc}
+    mkdir -p "$out"
+    for library in libstdc++.so.6 libgcc_s.so.1; do
+        local source
+        source=$(readlink -f "$("$compiler" -print-file-name="$library" 2>/dev/null)" 2>/dev/null || true)
+        [[ -s $source ]] || source=$(readlink -f "/usr/lib/x86_64-linux-gnu/$library" 2>/dev/null || true)
+        [[ -s $source ]] || { echo "  (no $library on this machine: Linux games must bring their own C++ runtime)"; return 0; }
+        cp "$source" "$out/$library"
+    done
+    local version
+    version=$(dpkg-query -W -f='${Package} ${Version}\n' libstdc++6 libgcc-s1 2>/dev/null | tr '\n' ';' || true)
+    printf 'libstdc++.so.6 and libgcc_s.so.1: unmodified binaries of the build machine (%s).\nCopyright Free Software Foundation, Inc. GPL-3.0 with the GCC Runtime Library Exception 3.1.\nSource: https://gcc.gnu.org/ (distribution packages: their gcc source package).\n' \
+        "${version:-unknown}" >"$out/NOTICE.txt"
 }
 
 # compile <cc> <out dir> <flags...>: every source into <out dir>/obj, then the archive.
@@ -62,7 +81,8 @@ host)
     flags=(-std=gnu11 -O1 -g -fno-omit-frame-pointer -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -D_GNU_SOURCE -pthread)
     compile "$cc" "$out" "${flags[@]}"
     "$cc" "${flags[@]}" -I"$loader/include" -I"$glue" "$glue/run_host.c" "$out/libakeno-linux.a" -lz -lm -pthread -o "$out/akeno-linux-run"
-    echo "  $out/libakeno-linux.a, $out/akeno-linux-run"
+    cxx_runtime "$out/lib"
+    echo "  $out/libakeno-linux.a, $out/akeno-linux-run, $out/lib"
     ;;
 ps5)
     [[ $# -ge 3 ]] || { echo "usage: $0 ps5 <cc> <zlib include dir>" >&2; exit 2; }
@@ -70,7 +90,8 @@ ps5)
     out="$root/ps5"
     compile "$cc" "$out" -std=gnu11 -O2 -ffunction-sections -fdata-sections -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
         -I"$zlib"
-    echo "  $out/libakeno-linux.a"
+    cxx_runtime "$out/lib"
+    echo "  $out/libakeno-linux.a, $out/lib (the title's assets/linux/lib)"
     ;;
 check)
     fetch_upstream

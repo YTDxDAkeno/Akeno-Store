@@ -14,11 +14,17 @@ namespace akeno::play
 
 // Implemented in easyrpg.cpp when the EasyRPG runtime is compiled in.
 int run_easyrpg(const GameProfile &profile, std::string &error);
+// Implemented in linux_backend.cpp when the Linux runtime is compiled in.
+int run_linux(const GameProfile &profile, std::string &error);
 
 bool runtime_built(const std::string &runtime)
 {
 #ifdef AKENO_WITH_EASYRPG
     if (runtime == "easyrpg")
+        return true;
+#endif
+#ifdef AKENO_WITH_LINUX
+    if (runtime == "linux")
         return true;
 #endif
     (void)runtime;
@@ -46,6 +52,10 @@ int run(const std::string &id, std::string &error)
 #ifdef AKENO_WITH_EASYRPG
     if (profile->runtime == "easyrpg")
         return run_easyrpg(*profile, error);
+#endif
+#ifdef AKENO_WITH_LINUX
+    if (profile->runtime == "linux")
+        return run_linux(*profile, error);
 #endif
     error = "Die Akeno-Runtime \"" + profile->runtime + "\" ist in diesem Build nicht enthalten";
     return -1;

@@ -39,6 +39,7 @@ struct Provided
     bool loader = false; // the generic runtime (libc family, zlib, OpenAL)
     bool sdl2 = false;   // libSDL2-2.0.so.0 bridged to Akeno's own SDL2
     bool gl = false;     // SDL3, EGL, GLX/GL (PokeMMO's adapters over ps5-opengl)
+    bool cxx = false;    // libstdc++.so.6 and libgcc_s.so.1 shipped with Akeno (the guest's /lib); a bundled copy wins
 };
 Provided provided_by_build();
 

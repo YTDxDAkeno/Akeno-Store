@@ -25,7 +25,8 @@ LINUX ?= 1
 LINUX_LIB := build/linux/host/libakeno-linux.a
 LINUX_INPUTS := tools/linux-runtime.sh $(wildcard src/play/linux/*.c src/play/linux/*.h src/play/linux/loader/src/*.c src/play/linux/loader/include/*.h)
 ifeq ($(LINUX),1)
-RUNTIME_FLAGS += -DAKENO_WITH_LINUX=1 -Isrc/play/linux -Isrc/play/linux/loader/include
+RUNTIME_FLAGS += -DAKENO_WITH_LINUX=1 -Isrc/play/linux -Isrc/play/linux/loader/include \
+	-DAKENO_LINUX_CXX_DIR='"$(CURDIR)/build/linux/host/lib"'
 RUNTIME_LIBS += $(LINUX_LIB) -lz -lm
 endif
 # ---- end Linux runtime
@@ -34,7 +35,7 @@ ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
 	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/platform/host.cpp src/platform/host_http.cpp
-UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp
+UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp src/play/linux_backend.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c

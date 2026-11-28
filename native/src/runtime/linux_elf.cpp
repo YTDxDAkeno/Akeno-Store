@@ -298,6 +298,10 @@ Provided provided_by_build()
 #ifdef AKENO_LINUX_GL
     p.gl = true;
 #endif
+#ifdef AKENO_LINUX_CXX_DIR
+    p.cxx = p.loader && fs::is_file(fs::join(AKENO_LINUX_CXX_DIR, "libstdc++.so.6")) &&
+            fs::is_file(fs::join(AKENO_LINUX_CXX_DIR, "libgcc_s.so.1"));
+#endif
     return p;
 }
 
@@ -409,6 +413,11 @@ Check check_program(const std::string &program, const std::string &game_root, co
                     queue.push_back({name, item.name, dir, found->runpath});
                 break;
             }
+        }
+        if (library.source == Source::Missing && provided.cxx && (item.name == "libstdc++.so.6" || item.name == "libgcc_s.so.1"))
+        {
+            library.source = Source::Runtime; // not bundled: the copy Akeno ships (GCC runtime, the guest's /lib)
+            library.note = "C++-Laufzeit aus Akenos Titel";
         }
         if (library.source == Source::Missing)
         {
