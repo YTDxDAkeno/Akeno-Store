@@ -131,6 +131,18 @@ int main(int argc, char **argv)
         if (request.game.empty() && request.returned.empty())
             request.game = file.game;
     }
+#ifdef AKENO_WITH_GL
+    // --- GL foundation: the GPU diagnostic from Diagnose (fresh process, before any SDL video) ---
+    if (request.gl_test)
+    {
+        std::string error;
+        play::run_gl_test(error);
+        if (request.from_hub)
+            platform::restart({});
+        platform::quit();
+    }
+    // --- end GL foundation ---
+#endif
     if (!request.game.empty())
     {
         std::string error;

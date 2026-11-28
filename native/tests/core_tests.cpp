@@ -465,6 +465,19 @@ static void test_runtime_detection()
         fs::write_atomic(fs::join(dir, name), data);
         return fs::join(dir, name);
     };
+    // RPG Maker XP / VX / VX Ace (mkxp-z): Data/Scripts or the encrypted archive; mkxp.json names mkxp-z games.
+    for (const auto &[file, engine] : std::vector<std::pair<std::string, std::string>>{
+             {"Data/Scripts.rxdata", "rpgmakerxp"}, {"Game.rgss2a", "rpgmakervx"}, {"Game.rgss3a", "rpgmakervxace"}})
+    {
+        const std::string game = fs::join(dir, "rgss-" + engine);
+        fs::make_dirs(fs::join(game, "Data"));
+        fs::write_atomic(fs::join(game, "Game.ini"), "[Game]\nLibrary=RGSS.dll\n");
+        fs::write_atomic(fs::join(game, file), "x");
+        const Detection d = detect_game(game);
+        CHECK(d.engine == engine && d.runtime == "mkxpz" && d.root == game);
+    }
+    fs::write_atomic(fs::join(dir, "rgss-rpgmakerxp/mkxp.json"), "{}");
+    CHECK(detect_game(fs::join(dir, "rgss-rpgmakerxp")).engine_name == "RPG Maker XP (mkxp-z)");
     const Detection nes = detect_game(write("game.nes", std::string("NES\x1a", 4) + std::string(100, 0)));
     CHECK(nes.engine == "rom" && nes.runtime == "retro" && !nes.playable && !nes.advice.empty());
     CHECK(detect_game(write("mario.z64", std::string("\x80\x37\x12\x40", 4) + std::string(100, 0))).format ==
@@ -779,6 +792,10 @@ static void test_library_install()
     char bad1[] = "--play=../../etc";
     char *argv2[] = {arg0, bad1};
     CHECK(play::parse_arguments(2, argv2).game.empty());
+    char gl[] = "--gl-test";
+    char *argv3[] = {arg0, gl, arg2};
+    const play::Request gl_request = play::parse_arguments(3, argv3);
+    CHECK(gl_request.gl_test && gl_request.from_hub && gl_request.game.empty() && !request.gl_test);
     CHECK(play::play_arguments("x", true) == std::vector<std::string>({"--play=x", "--from-hub"}));
     CHECK(play::parse_handover("my-game\n1000\n", 1030).game == "my-game");
     CHECK(play::parse_handover("my-game\n1000\n", 1100).game.empty()); // older than a minute
