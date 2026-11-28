@@ -24,8 +24,9 @@ struct GameProfile
     std::string runtime;     // integrated runtime id (easyrpg, ...)
     std::string folder;      // the game's files (absolute)
     std::string saves;       // where the runtime writes saves (absolute)
-    // Windows games: the program to run and where it starts, relative to `folder` ("Game.exe",
-    // "bin/Game.exe"; workdir "" is the program's folder), and its command-line arguments.
+    // Windows and Linux games: the program to run and where it starts, relative to `folder`
+    // ("Game.exe", "bin/Game.exe", "Game.x86_64"; workdir "" is the program's folder), and its
+    // command-line arguments. Empty program: the runtime finds it in the folder.
     std::string program;
     std::string workdir;
     std::string arguments;

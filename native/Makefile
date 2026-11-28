@@ -26,6 +26,16 @@ WINE ?= 0
 ifeq ($(WINE),1)
 RUNTIME_FLAGS += -DAKENO_WITH_WINE=1
 endif
+# ---- Linux x86-64 runtime (src/play/linux, built by tools/linux-runtime.sh). LINUX=0 builds the hub without it.
+LINUX ?= 1
+LINUX_LIB := build/linux/host/libakeno-linux.a
+LINUX_INPUTS := tools/linux-runtime.sh $(wildcard src/play/linux/*.c src/play/linux/*.h src/play/linux/loader/src/*.c src/play/linux/loader/include/*.h)
+ifeq ($(LINUX),1)
+RUNTIME_FLAGS += -DAKENO_WITH_LINUX=1 -Isrc/play/linux -Isrc/play/linux/loader/include \
+	-DAKENO_LINUX_CXX_DIR='"$(CURDIR)/build/linux/host/lib"'
+RUNTIME_LIBS += $(LINUX_LIB) -lz -lm
+endif
+# ---- end Linux runtime
 ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_CFLAGS) -DAKENO_HOST=1 -DAKENO_ASSET_DIR='"$(CURDIR)/assets"' $(RUNTIME_FLAGS) $(CXXFLAGS)
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
@@ -33,7 +43,7 @@ CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/ins
 	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
-	src/play/windows_backend.cpp
+	src/play/windows_backend.cpp src/play/linux_backend.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c
@@ -42,16 +52,23 @@ obj = $(patsubst %,$(BUILD)/obj/%.o,$(1))
 CORE_OBJECTS := $(call obj,$(CORE_SOURCES)) $(call obj,$(THIRD_PARTY))
 UI_OBJECTS := $(call obj,$(UI_SOURCES))
 
-.PHONY: all test app clean screenshots
+.PHONY: all test app clean screenshots linux-test
 all: app
 
 app: $(BUILD)/akeno
 
-$(BUILD)/akeno: $(CORE_OBJECTS) $(UI_OBJECTS) $(if $(RUNTIME_LIBS),$(EASYRPG_LIB))
+$(BUILD)/akeno: $(CORE_OBJECTS) $(UI_OBJECTS) $(if $(filter 1,$(EASYRPG)),$(EASYRPG_LIB)) $(if $(filter 1,$(LINUX)),$(LINUX_LIB))
 	$(CXX) $(CORE_OBJECTS) $(UI_OBJECTS) $(RUNTIME_LIBS) $(SDL_LIBS) $(CURL_LIBS) -pthread -o $@
 
 $(EASYRPG_LIB): tools/easyrpg.sh src/play/easyrpg/akeno_easyrpg.cpp
 	bash tools/easyrpg.sh host
+
+$(LINUX_LIB): $(LINUX_INPUTS)
+	bash tools/linux-runtime.sh host
+
+# Real Linux programs (C with pthreads/files/dlopen, C++ with a bundled libstdc++) through the runtime on this PC.
+linux-test: $(LINUX_LIB)
+	bash tests/linux/run.sh
 
 $(BUILD)/akeno-tests: $(CORE_OBJECTS) $(call obj,tests/core_tests.cpp)
 	$(CXX) $^ $(CURL_LIBS) -pthread -o $@

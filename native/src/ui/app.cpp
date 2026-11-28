@@ -1057,7 +1057,7 @@ void App::local_menu(const LocalGame &game)
             if (p.folder == (d.root.empty() ? game.path : d.root))
                 existing = p;
         const LocalGame copy = game;
-        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + ".";
+        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + "." + (d.note.empty() ? "" : "\n" + d.note);
         const auto make = [this, copy]() -> std::optional<GameProfile> {
             for (const GameProfile &p : profiles_)
                 if (p.folder == (copy.detection.root.empty() ? copy.path : copy.detection.root))
@@ -1068,9 +1068,10 @@ void App::local_menu(const LocalGame &game)
             profile.engine = copy.detection.engine;
             profile.runtime = copy.detection.runtime;
             profile.folder = copy.detection.root.empty() ? copy.path : copy.detection.root;
-            // Windows (runtime "windows"): the program to run inside its folder; a bare .exe starts in its own folder.
-            if (!copy.detection.program.empty())
-                profile.program = fs::leaf(copy.detection.program);
+            // Windows and Linux: the program to run, relative to the game's folder (Windows: its own folder, so the
+            // name; Linux: "bin/game" is possible); a bare .exe starts in its own folder.
+            if (copy.detection.program.size() > profile.folder.size() + 1)
+                profile.program = copy.detection.program.substr(profile.folder.size() + 1);
             else if (copy.detection.runtime == "windows" && fs::is_file(copy.path))
             {
                 profile.folder = fs::parent(copy.path);

@@ -15,6 +15,7 @@
 #include "play/wine_launch.hpp"
 #include "platform/platform.hpp"
 #include "runtime/launch.hpp"
+#include "runtime/linux_elf.hpp"
 #include "runtime/runtimes.hpp"
 #include "stores/catalog.hpp"
 #include "stores/github.hpp"
@@ -1519,6 +1520,244 @@ static void test_compat_db()
 }
 
 // ---------------------------------------------------------------------------------------
+// Linux runtime: ELF check (DT_NEEDED, RUNPATH, format)
+
+namespace
+{
+struct ElfSpec
+{
+    unsigned type = 3;      // ET_DYN
+    unsigned machine = 62;  // x86-64
+    bool interp = true;
+    bool tls = false;
+    std::vector<std::string> needed;
+    std::string runpath;
+    std::string interpreter = "/lib64/ld-linux-x86-64.so.2";
+};
+void put(std::string &out, std::size_t at, std::uint64_t value, int bytes)
+{
+    if (out.size() < at + bytes)
+        out.resize(at + bytes, '\0');
+    for (int i = 0; i < bytes; ++i)
+        out[at + i] = static_cast<char>((value >> (8 * i)) & 0xff);
+}
+// A minimal ELF64 file: header, program headers (one PT_LOAD over the whole file at vaddr 0, PT_DYNAMIC, optional
+// PT_INTERP and PT_TLS), the interpreter string, the dynamic section and its string table.
+std::string make_elf(const ElfSpec &spec)
+{
+    std::string strings(1, '\0');
+    const auto add = [&](const std::string &text) {
+        const std::size_t at = strings.size();
+        strings += text;
+        strings += '\0';
+        return at;
+    };
+    std::vector<std::size_t> needed;
+    for (const std::string &name : spec.needed)
+        needed.push_back(add(name));
+    const std::size_t runpath = spec.runpath.empty() ? 0 : add(spec.runpath);
+    const unsigned phnum = 2 + (spec.interp ? 1 : 0) + (spec.tls ? 1 : 0);
+    const std::size_t interp_at = 64 + phnum * 56, dynamic_at = (interp_at + spec.interpreter.size() + 1 + 15) / 16 * 16;
+    const std::size_t entries = needed.size() + 3 + (runpath ? 1 : 0);
+    const std::size_t strings_at = dynamic_at + entries * 16, total = strings_at + strings.size();
+    std::string out;
+    out.assign("\x7f" "ELF", 4);
+    put(out, 4, 2, 1);
+    put(out, 5, 1, 1);
+    put(out, 6, 1, 1);
+    put(out, 16, spec.type, 2);
+    put(out, 18, spec.machine, 2);
+    put(out, 20, 1, 4);
+    put(out, 32, 64, 8);
+    put(out, 52, 64, 2);
+    put(out, 54, 56, 2);
+    put(out, 56, phnum, 2);
+    std::size_t ph = 64;
+    const auto program_header = [&](std::uint32_t type, std::uint64_t offset, std::uint64_t size) {
+        put(out, ph, type, 4);
+        put(out, ph + 4, 4, 4);
+        put(out, ph + 8, offset, 8);
+        put(out, ph + 16, offset, 8);
+        put(out, ph + 24, offset, 8);
+        put(out, ph + 32, size, 8);
+        put(out, ph + 40, size, 8);
+        put(out, ph + 48, type == 1 ? 0x1000 : 8, 8);
+        ph += 56;
+    };
+    program_header(1, 0, total);
+    program_header(2, dynamic_at, entries * 16);
+    if (spec.interp)
+        program_header(3, interp_at, spec.interpreter.size() + 1);
+    if (spec.tls)
+        program_header(7, 0, 16);
+    if (spec.interp)
+    {
+        put(out, interp_at + spec.interpreter.size(), 0, 1); // the terminating NUL (grows the file)
+        out.replace(interp_at, spec.interpreter.size(), spec.interpreter);
+    }
+    std::size_t at = dynamic_at;
+    const auto dyn = [&](std::uint64_t tag, std::uint64_t value) {
+        put(out, at, tag, 8);
+        put(out, at + 8, value, 8);
+        at += 16;
+    };
+    for (std::size_t offset : needed)
+        dyn(1, offset);
+    if (runpath)
+        dyn(29, runpath);
+    dyn(5, strings_at);
+    dyn(10, strings.size());
+    dyn(0, 0);
+    out.resize(strings_at);
+    out += strings;
+    return out;
+}
+} // namespace
+
+static void test_linux_elf()
+{
+    using namespace akeno::linuxelf;
+    const std::string dir = temp_dir("linux");
+    const std::string game = fs::join(dir, "game");
+    fs::make_dirs(fs::join(game, "bin"));
+    fs::make_dirs(fs::join(game, "lib"));
+    fs::make_dirs(fs::join(dir, "outside"));
+    Provided loader;
+    loader.loader = true;
+
+    // DT_NEEDED and RUNPATH are read in order, from the string table the dynamic section names.
+    ElfSpec program;
+    program.needed = {"libc.so.6", "libfoo.so.1", "libopenal.so.1"};
+    program.runpath = "$ORIGIN/../lib:/usr/lib";
+    const std::string program_path = fs::join(game, "bin/spiel");
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    std::string error;
+    auto info = read_elf(program_path, error);
+    CHECK(info && info->x86_64 && info->type == 3 && info->interpreter && !info->tls);
+    CHECK(info && info->interpreter_path == "/lib64/ld-linux-x86-64.so.2");
+    CHECK(info && info->needed == std::vector<std::string>({"libc.so.6", "libfoo.so.1", "libopenal.so.1"}));
+    CHECK(info && info->runpath == std::vector<std::string>({"$ORIGIN/../lib", "/usr/lib"}));
+
+    // Bundled libraries are found through $ORIGIN and followed recursively; OpenAL is Akeno's own.
+    ElfSpec foo;
+    foo.interp = false;
+    foo.needed = {"libm.so.6", "libbar.so"};
+    CHECK(fs::write_atomic(fs::join(game, "lib/libfoo.so.1"), make_elf(foo)));
+    ElfSpec bar;
+    bar.interp = false;
+    bar.needed = {"libc.so.6"};
+    CHECK(fs::write_atomic(fs::join(game, "lib/libbar.so"), make_elf(bar)));
+    Check check = check_program(program_path, game, loader);
+    CHECK(check.verdict == Verdict::Ready);
+    CHECK(check.library_dirs == std::vector<std::string>({"lib"}));
+    std::map<std::string, Source> sources;
+    for (const linuxelf::Library &library : check.libraries)
+        sources[library.name] = library.source;
+    CHECK(sources["libc.so.6"] == Source::Runtime && sources["libm.so.6"] == Source::Runtime);
+    CHECK(sources["libfoo.so.1"] == Source::Bundled && sources["libbar.so"] == Source::Bundled);
+    CHECK(sources["libopenal.so.1"] == Source::Virtual);
+    CHECK(check.summary.find("experimentell") != std::string::npos);
+
+    // A missing desktop library makes it experimental; missing OpenGL or C++ runtime refuses it.
+    program.needed = {"libc.so.6", "libX11.so.6"};
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    check = check_program(program_path, game, loader);
+    CHECK(check.verdict == Verdict::Experimental && check.summary.find("libX11.so.6") != std::string::npos);
+    program.needed = {"libc.so.6", "libX11.so.6", "libGL.so.1"};
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    check = check_program(program_path, game, loader);
+    CHECK(check.verdict == Verdict::Unsupported && !check.problems.empty() && starts_with(check.problems.front(), "libGL.so.1"));
+    Provided with_gl = loader;
+    with_gl.gl = true;
+    program.needed = {"libc.so.6", "libGL.so.1", "libSDL3.so.0"};
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    CHECK(check_program(program_path, game, with_gl).verdict == Verdict::Ready);
+    CHECK(check_program(program_path, game, loader).verdict == Verdict::Unsupported);
+    program.needed = {"libc.so.6", "libstdc++.so.6"};
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    CHECK(check_program(program_path, game, loader).verdict == Verdict::Unsupported);
+    ElfSpec stdcxx;
+    stdcxx.interp = false;
+    stdcxx.needed = {"libm.so.6", "libc.so.6"};
+    CHECK(fs::write_atomic(fs::join(game, "lib/libstdc++.so.6"), make_elf(stdcxx)));
+    CHECK(check_program(program_path, game, loader).verdict == Verdict::Ready); // bundled C++ runtime
+
+    // $ORIGIN must not lead out of the game folder.
+    CHECK(fs::write_atomic(fs::join(dir, "outside/libevil.so"), make_elf(bar)));
+    program.needed = {"libc.so.6", "libevil.so"};
+    program.runpath = "$ORIGIN/../../outside";
+    CHECK(fs::write_atomic(program_path, make_elf(program)));
+    check = check_program(program_path, game, loader);
+    CHECK(check.verdict == Verdict::Experimental && check.library_dirs.empty());
+
+    // Formats the runtime cannot load.
+    ElfSpec bad = program;
+    bad.needed = {"libc.so.6"};
+    bad.runpath.clear();
+    bad.type = 2; // ET_EXEC
+    CHECK(fs::write_atomic(program_path, make_elf(bad)));
+    check = check_program(program_path, game, loader);
+    CHECK(check.verdict == Verdict::Unsupported && check.summary.find("PIE") != std::string::npos);
+    bad.type = 3;
+    bad.tls = true;
+    CHECK(fs::write_atomic(program_path, make_elf(bad)));
+    CHECK(check_program(program_path, game, loader).summary.find("PT_TLS") != std::string::npos);
+    bad.tls = false;
+    bad.machine = 183; // AArch64
+    CHECK(fs::write_atomic(program_path, make_elf(bad)));
+    CHECK(check_program(program_path, game, loader).verdict == Verdict::Unsupported);
+    bad.machine = 62;
+    bad.interp = false; // a library
+    CHECK(fs::write_atomic(program_path, make_elf(bad)));
+    CHECK(check_program(program_path, game, loader).summary.find("Bibliothek") != std::string::npos);
+    bad.interp = true;
+    bad.interpreter = "/lib/ld-musl-x86_64.so.1";
+    CHECK(fs::write_atomic(program_path, make_elf(bad)));
+    CHECK(check_program(program_path, game, loader).summary.find("glibc") != std::string::npos);
+    CHECK(!read_elf(fs::join(game, "missing"), error) && !read_elf(fs::join(dir, "outside"), error));
+
+    // The main program of a folder: an executable, not a library; .x86_64 names win.
+    ElfSpec plain;
+    plain.needed = {"libc.so.6"};
+    const std::string folder = fs::join(dir, "folder");
+    fs::make_dirs(fs::join(folder, "data"));
+    CHECK(fs::write_atomic(fs::join(folder, "helper"), make_elf(plain)));
+    CHECK(fs::write_atomic(fs::join(folder, "Spiel.x86_64"), make_elf(plain)));
+    CHECK(fs::write_atomic(fs::join(folder, "libengine.so"), make_elf(foo)));
+    CHECK(fs::write_atomic(fs::join(folder, "data/readme.txt"), "text"));
+    CHECK(find_program(folder) == fs::join(folder, "Spiel.x86_64"));
+    CHECK(find_program(fs::join(folder, "data")).empty());
+#ifdef AKENO_WITH_LINUX
+    const Detection detected = detect_game(folder);
+    CHECK(detected.engine == "linux-elf" && detected.runtime == "linux" && detected.playable);
+    CHECK(detected.program == fs::join(folder, "Spiel.x86_64") && !detected.note.empty() && detected.root == folder);
+    CHECK(runtime_integrated("linux"));
+#endif
+
+    // The profile keeps the program relative to the game folder and refuses paths that leave it.
+    GameProfile profile;
+    profile.id = "linux-test";
+    profile.title = "Linux-Test";
+    profile.runtime = "linux";
+    profile.folder = "/data/akeno/library/linux-test/game";
+    profile.saves = "/data/akeno/library/linux-test/saves";
+    profile.program = "bin/spiel";
+    GameProfile back;
+    CHECK(parse_profile(profile_json(profile), back) && back.program == "bin/spiel");
+    for (const char *unsafe : {"../spiel", "/bin/sh", "bin/../../x", ".."})
+    {
+        profile.program = unsafe;
+        CHECK(!parse_profile(profile_json(profile), back));
+    }
+
+    // A real program: this test binary.
+    info = read_elf("/proc/self/exe", error);
+    CHECK(info && info->x86_64 && info->interpreter &&
+          std::find(info->needed.begin(), info->needed.end(), "libc.so.6") != info->needed.end());
+    fs::remove_tree(dir);
+}
+
+// ---------------------------------------------------------------------------------------
 // Windows runtime: the main program of a game folder, profile fields, the start in Wine.
 static void test_windows_runtime()
 {
@@ -1678,6 +1917,7 @@ int main()
     test_components();
     test_windows_runtime();
     test_compat_db();
+    test_linux_elf();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

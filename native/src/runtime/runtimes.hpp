@@ -43,7 +43,7 @@ struct Detection
     std::string evidence;    // what was read to decide
     std::string runtime;     // the Akeno runtime that runs it, empty when none is designed
     std::string root;        // for folders: where the game itself starts (e.g. the folder with RPG_RT.ldb)
-    std::string program;     // Windows games: the main program (absolute path, inside root)
+    std::string program;     // Windows and Linux games: the main program (absolute path, inside root)
     bool playable = false;   // that runtime is integrated in this build
     std::string advice;      // when not playable: why, and what is missing
     // Own dumps: what the header says, so Akeno can find the native port or recompilation
@@ -51,6 +51,7 @@ struct Detection
     std::string platform;   // n64, gamecube, wii, ps2, psx, psp, gba, nds, xbox, xbox360, switch, nes, snes ...
     std::string game_id;    // N64/GBA/NDS game code, GameCube/Wii ID, PS1/PS2/PSP serial (SLUS-21590)
     std::string game_title; // the title stored in the header, when there is one
+    std::string note;        // playable with a caveat (linux-elf: what the library check found)
 };
 
 // Recomp/port entries in the catalog that name this original (platform + title or serial),
