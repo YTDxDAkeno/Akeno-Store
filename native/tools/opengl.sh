@@ -81,8 +81,12 @@ build_ps5() {
     local out="$root/ps5"
     mkdir -p "$out/stubs"
     # Upstream's sdk-gl46 target without the host compiler tests (`make test-compiler`,
-    # AKENO_GL_TESTS=1 runs them) and with the Mesa patch already applied by fetch().
-    if [[ ${AKENO_GL_TESTS:-0} == 1 ]]; then (cd "$gl" && bash toolchain/build-opengnm-psbc.sh); fi
+    # AKENO_GL_TESTS=1 runs them) and with the Mesa patch already applied by fetch(). The host
+    # compiler build also generates the format tables and packet headers the PS5 build needs.
+    if [[ ! -f $root/.psbc-host ]]; then
+        (cd "$gl" && bash toolchain/build-opengnm-psbc.sh)
+        touch "$root/.psbc-host"
+    fi
     (cd "$gl" && bash toolchain/build-opengnm-psbc-ps5.sh --if-needed)
     local mesa_script="$gl/toolchain/build-mesa-ps5.akeno.sh"
     sed 's|^bash "$project_dir/toolchain/apply-mesa-ps5-patch.sh".*$|: # patch applied by Akeno opengl.sh|' \
