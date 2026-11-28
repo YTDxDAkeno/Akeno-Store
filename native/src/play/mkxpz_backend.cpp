@@ -13,6 +13,7 @@
 #include "yyjson.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -94,8 +95,17 @@ int run_mkxpz(const GameProfile &profile, std::string &error)
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addchdir_np(&actions, config.c_str());
+    // On Linux mkxp-z starts in $SRCDIR (else next to its binary) and reads mkxp.json there.
+    std::vector<std::string> variables{"SRCDIR=" + config};
+    for (char **variable = environ; *variable; ++variable)
+        if (std::strncmp(*variable, "SRCDIR=", 7) != 0)
+            variables.emplace_back(*variable);
+    std::vector<char *> envp;
+    for (std::string &variable : variables)
+        envp.push_back(variable.data());
+    envp.push_back(nullptr);
     pid_t pid = 0;
-    const int rc = posix_spawn(&pid, AKENO_MKXPZ_BIN, &actions, nullptr, argv.data(), environ);
+    const int rc = posix_spawn(&pid, AKENO_MKXPZ_BIN, &actions, nullptr, argv.data(), envp.data());
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0)
     {

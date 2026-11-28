@@ -19,35 +19,34 @@ game="$work/game"
 mkdir -p "$game/Data" "$work/data/library/mkxpz-test"
 
 printf '[Game]\r\nLibrary=RGSS102E.dll\r\nScripts=Data\\Scripts.rxdata\r\nTitle=Akeno mkxp-z Test\r\nRTP1=\r\n' >"$game/Game.ini"
-ruby -rzlib -e '
-code = <<~RUBY
-  result = "nicht gelaufen"
-  begin
-    sprite = Sprite.new
-    sprite.bitmap = Bitmap.new(640, 480)
-    sprite.bitmap.fill_rect(0, 0, 640, 480, Color.new(0, 0, 255))
-    sprite.bitmap.fill_rect(100, 100, 200, 200, Color.new(255, 128, 0))
-    30.times { Graphics.update }
-    shot = Graphics.snap_to_bitmap
-    inner = shot.get_pixel(200, 200)
-    outer = shot.get_pixel(20, 20)
-    ok = inner.red == 255 && inner.green == 128 && inner.blue == 0 && outer.blue == 255 && outer.red == 0
-    result = "RGSS #{$RGSS_VERSION rescue "?"} Ruby #{RUBY_VERSION} innen #{inner.red},#{inner.green},#{inner.blue} " \
-             "aussen #{outer.red},#{outer.green},#{outer.blue} " + (ok ? "bestanden" : "falsch")
-  rescue Exception => e
-    result = "Fehler: #{e.class}: #{e.message}"
-  end
-  File.open("akeno-mkxpz-test.txt", "w") { |f| f.write(result + "\n") }
-  exit
+cat >"$work/main.rb" <<'RUBY'
+result = "nicht gelaufen"
+begin
+  sprite = Sprite.new
+  sprite.bitmap = Bitmap.new(640, 480)
+  sprite.bitmap.fill_rect(0, 0, 640, 480, Color.new(0, 0, 255))
+  sprite.bitmap.fill_rect(100, 100, 200, 200, Color.new(255, 128, 0))
+  30.times { Graphics.update }
+  shot = Graphics.snap_to_bitmap
+  inner = shot.get_pixel(200, 200)
+  outer = shot.get_pixel(20, 20)
+  ok = inner.red == 255 && inner.green == 128 && inner.blue == 0 && outer.blue == 255 && outer.red == 0
+  result = "RGSS #{$RGSS_VERSION rescue "?"} Ruby #{RUBY_VERSION} innen #{inner.red},#{inner.green},#{inner.blue} " \
+           "aussen #{outer.red},#{outer.green},#{outer.blue} " + (ok ? "bestanden" : "falsch")
+rescue Exception => e
+  result = "Fehler: #{e.class}: #{e.message}"
+end
+File.open("akeno-mkxpz-test.txt", "w") { |f| f.write(result + "\n") }
+exit
 RUBY
-File.binwrite(ARGV[0], Marshal.dump([[1, "Main", Zlib::Deflate.deflate(code)]]))
-' "$game/Data/Scripts.rxdata"
+ruby -rzlib -e 'File.binwrite(ARGV[1], Marshal.dump([[1, "Main", Zlib::Deflate.deflate(File.read(ARGV[0]))]]))' \
+    "$work/main.rb" "$game/Data/Scripts.rxdata"
 
 cat >"$work/data/library/mkxpz-test/profile.json" <<EOF
 {"schema":1,"id":"mkxpz-test","title":"Akeno mkxp-z Test","engine":"rpgmakerxp","runtime":"mkxpz",
  "folder":"$game","saves":"$work/data/library/mkxpz-test/saves","source":"import","installed":1}
 EOF
-AKENO_DATA_DIR="$work/data" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$akeno" --play=mkxpz-test >"$work/log.txt" 2>&1 || true
+ALSOFT_DRIVERS=null AKENO_DATA_DIR="$work/data" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$akeno" --play=mkxpz-test >"$work/log.txt" 2>&1 || true
 grep -E "\[play\]" "$work/log.txt" || true
 if [[ ! -f $game/akeno-mkxpz-test.txt ]]; then
     tail -20 "$work/log.txt"

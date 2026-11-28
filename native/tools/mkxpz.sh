@@ -62,14 +62,23 @@ build_host() {
             -DSDLSOUND_BUILD_STATIC=ON -DSDLSOUND_BUILD_TEST=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON >"$root/sdl_sound.log"
         ninja -C "$root/build-sdl_sound" -j"$jobs" install >>"$root/sdl_sound.log"
     fi
+    # mkxp-z 2.4.2 links GNU libiconv/libcharset on Linux; glibc has iconv_open built in and
+    # libcharset is not used, so empty archives satisfy the lookup.
+    local lib
+    for lib in iconv charset; do [[ -f $prefix/lib/lib$lib.a ]] || ar rc "$prefix/lib/lib$lib.a"; done
+    # The pinned meson (shared with tools/opengl.sh).
+    local venv="$native/build/opengl/venv"
+    [[ -x $venv/bin/meson ]] || { python3 -m venv "$venv" && "$venv/bin/pip" install -q meson==1.10.1; }
+    export PATH="$venv/bin:$PATH"
     export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-    local build="$root/build-host"
-    [[ -f $build/build.ninja ]] || meson setup "$build" "$src/mkxp-z" --buildtype=release -Dmri_version=3.1 \
-        -Dcpp_args="-I$prefix/include" -Dcpp_link_args="-L$prefix/lib -Wl,-rpath,$prefix/lib" >"$root/mkxpz-configure.log" ||
+    # Inside the source tree: the embedded assets are named after their path relative to it.
+    local build="$src/mkxp-z/build-akeno"
+    [[ -f $build/build.ninja ]] || meson setup "$build" "$src/mkxp-z" --buildtype=release -Dmri_version=3.1 -Dshared_fluid=false -Dstatic_executable=false \
+        -Dcpp_args="-I$prefix/include -I$prefix/include/SDL2" -Dcpp_link_args="-L$prefix/lib -Wl,-rpath,$prefix/lib -Wl,--no-as-needed -ltheoradec" >"$root/mkxpz-configure.log" ||
         { tail -30 "$root/mkxpz-configure.log"; exit 1; }
     ninja -C "$build" -j"$jobs" >"$root/mkxpz-build.log" || { grep -m5 -B2 -A8 "error" "$root/mkxpz-build.log"; exit 1; }
     mkdir -p "$prefix/bin"
-    cp "$build/mkxp-z" "$prefix/bin/mkxp-z" 2>/dev/null || cp "$build"/mkxp-z.* "$prefix/bin/mkxp-z"
+    cp "$build/mkxp-z.x86_64" "$prefix/bin/mkxp-z"
     echo "mkxp-z: $prefix/bin/mkxp-z"
 }
 
