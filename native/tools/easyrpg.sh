@@ -204,7 +204,8 @@ compile_all() {
 player_sources() {
     # The Player's portable sources (its CMake list) plus the SDL2 screen and audio backends.
     grep -oE "src/[A-Za-z0-9_/]+\.cpp" "$src/player/CMakeLists.txt" | sort -u |
-        grep -v -e '^src/platform/' | sed "s|^|$src/player/|"
+        grep -v -e '^src/platform/' -e '^src/input_buttons_desktop.cpp$' | sed "s|^|$src/player/|"
+    echo "$native/src/play/easyrpg/akeno_input_buttons.cpp" # the DualSense layout (replaces the desktop one)
     echo "$src/player/src/platform/sdl/sdl2_ui.cpp"
     echo "$src/player/src/platform/sdl/sdl2_audio.cpp"
     echo "$native/src/play/easyrpg/akeno_easyrpg.cpp" # Akeno's entry into the player

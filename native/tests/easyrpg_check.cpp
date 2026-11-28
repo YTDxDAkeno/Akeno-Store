@@ -6,6 +6,8 @@
 // (with the speexdsp resampler to 44.1 kHz) and code-page conversion through liblcf.
 #include "audio_decoder.h"
 #include "filesystem_stream.h"
+#include "input_buttons.h"
+#include "keys.h"
 
 #include <lcf/encoder.h>
 #include <lcf/reader_util.h>
@@ -142,6 +144,26 @@ static void code_pages()
     check(!all.empty() && all.back() == "1252", "detect: 1252 is always the last candidate");
 }
 
+// The DualSense layout of akeno_input_buttons.cpp (SDL game controller names).
+static void controller_layout()
+{
+    using namespace Input;
+    const ButtonMappingArray map = GetDefaultButtonMappings();
+    const auto has = [&](InputButton button, Keys::InputKey key) { return map.Has({button, key}); };
+    check(has(DECISION, Keys::JOY_A), "pad: Cross confirms");
+    check(has(CANCEL, Keys::JOY_B), "pad: Circle cancels");
+    check(has(CANCEL, Keys::JOY_Y), "pad: Triangle opens the menu (cancel)");
+    check(has(SHIFT, Keys::JOY_X) && !has(CANCEL, Keys::JOY_X), "pad: Square is shift, not cancel");
+    check(has(PAGE_UP, Keys::JOY_SHOULDER_LEFT) && has(PAGE_DOWN, Keys::JOY_SHOULDER_RIGHT), "pad: L1/R1 page");
+    check(has(SETTINGS_MENU, Keys::JOY_START), "pad: Options opens the EasyRPG settings");
+    check(has(RESET, Keys::JOY_BACK) && has(RESET, Keys::JOY_TOUCH), "pad: Create/touchpad reset (held)");
+    check(!has(DEBUG_MENU, Keys::JOY_LTRIGGER_FULL) && !has(DEBUG_ABORT_EVENT, Keys::JOY_SHOULDER_LEFT) &&
+              !has(TOGGLE_FPS, Keys::JOY_SHOULDER_RIGHT),
+          "pad: no debug or FPS functions on the pad");
+    check(has(UP, Keys::JOY_DPAD_UP) && has(UP, Keys::JOY_LSTICK_UP) && has(DECISION, Keys::RETURN),
+          "pad: d-pad and stick move; the keyboard still works");
+}
+
 int main(int argc, char **argv)
 {
     const std::string fixtures = argc > 1 ? argv[1] : "native/tests/fixtures";
@@ -150,6 +172,7 @@ int main(int argc, char **argv)
     if (argc > 2)
         decode_tone(argv[2], "extra file");
     code_pages();
+    controller_layout();
     std::printf("easyrpg: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

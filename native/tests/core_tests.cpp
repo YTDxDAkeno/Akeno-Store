@@ -17,6 +17,7 @@
 #include "runtime/launch.hpp"
 #include "runtime/linux_elf.hpp"
 #include "runtime/runtimes.hpp"
+#include "play/rpgmaker.hpp"
 #include "stores/catalog.hpp"
 #include "stores/github.hpp"
 #include "stores/itch_login.hpp"
@@ -1895,10 +1896,104 @@ static void test_windows_runtime()
     fs::remove_tree(fs::parent(dir));
 }
 
+// ---- RPG Maker games: RTP state and saves (play/rpgmaker.cpp)
+static std::string lcf_ber(std::uint32_t value)
+{
+    std::string out(1, static_cast<char>(value & 0x7F));
+    while (value >>= 7)
+        out.insert(out.begin(), static_cast<char>(0x80 | (value & 0x7F)));
+    return out;
+}
+
+static std::string lcf_chunk(std::uint32_t id, const std::string &data)
+{
+    return lcf_ber(id) + lcf_ber(static_cast<std::uint32_t>(data.size())) + data;
+}
+
+// A minimal RPG_RT.ldb: header, an unrelated chunk, and the System chunk.
+static std::string make_ldb(int engine, const std::string &system, const std::string &cursor)
+{
+    std::string sys = lcf_chunk(0x0A, lcf_ber(static_cast<std::uint32_t>(engine))) + lcf_chunk(0x13, system) +
+                      lcf_chunk(0x29, lcf_chunk(0x01, cursor) + std::string(1, '\0')) + std::string(1, '\0');
+    return lcf_ber(11) + "LcfDataBase" + lcf_chunk(0x0B, "actors") + lcf_chunk(0x16, sys) + std::string(1, '\0');
+}
+
+static void test_rpgmaker()
+{
+    const std::string dir = temp_dir("rpgmaker");
+    ::setenv("AKENO_DATA_DIR", fs::join(dir, "data").c_str(), 1);
+    const std::string game = fs::join(dir, "game");
+    fs::make_dirs(fs::join(game, "system"));
+    fs::make_dirs(fs::join(game, "Sound"));
+    CHECK(fs::write_atomic(fs::join(game, "RPG_RT.ldb"), make_ldb(2003, "Skin", "Cursor1")));
+    fs::write_atomic(fs::join(game, "system/skin.PNG"), "png"); // case differs, as on Windows
+    const auto db = rpgmaker::read_database(game);
+    CHECK(db.valid && db.engine == 2003 && db.system_name == "Skin" && db.cursor_se == "Cursor1");
+    CHECK(rpgmaker::read_database(dir).valid == false); // no database there
+    fs::write_atomic(fs::join(dir, "bad/RPG_RT.ldb"), "\x0bLcfDataBaseX\x16\x7f");
+    CHECK(!rpgmaker::read_database(fs::join(dir, "bad")).valid); // truncated chunk
+    CHECK(rpgmaker::read_database(game).engine == 2003);
+
+    GameProfile profile;
+    profile.id = "rtp-game";
+    profile.title = "RTP";
+    profile.runtime = "easyrpg";
+    profile.folder = game;
+    profile.saves = fs::join(dir, "saves");
+    // The cursor sound is not in the game and no RTP is installed: missing, with advice.
+    auto status = rpgmaker::rtp_status(profile);
+    CHECK(status.state == rpgmaker::Rtp::Missing && status.engine == 2003);
+    CHECK(status.missing.size() == 1 && status.missing[0] == "Sound/Cursor1");
+    CHECK(status.folder == fs::join(dir, "data/rtp/2003"));
+    CHECK(rpgmaker::rtp_advice(status).find(fs::join(dir, "data/rtp/2003")) != std::string::npos);
+    CHECK(rpgmaker::rtp_advice(status).find("rpgmakerweb.com") != std::string::npos);
+    CHECK(rpgmaker::rtp_path_for(profile).empty());
+    // The user copies an extracted RTP (one folder deeper): found and passed to the player.
+    for (const char *sub : {"CharSet", "ChipSet", "System", "Sound", "Music"})
+        fs::make_dirs(fs::join(fs::join(dir, "data/rtp/2003/RTP2003"), sub));
+    status = rpgmaker::rtp_status(profile);
+    CHECK(status.state == rpgmaker::Rtp::Installed && status.root == fs::join(dir, "data/rtp/2003/RTP2003"));
+    CHECK(rpgmaker::rtp_path_for(profile) == status.root);
+    // FullPackageFlag=1 with every asset present: not needed.
+    fs::write_atomic(fs::join(game, "Sound/cursor1.wav"), "RIFF");
+    fs::write_atomic(fs::join(game, "RPG_RT.ini"), "[RPG_RT]\r\nGameTitle=X\r\nFullPackageFlag=1\r\n");
+    CHECK(rpgmaker::rtp_status(profile).state == rpgmaker::Rtp::NotNeeded);
+    // The player's log names RTP files it did not find: evidence wins over the flag.
+    fs::make_dirs(fs::join(library_dir("rtp-game"), "config"));
+    fs::write_atomic(fs::join(library_dir("rtp-game"), "config/EasyRPG-Player.log"),
+                     "[x] Warning: Cannot find: CharSet/Hero1. Install RTP 2003 to resolve this warning.\n");
+    status = rpgmaker::rtp_status(profile);
+    CHECK(status.state == rpgmaker::Rtp::Installed && status.missing.size() == 1 &&
+          status.missing[0] == "CharSet/Hero1");
+
+    // Saves: Save01..Save99.lsd only, by slot; backup copies all; delete removes one slot.
+    fs::make_dirs(profile.saves);
+    fs::write_atomic(fs::join(profile.saves, "Save03.lsd"), std::string(2048, 'x'));
+    fs::write_atomic(fs::join(profile.saves, "save01.lsd"), "LcfSaveData");
+    fs::write_atomic(fs::join(profile.saves, "Save.lsd"), "not a slot");
+    fs::write_atomic(fs::join(profile.saves, "Save00.lsd"), "not a slot");
+    const auto saves = rpgmaker::list_saves(profile.saves);
+    CHECK(saves.size() == 2 && saves[0].slot == 1 && saves[1].slot == 3 && saves[1].size == 2048);
+    CHECK(saves.size() == 2 && saves[0].modified > 0 && starts_with(rpgmaker::format_save(saves[0]), "Slot 1 · "));
+    CHECK(rpgmaker::list_saves(fs::join(dir, "none")).empty());
+    std::string error;
+    const std::string backup = rpgmaker::backup_saves(profile, error);
+    CHECK(!backup.empty() && starts_with(backup, fs::join(dir, "data/backups/rtp-game/")));
+    CHECK(fs::read_file(fs::join(backup, "Save03.lsd")) == std::string(2048, 'x'));
+    CHECK(rpgmaker::backup_saves(profile, error) != backup); // a second backup never overwrites
+    CHECK(rpgmaker::delete_save(profile, 3, error) && !fs::exists(fs::join(profile.saves, "Save03.lsd")));
+    CHECK(!rpgmaker::delete_save(profile, 7, error) && !error.empty());
+    CHECK(rpgmaker::list_saves(profile.saves).size() == 1 && fs::exists(fs::join(backup, "Save03.lsd")));
+    GameProfile empty = profile;
+    empty.saves = fs::join(dir, "nosaves");
+    CHECK(rpgmaker::backup_saves(empty, error).empty() && error == "Keine Spielstände vorhanden");
+}
+
 int main()
 {
     platform::init();
     test_util();
+    test_rpgmaker();
     test_hash();
     test_prosperostore();
     test_other_stores();
