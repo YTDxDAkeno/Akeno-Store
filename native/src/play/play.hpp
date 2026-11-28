@@ -24,6 +24,9 @@ struct Request
 // Reads --play=<id>, --play <id>, --from-hub and --return=<id> from the title's arguments.
 // The system passes an empty argv[0], so every argument is looked at.
 Request parse_arguments(int argc, char **argv);
+// What parse_arguments last read: for a runtime that ends the process itself (Windows) and
+// must leave the way main() would after it returned.
+const Request &current_request();
 
 // The arguments the hub restarts with to play `id`.
 std::vector<std::string> play_arguments(const std::string &id, bool from_hub);

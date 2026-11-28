@@ -20,13 +20,20 @@ ifeq ($(EASYRPG),1)
 RUNTIME_FLAGS := -DAKENO_WITH_EASYRPG=1
 RUNTIME_LIBS := $(EASYRPG_LIB) $(shell pkg-config --libs pixman-1 libpng zlib)
 endif
+# The Windows runtime runs Wine's PS5 side on the console (ps5/build.sh). WINE=1 makes the
+# host build start Windows programs with the system's own wine instead (a test path only).
+WINE ?= 0
+ifeq ($(WINE),1)
+RUNTIME_FLAGS += -DAKENO_WITH_WINE=1
+endif
 ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_CFLAGS) -DAKENO_HOST=1 -DAKENO_ASSET_DIR='"$(CURDIR)/assets"' $(RUNTIME_FLAGS) $(CXXFLAGS)
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
 	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
-UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp
+UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
+	src/play/windows_backend.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c

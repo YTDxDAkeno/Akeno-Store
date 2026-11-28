@@ -7,6 +7,13 @@
 namespace akeno::play
 {
 
+namespace
+{
+Request last_request;
+}
+
+const Request &current_request() { return last_request; }
+
 Request parse_arguments(int argc, char **argv)
 {
     Request request;
@@ -28,6 +35,7 @@ Request parse_arguments(int argc, char **argv)
         request.game.clear();
     if (!valid_library_id(request.returned))
         request.returned.clear();
+    last_request = request;
     return request;
 }
 
