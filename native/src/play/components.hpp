@@ -24,6 +24,9 @@ struct ComponentSpec
     const char *keep;    // subtree inside the title folder to keep ("win/"), "" for all of it
     const char *marker;  // a file that must exist below `keep` afterwards (proves the layout)
     const char *license; // licence of what is kept
+    // Licence and source notices of the title folder kept beside it under notices/: comma
+    // separated file names and folders ("LICENSE,LICENSES/"), "" for none.
+    const char *notices = "";
 };
 
 const std::vector<ComponentSpec> &component_specs();

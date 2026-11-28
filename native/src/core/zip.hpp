@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace akeno::zip
 {
@@ -47,6 +48,11 @@ using Progress = std::function<bool(std::uint64_t done, std::uint64_t total)>;
 // again; links, encrypted entries and paths that leave the destination are refused.
 bool extract(const std::string &archive, const std::string &prefix, const std::string &destination,
              const Progress &progress, std::string &error, const Limits &limits = {});
+
+// Extracts the files whose entry names are exactly `names` into `destination`, each under
+// its own file name (licence texts beside a runtime component). Missing names are skipped.
+bool extract_files(const std::string &archive, const std::vector<std::string> &names, const std::string &destination,
+                   std::string &error, const Limits &limits = {});
 
 // Entry-name policy shared by inspection and extraction.
 bool safe_entry_name(const std::string &name);

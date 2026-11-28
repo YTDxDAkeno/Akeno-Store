@@ -4,7 +4,10 @@
 
 #include "core/fs.hpp"
 #include "core/util.hpp"
+#include "runtime/linux_elf.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -32,11 +35,32 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
         {"windows", "Windows x86/x64", "Windows-Spiele (PE32/PE64), Unity-Mono/IL2CPP- und GameMaker-Windows-Builds",
          "Wine im eigenen Titel nach dem Aufbau von Prospero Win (LGPL-2.1): ntdll.prx, Wine-Treiber für VideoOut, "
          "Pad und Audio, i386-Übersetzer, DXVK/Zink",
+#if defined(AKENO_WITH_WINE) && defined(AKENO_HOST)
+         "Linux-Host (nur zum Testen): startet das Programm mit dem Wine des Systems, falls installiert",
+         RuntimeState::Integrated, nullptr},
+#elif defined(AKENO_WITH_WINE)
+         "In Akeno eingebaut, auf der PS5 ungetestet: Wine aus Prospero Win 0.3.0 im Spielmodus. Braucht die "
+         "Komponente „wine“ (rund 170 MB, wird geladen) und ein auf dem PC vorbereitetes Wine-Präfix",
+         RuntimeState::Integrated, "wine"},
+#else
          "Geplant: braucht die Wine-PRX-Module (rund 170 MB) und ihre Erprobung auf der Konsole", RuntimeState::Planned,
          "wine"},
-        {"linux", "Linux x86-64 (ELF)", "Linux-Builds von Spielen, Godot- und Unity-Linux-Exporte",
+#endif
+        {"linux", "Linux x86-64 (ELF)", "Linux-Builds von Spielen (PIE, glibc), PokeMMO mit eigenem Profil",
          "ELF-Loader mit Linux-ABI nach PokeMMO Prospero (GPL-3.0) und PokeMMO-NX (MIT), OpenGL über ps5-opengl (Mesa)",
-         "Geplant: der Loader deckt bisher die Bibliotheken eines einzelnen Spiels (PokeMMO) ab", RuntimeState::Planned},
+#if defined(AKENO_WITH_LINUX) && defined(AKENO_LINUX_GL)
+         "Experimentell, in Akeno eingebaut (kompiliert, auf dem Linux-Host getestet, PS5 ungetestet): libc, libm, "
+         "libpthread, libdl, librt, zlib, OpenAL, OpenGL über ps5-opengl; C++-Laufzeit muss im Spielordner liegen",
+         RuntimeState::Integrated
+#elif defined(AKENO_WITH_LINUX)
+         "Experimentell, GL fehlt noch: in Akeno eingebaut (kompiliert, auf dem Linux-Host getestet, PS5 ungetestet) für "
+         "Programme mit libc, libm, libpthread, libdl, librt, zlib und OpenAL. Ohne ps5-opengl kein Bild für OpenGL-Spiele "
+         "wie PokeMMO",
+         RuntimeState::Integrated
+#else
+         "In diesem Build nicht enthalten", RuntimeState::Planned
+#endif
+        },
         {"java", "Java / JVM / LWJGL", "Java-Desktop-Spiele (JAR), libGDX- und LWJGL-Spiele",
          "OpenJDK-25-Port für die PS5 (ps5-java25-homebrew, GPL-2.0 mit Classpath-Ausnahme), Interpreter-Modus",
          "Geplant: der Port läuft auf der Konsole, die Einbettung in fremde Titel ist dort noch nicht abgeschlossen",
@@ -118,7 +142,64 @@ Detection match(const char *engine, const char *runtime, const char *format, con
     return d;
 }
 
-Detection rom(const char *system, const char *evidence) { return match("rom", "retro", system, evidence); }
+Detection rom(const char *system, const char *evidence, const char *platform = "")
+{
+    Detection d = match("rom", "retro", system, evidence);
+    d.platform = platform;
+    return d;
+}
+
+std::string printable(const std::string &raw)
+{
+    std::string out;
+    for (char c : raw)
+    {
+        if (c == '\0')
+            break;
+        out += (static_cast<unsigned char>(c) >= 0x20 && static_cast<unsigned char>(c) < 0x7f) ? c : ' ';
+    }
+    return trim(out);
+}
+
+// "cdrom0:\SLUS_215.90;1" in SYSTEM.CNF -> "SLUS-21590".
+std::string disc_serial(const std::string &area)
+{
+    for (const char *key : {"BOOT2", "BOOT"})
+    {
+        std::size_t at = area.find(key);
+        while (at != std::string::npos)
+        {
+            const std::size_t slash = area.find('\\', at);
+            if (slash != std::string::npos && slash - at < 32 && slash + 12 <= area.size())
+            {
+                std::string serial;
+                for (std::size_t i = slash + 1; i < area.size() && serial.size() < 12 && area[i] != ';'; ++i)
+                    if (std::isalnum(static_cast<unsigned char>(area[i])))
+                        serial += static_cast<char>(std::toupper(static_cast<unsigned char>(area[i])));
+                if (serial.size() == 9 && std::isalpha(static_cast<unsigned char>(serial[0])))
+                    return serial.substr(0, 4) + "-" + serial.substr(4);
+            }
+            at = area.find(key, at + 1);
+        }
+    }
+    return {};
+}
+
+// ---- Linux x86-64 programs: the runtime's library check decides (runtime/linux_elf.hpp)
+Detection linux_program(const std::string &program, const std::string &root)
+{
+    Detection d = match("linux-elf", "linux", "Linux-Programm (x86-64)", "ELF-Kopf und DT_NEEDED", "Linux");
+    d.program = program;
+    d.root = root;
+    if (d.playable)
+    {
+        const linuxelf::Check check = linuxelf::check_program(program, root, linuxelf::provided_by_build());
+        d.playable = check.verdict != linuxelf::Verdict::Unsupported;
+        (d.playable ? d.note : d.advice) = check.summary;
+    }
+    return d;
+}
+// ---- end Linux
 
 // The folder (this one or up to three levels below) that holds RPG_RT.ldb.
 std::string rpgmaker_root(const std::string &path, int depth = 0)
@@ -143,11 +224,27 @@ Detection detect_file(const std::string &path)
 
     // Cartridge ROMs: header magic or checksums, not only the extension.
     if (head.size() >= 4 && head.compare(0, 4, "NES\x1a") == 0)
-        return rom("NES ROM (iNES)", "iNES-Kopf");
-    if ((ext == ".z64" || ext == ".n64" || ext == ".v64") && head.size() >= 4 &&
+        return rom("NES ROM (iNES)", "iNES-Kopf", "nes");
+    if ((ext == ".z64" || ext == ".n64" || ext == ".v64") && head.size() >= 0x40 &&
         (head.compare(0, 4, "\x80\x37\x12\x40") == 0 || head.compare(0, 4, "\x37\x80\x40\x12") == 0 ||
          head.compare(0, 4, "\x40\x12\x37\x80") == 0))
-        return rom("Nintendo 64 ROM", "N64-Byte-Order-Signatur");
+    {
+        // Bring the header to big-endian (.z64) order to read its title and game code.
+        std::string h = head.substr(0, 0x40);
+        if (head[0] == '\x37')
+            for (std::size_t i = 0; i + 1 < h.size(); i += 2)
+                std::swap(h[i], h[i + 1]);
+        else if (head[0] == '\x40')
+            for (std::size_t i = 0; i + 3 < h.size(); i += 4)
+            {
+                std::swap(h[i], h[i + 3]);
+                std::swap(h[i + 1], h[i + 2]);
+            }
+        Detection d = rom("Nintendo 64 ROM", "N64-Byte-Order-Signatur", "n64");
+        d.game_title = printable(h.substr(0x20, 20));
+        d.game_id = printable(h.substr(0x3B, 4));
+        return d;
+    }
     if ((ext == ".gb" || ext == ".gbc") && head.size() >= 0x150)
     {
         unsigned sum = 0;
@@ -157,32 +254,48 @@ Detection detect_file(const std::string &path)
             return rom(u8(0x143) & 0x80 ? "Game Boy Color ROM" : "Game Boy ROM", "Header-Prüfsumme");
     }
     if (ext == ".gba" && head.size() >= 0xC0 && u8(0xB2) == 0x96)
-        return rom("Game Boy Advance ROM", "GBA-Header");
+    {
+        Detection d = rom("Game Boy Advance ROM", "GBA-Header", "gba");
+        d.game_title = printable(head.substr(0xA0, 12));
+        d.game_id = printable(head.substr(0xAC, 4));
+        return d;
+    }
     if ((ext == ".sfc" || ext == ".smc"))
-        return rom("Super Nintendo ROM", "Dateityp .sfc/.smc");
+        return rom("Super Nintendo ROM", "Dateityp .sfc/.smc", "snes");
     if (ext == ".md" || ext == ".gen" || ext == ".smd")
         return rom("Mega Drive ROM", "Dateityp");
     if (ext == ".nds" && head.size() >= 0x160 && u8(0x15C) == 0x56 && u8(0x15D) == 0xCF)
-        return rom("Nintendo DS ROM", "NDS-Logo-Prüfsumme");
+    {
+        Detection d = rom("Nintendo DS ROM", "NDS-Logo-Prüfsumme", "nds");
+        d.game_title = printable(head.substr(0, 12));
+        d.game_id = printable(head.substr(0x0C, 4));
+        return d;
+    }
     if (ext == ".pce")
         return rom("PC Engine HuCard", "Dateityp");
     if (ext == ".a26" || ext == ".a78" || ext == ".lnx")
         return rom("Atari ROM", "Dateityp");
     if (ext == ".cso" || (ext == ".iso" && read_at(path, 0x8000 + 8, 8) == "PSP GAME"))
-        return rom("PSP-Image", "PSP-Volume-Kennung");
+        return rom("PSP-Image", "PSP-Volume-Kennung", "psp");
     if (ext == ".iso" || ext == ".gcm" || ext == ".rvz" || ext == ".wbfs")
     {
-        if (head.size() >= 0x20 && le32(head, 0x1C) == 0x3D9F33C2u)
-            return rom("GameCube-Disc-Image", "GameCube-Disc-Header");
-        if (head.size() >= 0x1C && le32(head, 0x18) == 0xA39E1C5Du)
-            return rom("Wii-Disc-Image", "Wii-Disc-Header");
+        const bool cube = head.size() >= 0x20 && le32(head, 0x1C) == 0x3D9F33C2u;
+        const bool wii = !cube && head.size() >= 0x1C && le32(head, 0x18) == 0xA39E1C5Du;
+        if (cube || wii)
+        {
+            Detection d = cube ? rom("GameCube-Disc-Image", "GameCube-Disc-Header", "gamecube")
+                               : rom("Wii-Disc-Image", "Wii-Disc-Header", "wii");
+            d.game_id = printable(head.substr(0, 6));
+            d.game_title = printable(head.substr(0x20, 64));
+            return d;
+        }
         if (ext == ".rvz" || ext == ".wbfs")
             return rom("GameCube/Wii-Image", "Dateityp");
         if (read_at(path, 0xFD90000 + 0x10000, 20) == "MICROSOFT*XBOX*MEDIA" ||
             read_at(path, 0x2080000 + 0x10000, 20) == "MICROSOFT*XBOX*MEDIA")
-            return rom("Xbox-360-Disc-Image (XGD2/XGD3)", "XDVDFS-Volume im Spielbereich");
+            return rom("Xbox-360-Disc-Image (XGD2/XGD3)", "XDVDFS-Volume im Spielbereich", "xbox360");
         if (read_at(path, 32 * 2048, 20) == "MICROSOFT*XBOX*MEDIA")
-            return rom("Xbox-Disc-Image (XDVDFS)", "XDVDFS-Volume");
+            return rom("Xbox-Disc-Image (XDVDFS)", "XDVDFS-Volume", "xbox");
         const std::string pvd = read_at(path, 16 * 2048, 2048);
         if (pvd.size() > 40 && pvd.compare(1, 5, "CD001") == 0)
         {
@@ -191,9 +304,12 @@ Detection detect_file(const std::string &path)
             {
                 // PS2 discs carry SYSTEM.CNF with BOOT2; PS1 with BOOT. Read the root names only.
                 const std::string area = read_at(path, 0, 2 * 1024 * 1024);
-                if (area.find("BOOT2") != std::string::npos)
-                    return rom("PlayStation-2-Disc-Image", "ISO 9660 + SYSTEM.CNF BOOT2");
-                return rom("PlayStation-Disc-Image", "ISO 9660 System PLAYSTATION");
+                Detection d = area.find("BOOT2") != std::string::npos
+                                  ? rom("PlayStation-2-Disc-Image", "ISO 9660 + SYSTEM.CNF BOOT2", "ps2")
+                                  : rom("PlayStation-Disc-Image", "ISO 9660 System PLAYSTATION", "psx");
+                d.game_id = disc_serial(area);
+                d.game_title = printable(pvd.substr(40, 32)); // the volume identifier
+                return d;
             }
             return rom("ISO-9660-Image (unbekanntes System)", "ISO 9660");
         }
@@ -203,11 +319,11 @@ Detection detect_file(const std::string &path)
     if (ext == ".gdi" || ext == ".cdi")
         return rom("Dreamcast-Image", "Dateityp");
     if (ext == ".xci" && head.size() >= 0x104 && head.compare(0x100, 4, "HEAD") == 0)
-        return rom("Switch-Cartridge-Image", "XCI-Header");
+        return rom("Switch-Cartridge-Image", "XCI-Header", "switch");
     if (ext == ".nsp" && head.compare(0, 4, "PFS0") == 0)
-        return rom("Switch-Paket", "PFS0-Header");
+        return rom("Switch-Paket", "PFS0-Header", "switch");
     if (ext == ".xex")
-        return rom("Xbox-360-Titel", "Dateityp");
+        return rom("Xbox-360-Titel", "Dateityp", "xbox360");
     if (ext == ".swf" && head.size() >= 3 &&
         (head.compare(0, 3, "FWS") == 0 || head.compare(0, 3, "CWS") == 0 || head.compare(0, 3, "ZWS") == 0))
         return match("flash", "", "Flash-Film (SWF)", "SWF-Signatur", "Adobe Flash");
@@ -233,7 +349,7 @@ Detection detect_file(const std::string &path)
         }
     }
     if (head.size() >= 20 && head.compare(0, 4, "\x7f" "ELF") == 0)
-        return match("linux-elf", "linux", "Linux-Programm (ELF)", "ELF-Kopf", "Linux");
+        return linux_program(path, fs::parent(path));
     if (head.size() >= 4 && head.compare(0, 4, "GDPC") == 0)
         return match("godot", "godot", "Godot-Paket (PCK)", "GDPC-Kopf", "Godot");
     if (ext == ".rpa" || ext == ".rpyc")
@@ -243,7 +359,126 @@ Detection detect_file(const std::string &path)
     return {};
 }
 
+bool pe_program(const std::string &path, bool &x64)
+{
+    const std::string head = read_at(path, 0, 64);
+    if (head.size() < 64 || head.compare(0, 2, "MZ") != 0)
+        return false;
+    const std::string coff = read_at(path, le32(head, 0x3C), 6);
+    if (coff.size() != 6 || coff.compare(0, 4, std::string("PE\0\0", 4)) != 0)
+        return false;
+    const unsigned machine = static_cast<unsigned char>(coff[4]) | static_cast<unsigned char>(coff[5]) << 8;
+    x64 = machine == 0x8664;
+    return machine == 0x8664 || machine == 0x14c;
+}
+
+// Programs that are only a front door: chosen when the folder has nothing else.
+bool secondary_program(const std::string &name)
+{
+    const std::string n = lower(name);
+    for (const char *part : {"launcher", "config", "settings", "setup", "editor", "server"})
+        if (n.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+WindowsProgram find_in(const std::string &folder, int depth)
+{
+    struct Candidate
+    {
+        std::string path, stem;
+        std::uint64_t size = 0;
+        bool x64 = false, secondary = false;
+    };
+    std::vector<Candidate> found;
+    std::vector<std::string> folders;
+    for (const fs::Entry &entry : fs::list(folder))
+    {
+        if (entry.name.empty() || entry.name[0] == '.' || entry.name == "__MACOSX")
+            continue;
+        const std::string full = fs::join(folder, entry.name);
+        if (entry.directory)
+        {
+            folders.push_back(full);
+            continue;
+        }
+        Candidate c;
+        if (!ends_with(lower(entry.name), ".exe") || windows_helper_program(entry.name) || !pe_program(full, c.x64))
+            continue;
+        c.path = full;
+        c.stem = entry.name.substr(0, entry.name.size() - 4);
+        c.size = fs::file_size(full).value_or(0);
+        c.secondary = secondary_program(entry.name);
+        found.push_back(std::move(c));
+    }
+    if (found.empty())
+    {
+        // Download ZIPs often wrap the game in one more folder ("Game 1.0/Game.exe").
+        if (folders.size() == 1 && depth < 2)
+            return find_in(folders.front(), depth + 1);
+        return {};
+    }
+    const auto has_dir = [&](const std::string &name) { return fs::is_dir(fs::join(folder, name)); };
+    const auto has_file = [&](const std::string &name) { return fs::is_file(fs::join(folder, name)); };
+    const Candidate *pick = nullptr;
+    std::string engine = "Windows";
+    // Unity: the player that has its <Name>_Data folder beside it.
+    for (const Candidate &c : found)
+        if (has_dir(c.stem + "_Data") && (!pick || c.size > pick->size))
+            pick = &c;
+    if (pick)
+        engine = has_file("GameAssembly.dll") ? "Unity IL2CPP (Windows)"
+                 : has_dir(pick->stem + "_Data/Managed") || has_dir("MonoBleedingEdge") ? "Unity Mono (Windows)"
+                                                                                       : "Unity (Windows)";
+    // Godot: the export beside its .pck.
+    for (const Candidate &c : found)
+        if (!pick && has_file(c.stem + ".pck"))
+        {
+            pick = &c;
+            engine = "Godot (Windows)";
+        }
+    if (!pick)
+    {
+        for (const Candidate &c : found)
+            if (!pick || (pick->secondary && !c.secondary) || (pick->secondary == c.secondary && c.size > pick->size))
+                pick = &c;
+        if (has_file("data.win"))
+            engine = "GameMaker (Windows)";
+        else if (has_file("nw.dll") || has_file("nw_elf.dll"))
+            engine = "NW.js (Windows)";
+        else if (has_file("SDL2.dll") || has_file("SDL3.dll"))
+            engine = "SDL (Windows)";
+    }
+    WindowsProgram out;
+    out.path = pick->path;
+    out.engine_name = engine;
+    out.x64 = pick->x64;
+    return out;
+}
+
 } // namespace
+
+bool windows_helper_program(const std::string &file_name)
+{
+    const std::string n = lower(file_name);
+    for (const char *start : {"unins", "uninst", "install", "vcredist", "vc_redist", "dxsetup", "dxwebsetup",
+                              "dotnet", "ndp4", "oalinst", "physx", "directx", "unitycrashhandler", "crashpad_handler",
+                              "crashreport", "crashhandler", "crashsender", "notification_helper", "ue4prereq",
+                              "ueprereq", "easyanticheat", "be_service", "beservice"})
+        if (starts_with(n, start))
+            return true;
+    for (const char *part : {"redist", "setup.exe", "_setup", "-setup", "prereq"})
+        if (n.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+WindowsProgram find_windows_program(const std::string &folder)
+{
+    if (!fs::is_dir(folder))
+        return {};
+    return find_in(folder, 0);
+}
 
 Detection detect_game(const std::string &path)
 {
@@ -279,30 +514,30 @@ Detection detect_game(const std::string &path)
             d.engine_name = "Ren'Py (Web)";
         return d;
     }
+    // A Windows game folder: its main program decides (find_windows_program).
+    const WindowsProgram program = find_windows_program(path);
     for (const fs::Entry &entry : fs::list(path))
         if (!entry.directory && ends_with(lower(entry.name), ".pck"))
             if (Detection d = detect_file(fs::join(path, entry.name)); d.engine == "godot")
-                return d;
-    // A Windows game folder: the largest .exe decides.
-    std::string best;
-    std::uint64_t best_size = 0;
-    for (const fs::Entry &entry : fs::list(path))
-        if (!entry.directory && ends_with(lower(entry.name), ".exe"))
-        {
-            const auto size = fs::file_size(fs::join(path, entry.name)).value_or(0);
-            if (size > best_size)
             {
-                best = fs::join(path, entry.name);
-                best_size = size;
+                // A Godot Windows export (program + .pck) runs in the Windows runtime until the
+                // Godot runtime is part of Akeno.
+                if (program.path.empty() || runtime_integrated("godot") || !runtime_integrated("windows"))
+                    return d;
+                break;
             }
-        }
-    if (!best.empty())
+    // ---- Linux runtime: a Linux build (also beside a Windows build in a multi-platform folder) is taken when the
+    // library check lets it run, or when there is no Windows program to fall back to.
+    if (const std::string linux_path = linuxelf::find_program(path); !linux_path.empty())
+        if (Detection d = linux_program(linux_path, path); d.playable || program.path.empty())
+            return d;
+    // ---- end Linux runtime
+    if (!program.path.empty())
     {
-        Detection d = detect_file(best);
-        if (fs::is_dir(fs::join(path, fs::leaf(best).substr(0, fs::leaf(best).size() - 4) + "_Data")))
-            d.engine_name = "Unity (Windows)";
-        else if (fs::is_file(fs::join(path, "data.win")))
-            d.engine_name = "GameMaker (Windows)";
+        Detection d = detect_file(program.path);
+        d.engine_name = program.engine_name;
+        d.program = program.path;
+        d.root = fs::parent(program.path);
         return d;
     }
     for (const fs::Entry &entry : fs::list(path))
@@ -313,6 +548,98 @@ Detection detect_game(const std::string &path)
                 return d;
         }
     return {};
+}
+
+namespace
+{
+
+// Words the catalog uses for each platform.
+std::vector<std::string> platform_words(const std::string &platform)
+{
+    if (platform == "n64")
+        return {"n64", "nintendo 64", ".z64"};
+    if (platform == "gamecube")
+        return {"gamecube", "gcn"};
+    if (platform == "wii")
+        return {"wii"};
+    if (platform == "ps2")
+        return {"ps2", "playstation 2"};
+    if (platform == "psx")
+        return {"ps1", "psx", "playstation"};
+    if (platform == "psp")
+        return {"psp", "ulus", "ules"};
+    if (platform == "gba")
+        return {"gba", "game boy advance"};
+    if (platform == "nds")
+        return {"nds", "nintendo ds"};
+    if (platform == "xbox360")
+        return {"xbox 360", "xbox360"};
+    if (platform == "xbox")
+        return {"original xbox", "xbox version", "(xbox)", "xbox"};
+    if (platform == "switch")
+        return {"switch"};
+    if (platform == "snes")
+        return {"snes", "super nintendo"};
+    if (platform == "nes")
+        return {"nes"};
+    return {};
+}
+
+std::vector<std::string> title_words(const std::string &title)
+{
+    static const char *ignore[] = {"the", "and", "for", "game", "version", "disc", "edition"};
+    std::vector<std::string> words;
+    std::string word;
+    for (char c : lower(title) + " ")
+    {
+        if (std::isalnum(static_cast<unsigned char>(c)))
+            word += c;
+        else if (!word.empty())
+        {
+            bool skip = word.size() < 3;
+            for (const char *w : ignore)
+                skip = skip || word == w;
+            if (!skip)
+                words.push_back(word);
+            word.clear();
+        }
+    }
+    return words;
+}
+
+} // namespace
+
+std::vector<PortCandidate> match_ports(const Detection &dump, const std::vector<std::string> &texts)
+{
+    std::vector<PortCandidate> out;
+    if (dump.platform.empty())
+        return out;
+    const auto platform = platform_words(dump.platform);
+    const auto words = title_words(dump.game_title);
+    std::string serial = lower(dump.game_id);
+    std::string compact = serial;
+    compact.erase(std::remove(compact.begin(), compact.end(), '-'), compact.end());
+    for (std::size_t i = 0; i < texts.size(); ++i)
+    {
+        const std::string &text = texts[i];
+        int score = 0;
+        if (serial.size() >= 9 && (text.find(serial) != std::string::npos || text.find(compact) != std::string::npos))
+            score += 100; // the catalog names this exact disc
+        bool on_platform = false;
+        for (const std::string &w : platform)
+            on_platform = on_platform || text.find(w) != std::string::npos;
+        if (!on_platform && score == 0)
+            continue;
+        int hits = 0;
+        for (const std::string &w : words)
+            hits += text.find(w) != std::string::npos;
+        if (hits > 0)
+            score += 10 * hits + (on_platform ? 5 : 0);
+        if (score >= 15)
+            out.push_back({i, score});
+    }
+    std::sort(out.begin(), out.end(), [](const PortCandidate &a, const PortCandidate &b) { return a.score > b.score; });
+    return out;
 }
 
 std::vector<LocalGame> scan_local_games(const std::vector<std::string> &folders)

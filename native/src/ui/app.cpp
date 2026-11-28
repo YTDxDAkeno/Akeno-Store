@@ -6,6 +6,7 @@
 #include "core/json.hpp"
 #include "core/util.hpp"
 #include "platform/platform.hpp"
+#include "play/components.hpp"
 #include "play/play.hpp"
 #include "runtime/launch.hpp"
 
@@ -214,6 +215,7 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
     settings_.root = std::clamp(settings_.root, 0, static_cast<int>(roots_.size()) - 1);
 
     filters_ = {{"In Akeno spielbar", "playable"},
+                {"itch.io: ganzer Store", "itch-store"},
                 {"Alles", "all"},
                 {"RPG Maker", "rpgmaker"},
                 {"Kostenlos", "free"},
@@ -237,6 +239,7 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
                 {"Game Jolt", "provider:gamejolt"},
                 {"GOG", "provider:gog"},
                 {"Epic Games", "provider:epic"}};
+    itch_init(); // itch.io store (ui/store_itch.cpp)
     catalog_->refresh();
     sync_data();
 }
@@ -626,6 +629,26 @@ void App::launch(const std::string &title_id, const std::vector<std::string> &ar
     quit_ = true; // the payload starts the title once Akeno has closed
 }
 
+bool App::ensure_components(const std::string &runtime, bool quiet)
+{
+    const std::vector<std::string> missing = missing_components(runtime);
+    for (const std::string &id : missing)
+    {
+        const ComponentSpec *spec = component_spec(id);
+        const int index = spec ? game_index_by_id(spec->source) : -1;
+        if (index < 0)
+        {
+            toast("Runtime nicht verfügbar",
+                  std::string(spec ? spec->name : id.c_str()) + ": Quelle nicht im Katalog (Kataloge laden?)", true);
+            continue;
+        }
+        installer_->install_component(id, games_[static_cast<std::size_t>(index)]);
+        if (!quiet)
+            toast("Runtime wird einmalig installiert", std::string(spec->name) + " – danach für alle Spiele bereit");
+    }
+    return missing.empty();
+}
+
 void App::play(const GameProfile &profile)
 {
     if (!play::runtime_built(profile.runtime))
@@ -633,6 +656,8 @@ void App::play(const GameProfile &profile)
         toast("Nicht spielbar", "Die Akeno-Runtime " + runtime_name(profile.runtime) + " fehlt in diesem Build", true);
         return;
     }
+    if (!ensure_components(profile.runtime))
+        return; // the runtime's files are being installed; Play works once they are
     // Akeno restarts its own title in play mode; the game runs inside Akeno, full screen.
     compat_->set_pending({profile.source.empty() ? "library:" + profile.id : profile.source, profile.title,
                           runtime_name(profile.runtime), platform::unix_time()});
@@ -703,6 +728,8 @@ void App::itch_menu()
 {
     std::vector<MenuItem> items;
     const std::string file = fs::join(platform::data_dir(), "itch-api-key.txt");
+    items.push_back({"Mit dem Handy verbinden (QR, WLAN)", [this] { itch_connect(false); }});
+    items.push_back({"Bei itch.io per QR-Code anmelden", [this] { itch_connect(true); }});
     items.push_back({"Schlüssel aus Datei lesen", [this, file] {
                          const auto text = fs::read_file(file, 4096);
                          std::string error;
@@ -729,6 +756,7 @@ void App::itch_menu()
                              fs::remove_tree(itch_key_path());
                              itch_key_.clear();
                              catalog_->set_itch_key("");
+                             itch_key_changed();
                              toast("itch.io getrennt", "Der Schlüssel wurde von der Konsole gelöscht");
                          }});
     items.push_back({"Abbrechen", [] {}});
@@ -754,6 +782,7 @@ bool App::set_itch_key(const std::string &key, std::string &error)
     }
     itch_key_ = key;
     catalog_->set_itch_key(key);
+    itch_key_changed();
     return true;
 }
 
@@ -1028,7 +1057,7 @@ void App::local_menu(const LocalGame &game)
             if (p.folder == (d.root.empty() ? game.path : d.root))
                 existing = p;
         const LocalGame copy = game;
-        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + ".";
+        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + "." + (d.note.empty() ? "" : "\n" + d.note);
         const auto make = [this, copy]() -> std::optional<GameProfile> {
             for (const GameProfile &p : profiles_)
                 if (p.folder == (copy.detection.root.empty() ? copy.path : copy.detection.root))
@@ -1039,6 +1068,15 @@ void App::local_menu(const LocalGame &game)
             profile.engine = copy.detection.engine;
             profile.runtime = copy.detection.runtime;
             profile.folder = copy.detection.root.empty() ? copy.path : copy.detection.root;
+            // Windows and Linux: the program to run, relative to the game's folder (Windows: its own folder, so the
+            // name; Linux: "bin/game" is possible); a bare .exe starts in its own folder.
+            if (copy.detection.program.size() > profile.folder.size() + 1)
+                profile.program = copy.detection.program.substr(profile.folder.size() + 1);
+            else if (copy.detection.runtime == "windows" && fs::is_file(copy.path))
+            {
+                profile.folder = fs::parent(copy.path);
+                profile.program = fs::leaf(copy.path);
+            }
             profile.saves = fs::join(library_dir(profile.id), "saves");
             profile.source = "import";
             profile.installed = platform::unix_time();
@@ -1058,6 +1096,35 @@ void App::local_menu(const LocalGame &game)
                              if (auto profile = make())
                                  add_shortcut(*profile);
                          }});
+    }
+    else if (!d.platform.empty())
+    {
+        // An own dump: offer the native port or recompilation that takes this original.
+        if (!d.game_title.empty() || !d.game_id.empty())
+            text += "\nIm Header: " + d.game_title + (d.game_id.empty() ? "" : " (" + d.game_id + ")");
+        std::vector<std::size_t> candidates;
+        std::vector<std::string> texts;
+        for (std::size_t i = 0; i < games_.size(); ++i)
+        {
+            const Game &g = games_[i];
+            if (g.access != Access::Install || g.runtime != "native")
+                continue;
+            candidates.push_back(i);
+            texts.push_back(lower(g.title + " " + g.needs + " " + g.description));
+        }
+        const auto ports = match_ports(d, texts);
+        for (std::size_t k = 0; k < ports.size() && k < 3; ++k)
+        {
+            const int index = static_cast<int>(candidates[ports[k].index]);
+            const Game &port = games_[static_cast<std::size_t>(index)];
+            text += "\nPassender PS5-Port: " + port.title + (port.needs.empty() ? "" : " – benötigt: " + port.needs);
+            items.push_back({(installed_for(port) ? "Port öffnen: " : "Port ansehen: ") + port.title,
+                             [this, index] { open_detail(index); }});
+        }
+        if (ports.empty())
+            text += "\nKein passender Port im Katalog. " + d.advice;
+        else
+            text += "\nDer Port liest dein Original selbst ein; wohin es gehört, steht in seiner Beschreibung.";
     }
     else
         text += "\n" + (d.advice.empty() ? std::string("Für dieses Format ist keine Akeno-Runtime vorgesehen.") : d.advice);
@@ -1084,6 +1151,8 @@ void App::press(Button button)
     }
     if (keyboard_)
         return press_keyboard(button);
+    if (itch_press(button)) // itch.io store, its detail pages and the connect screen
+        return;
     if (detail_ >= 0)
         return press_detail(button);
     if (button == Button::L1 || button == Button::R1)
@@ -1224,6 +1293,9 @@ void App::press_store(Button button)
             rebuild_store();
             store_focus_ = 0;
         }
+        else if ((button == Button::Right || button == Button::Cross) &&
+                 filters_[static_cast<std::size_t>(filter_)].key == "itch-store")
+            itch_enter();
         else if ((button == Button::Right || button == Button::Cross) && count > 0)
             filter_focus_ = false;
         else if (button == Button::Triangle)
@@ -1416,6 +1488,7 @@ void App::press_settings(Button button)
     else if (settings_focus_ == 2)
     {
         settings_.adult = !settings_.adult;
+        itch_store_->set_allow_adult(settings_.adult);
         toast("Jugendschutz", settings_.adult ? "Wird nach dem nächsten Start wirksam (Inhalte ab 18 sichtbar)"
                                               : "Inhalte für Erwachsene werden ausgeblendet");
     }
@@ -1569,6 +1642,8 @@ void App::press_keyboard(Button button)
         }
         return;
     }
+    if (itch_keyboard())
+        return;
     if (query_.size() > 40)
         query_.resize(40);
     filter_ = 0;
@@ -1625,6 +1700,7 @@ void App::update(float dt)
     time_ += dt;
     library_poll_ -= dt;
     sync_data();
+    itch_update(dt);
     images_->pump(platform::is_console() ? 2 : 6);
     images_->next_frame();
     fade_ = std::min(1.0f, fade_ + dt * 5);
@@ -1683,6 +1759,9 @@ void App::update(float dt)
         if (job.finished() && announced[job.id] != job.state)
         {
             announced[job.id] = job.state;
+            if (job.state == JobState::Done && job.library && job.kind == JobKind::Install)
+                if (const auto profile = read_profile(job.profile))
+                    ensure_components(profile->runtime, true);
             if (job.state == JobState::Done)
                 toast(job.kind == JobKind::Install ? "Installiert" : "Entfernt",
                       job.title + (job.kind != JobKind::Install ? ""
@@ -1748,7 +1827,11 @@ float App::draw_glyph(Button button, float x, float y, float size)
         break;
     default:
     {
-        const char *label = button == Button::L1 ? "L1" : button == Button::R1 ? "R1" : "";
+        const char *label = button == Button::L1 ? "L1"
+                            : button == Button::R1 ? "R1"
+                            : button == Button::L2 ? "L2"
+                            : button == Button::R2 ? "R2"
+                                                   : "";
         gfx_.text(label, cx, cy - 11, 18, theme::text, Weight::Bold, Align::Center);
         break;
     }
@@ -1947,6 +2030,9 @@ void App::draw_hints()
     else if (keyboard_)
         hints = {{Button::Cross, "Eingeben"}, {Button::Square, "Löschen"}, {Button::Triangle, "Leerzeichen"},
                  {Button::Circle, "Fertig"}};
+    else if (itch_hints(hints))
+    {
+    }
     else if (detail_ >= 0)
         hints = {{Button::Cross, "Ausführen"}, {Button::Circle, "Zurück"}};
     else
@@ -2137,7 +2223,9 @@ void App::draw_store()
         gfx_.text(g.provider_label + " · " + (g.price.empty() ? "Kostenlos" : g.price), x + 4, yy + kStoreTile + 46, 17,
                   theme::muted, Weight::Regular, Align::Left, kStoreTile - 8);
     }
-    if (store_items_.empty())
+    if (filters_[static_cast<std::size_t>(filter_)].key == "itch-store")
+        draw_itch_teaser({410, kTop + 100, kWidth - 410 - kMargin, 420});
+    else if (store_items_.empty())
         gfx_.text(catalog_->refreshing() ? "Kataloge werden geladen …" : "Keine Treffer für diese Auswahl", 410,
                   kTop + 140, 28, theme::dim, Weight::Bold);
     gfx_.set_clip(nullptr);
@@ -2656,8 +2744,16 @@ std::vector<std::string> App::diagnose_lines() const
     for (const RuntimeInfo &info : akeno_runtimes())
         lines.push_back(std::string(info.state == RuntimeState::Integrated ? "Eingebaut: " : "Geplant: ") + info.name +
                         " – " + info.basis);
+    for (const ComponentSpec &spec : component_specs())
+    {
+        const auto installed = installed_component(spec.id);
+        lines.push_back(std::string("Komponente ") + spec.name + ": " +
+                        (installed ? "installiert, Version " + installed->version + " in " + installed->path
+                                   : std::string("nicht installiert (wird bei Bedarf automatisch geladen)")));
+    }
     lines.push_back("Bibliothek: " + std::to_string(profiles_.size()) + " Spiele in " + library_root());
     lines.push_back(std::string("itch.io-Konto: ") + (itch_key_.empty() ? "nicht verbunden" : "verbunden"));
+    lines.push_back("itch.io-Store: " + itch_store_->status());
     lines.push_back("# Letzter Start über den ELF-Loader");
     const auto last = fs::read_file(fs::join(platform::data_dir(), "launch/last.log"), 16 * 1024);
     if (last && !last->empty())
@@ -2912,7 +3008,10 @@ void App::draw()
         draw_discover();
         break;
     case Tab::Store:
-        draw_store();
+        if (itch_active())
+            draw_itch_store();
+        else
+            draw_store();
         break;
     case Tab::Library:
         draw_library();
@@ -2937,6 +3036,7 @@ void App::draw()
     draw_top_bar();
     if (detail_ >= 0 && detail_ < static_cast<int>(games_.size()))
         draw_detail();
+    draw_itch_overlays();
     if (keyboard_)
         draw_keyboard();
     if (!qr_url_.empty())

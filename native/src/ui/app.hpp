@@ -9,6 +9,7 @@
 #include "play/library.hpp"
 #include "runtime/runtimes.hpp"
 #include "stores/catalog.hpp"
+#include "stores/itch_store.hpp"
 #include "ui/gfx.hpp"
 #include "ui/images.hpp"
 
@@ -130,6 +131,8 @@ class App
     void launch(const std::string &title_id, const std::vector<std::string> &arguments, const std::string &name,
                 const Game *game = nullptr, const std::string &runtime = {});
     void play(const GameProfile &profile);
+    // Queues the shared runtime components `runtime` still needs; true when all are installed.
+    bool ensure_components(const std::string &runtime, bool quiet = false);
     void profile_menu(const GameProfile &profile);
     void add_shortcut(const GameProfile &profile);
     void itch_menu();
@@ -285,6 +288,39 @@ class App
     void merge_resolved();
     bool auto_update_done_ = false;
     int update_all();
+
+    // ---- itch.io store (ui/store_itch.cpp) --------------------------------------------
+    // A mode of the Store tab: sections, filters, a paged grid, detail pages and the
+    // connect screen. Declared last so it closes before the network client does.
+  public:
+    void open_itch_for_test(int step); // 0 store, 1 a detail page, 2 the connect screen
+  private:
+    struct ItchUi;
+    struct ItchUiDelete
+    {
+        void operator()(ItchUi *ui) const;
+    };
+    std::unique_ptr<itch::Store> itch_store_;
+    std::unique_ptr<ItchUi, ItchUiDelete> itch_;
+    void itch_init();
+    bool itch_active() const;                // the Store tab shows the itch.io store
+    void itch_enter();
+    bool itch_press(Button button);          // true when an itch.io screen took the button
+    bool itch_keyboard();                    // the keyboard types an itch.io search (true: handled)
+    void itch_update(float dt);
+    void itch_open_list();
+    void itch_refresh_view(bool force);
+    void itch_open_detail(const itch::Entry &entry);
+    void itch_run_action(int kind);
+    void itch_key_changed();
+    void itch_connect(bool device);
+    bool itch_hints(std::vector<std::pair<Button, std::string>> &hints) const;
+    void draw_itch_store();
+    void draw_itch_overlays();
+    void draw_itch_detail();
+    void draw_itch_connect();
+    void draw_itch_tile(const itch::Entry *entry, float x, float y, bool focused);
+    void draw_itch_teaser(const Rect &area);
 };
 
 } // namespace akeno::ui

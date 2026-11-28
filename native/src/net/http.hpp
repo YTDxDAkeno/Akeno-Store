@@ -20,6 +20,7 @@ struct Request
     std::vector<std::pair<std::string, std::string>> headers;
     std::uint64_t limit = 8 * 1024 * 1024; // response body limit
     std::string etag;                      // sent as If-None-Match when set
+    std::string body;                      // non-empty: sent as a POST with this body
 };
 
 struct Response
@@ -72,6 +73,9 @@ class Client
     // without the credential ever leaving the API host.
     Response once(const std::string &url, const std::vector<std::pair<std::string, std::string>> &headers = {},
                   std::uint64_t limit = 1024 * 1024);
+    // A form POST (application/x-www-form-urlencoded), HTTPS only, no redirects followed.
+    Response post(const std::string &url, const std::string &form,
+                  const std::vector<std::pair<std::string, std::string>> &headers = {}, std::uint64_t limit = 1024 * 1024);
     const char *transport_name() const { return transport_->name(); }
 
     static const char *user_agent();

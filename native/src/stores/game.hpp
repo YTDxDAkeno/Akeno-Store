@@ -81,6 +81,10 @@ struct Game
     std::string profile;     // library id
     std::string engine_hint; // what the store says (e.g. rpgmaker2k); the files decide
     std::string upload_id;   // itch.io upload to download
+    // itch.io store entries (stores/itch_store.hpp).
+    std::string itch_game_id;   // numeric game id, from data.json or the API
+    std::string itch_key_id;    // the player's download key for a bought game (download_key_id)
+    std::string target_runtime; // Akeno runtime the files are expected to need: easyrpg, html5, windows ...
 
     // Curated facts (Akeno catalog); empty when unknown.
     std::vector<std::string> genres;
