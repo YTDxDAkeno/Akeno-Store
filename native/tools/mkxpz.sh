@@ -76,6 +76,6 @@ build_host() {
 case ${1:-} in
 fetch) fetch ;;
 host) fetch; build_host ;;
-test) bash "$native/tests/mkxpz/run.sh" "$root/host/bin/mkxp-z" ;;
+test) bash "$native/tests/mkxpz/run.sh" "$native/build/host/akeno" ;;
 *) echo "usage: $0 fetch|host|test" >&2; exit 2 ;;
 esac
