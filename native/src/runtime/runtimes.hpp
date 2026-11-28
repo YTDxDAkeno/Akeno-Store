@@ -45,6 +45,8 @@ struct Detection
     std::string root;        // for folders: where the game itself starts (e.g. the folder with RPG_RT.ldb)
     bool playable = false;   // that runtime is integrated in this build
     std::string advice;      // when not playable: why, and what is missing
+    std::string program;     // linux-elf: the program to start (absolute)
+    std::string note;        // playable with a caveat (linux-elf: what the library check found)
 };
 
 // Reads only file headers and folder layouts (never executes anything).

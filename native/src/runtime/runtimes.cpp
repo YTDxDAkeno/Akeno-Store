@@ -4,6 +4,7 @@
 
 #include "core/fs.hpp"
 #include "core/util.hpp"
+#include "runtime/linux_elf.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -34,9 +35,21 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
          "Pad und Audio, i386-Übersetzer, DXVK/Zink",
          "Geplant: braucht die Wine-PRX-Module (rund 170 MB) und ihre Erprobung auf der Konsole", RuntimeState::Planned,
          "wine"},
-        {"linux", "Linux x86-64 (ELF)", "Linux-Builds von Spielen, Godot- und Unity-Linux-Exporte",
+        {"linux", "Linux x86-64 (ELF)", "Linux-Builds von Spielen (PIE, glibc), PokeMMO mit eigenem Profil",
          "ELF-Loader mit Linux-ABI nach PokeMMO Prospero (GPL-3.0) und PokeMMO-NX (MIT), OpenGL über ps5-opengl (Mesa)",
-         "Geplant: der Loader deckt bisher die Bibliotheken eines einzelnen Spiels (PokeMMO) ab", RuntimeState::Planned},
+#if defined(AKENO_WITH_LINUX) && defined(AKENO_LINUX_GL)
+         "Experimentell, in Akeno eingebaut (kompiliert, auf dem Linux-Host getestet, PS5 ungetestet): libc, libm, "
+         "libpthread, libdl, librt, zlib, OpenAL, OpenGL über ps5-opengl; C++-Laufzeit muss im Spielordner liegen",
+         RuntimeState::Integrated
+#elif defined(AKENO_WITH_LINUX)
+         "Experimentell, GL fehlt noch: in Akeno eingebaut (kompiliert, auf dem Linux-Host getestet, PS5 ungetestet) für "
+         "Programme mit libc, libm, libpthread, libdl, librt, zlib und OpenAL. Ohne ps5-opengl kein Bild für OpenGL-Spiele "
+         "wie PokeMMO",
+         RuntimeState::Integrated
+#else
+         "In diesem Build nicht enthalten", RuntimeState::Planned
+#endif
+        },
         {"java", "Java / JVM / LWJGL", "Java-Desktop-Spiele (JAR), libGDX- und LWJGL-Spiele",
          "OpenJDK-25-Port für die PS5 (ps5-java25-homebrew, GPL-2.0 mit Classpath-Ausnahme), Interpreter-Modus",
          "Geplant: der Port läuft auf der Konsole, die Einbettung in fremde Titel ist dort noch nicht abgeschlossen",
@@ -119,6 +132,22 @@ Detection match(const char *engine, const char *runtime, const char *format, con
 }
 
 Detection rom(const char *system, const char *evidence) { return match("rom", "retro", system, evidence); }
+
+// ---- Linux x86-64 programs: the runtime's library check decides (runtime/linux_elf.hpp)
+Detection linux_program(const std::string &program, const std::string &root)
+{
+    Detection d = match("linux-elf", "linux", "Linux-Programm (x86-64)", "ELF-Kopf und DT_NEEDED", "Linux");
+    d.program = program;
+    d.root = root;
+    if (d.playable)
+    {
+        const linuxelf::Check check = linuxelf::check_program(program, root, linuxelf::provided_by_build());
+        d.playable = check.verdict != linuxelf::Verdict::Unsupported;
+        (d.playable ? d.note : d.advice) = check.summary;
+    }
+    return d;
+}
+// ---- end Linux
 
 // The folder (this one or up to three levels below) that holds RPG_RT.ldb.
 std::string rpgmaker_root(const std::string &path, int depth = 0)
@@ -233,7 +262,7 @@ Detection detect_file(const std::string &path)
         }
     }
     if (head.size() >= 20 && head.compare(0, 4, "\x7f" "ELF") == 0)
-        return match("linux-elf", "linux", "Linux-Programm (ELF)", "ELF-Kopf", "Linux");
+        return linux_program(path, fs::parent(path));
     if (head.size() >= 4 && head.compare(0, 4, "GDPC") == 0)
         return match("godot", "godot", "Godot-Paket (PCK)", "GDPC-Kopf", "Godot");
     if (ext == ".rpa" || ext == ".rpyc")
@@ -283,6 +312,9 @@ Detection detect_game(const std::string &path)
         if (!entry.directory && ends_with(lower(entry.name), ".pck"))
             if (Detection d = detect_file(fs::join(path, entry.name)); d.engine == "godot")
                 return d;
+    // A Linux build (also inside a multi-platform folder): the runtime for it is integrated, Windows is not.
+    if (const std::string program = linuxelf::find_program(path); !program.empty())
+        return linux_program(program, path);
     // A Windows game folder: the largest .exe decides.
     std::string best;
     std::uint64_t best_size = 0;
