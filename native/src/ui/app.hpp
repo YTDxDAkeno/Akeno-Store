@@ -275,6 +275,11 @@ class App
     void open_menu(const std::string &title, const std::string &text, std::vector<MenuItem> items);
     void draw_menu();
     void press_menu(Button button);
+    // ---- EasyRPG games in the library (app_easyrpg.cpp): RTP state, saves
+    void easyrpg_menu_items(const GameProfile &profile, std::vector<MenuItem> &items);
+    void rtp_menu(const GameProfile &profile);
+    void saves_menu(const GameProfile &profile);
+    // ---- end EasyRPG
     void title_menu(const InstalledTitle &title);
     void local_menu(const LocalGame &game);
     std::deque<Toast> toasts_;

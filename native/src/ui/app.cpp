@@ -675,6 +675,7 @@ void App::profile_menu(const GameProfile &profile)
     items.push_back({"Kompatibilität bewerten", [this, copy] {
                          rate_menu(copy.source.empty() ? "library:" + copy.id : copy.source);
                      }});
+    easyrpg_menu_items(copy, items); // ---- EasyRPG: RTP state and saves (app_easyrpg.cpp)
     items.push_back({copy.owned_files ? "Deinstallieren" : "Aus der Bibliothek entfernen", [this, copy] {
                          installer_->uninstall_library(copy.id, copy.title);
                          toast("Wird entfernt", copy.title + " – Spielstände bleiben erhalten");
@@ -2965,13 +2966,18 @@ void App::draw_qr()
 void App::draw_menu()
 {
     gfx_.fill({0, 0, kWidth, kHeight}, {0, 0, 0, 150});
-    const float h = 170 + menu_.size() * 76.0f;
+    // The text block grows with the wrapped text (up to 8 lines) so it never runs under the buttons.
+    int lines = 0;
+    for (const std::string &part : split(menu_text_, '\n'))
+        lines += std::max(1, static_cast<int>(std::ceil(gfx_.measure(part, 19) / (900 - 88 - 40))));
+    lines = std::clamp(lines, 2, 8);
+    const float text_block = lines * 19 * 1.35f + 12;
+    const float h = 130 + text_block + menu_.size() * 76.0f;
     const Rect panel{kWidth / 2 - 450, (kHeight - h) / 2, 900, h};
     gfx_.glow(panel, 30, theme::glow.with_alpha(0.2f), 24);
     gfx_.rounded(panel, 30, theme::panel_hi);
     gfx_.text(menu_title_, panel.x + 44, panel.y + 30, 32, theme::text, Weight::Bold, Align::Left, panel.w - 88);
-    const float text_h = gfx_.paragraph(menu_text_, {panel.x + 44, panel.y + 82, panel.w - 88, 90}, 19, theme::dim, 4);
-    (void)text_h;
+    gfx_.paragraph(menu_text_, {panel.x + 44, panel.y + 82, panel.w - 88, text_block}, 19, theme::dim, 8);
     float y = panel.y + panel.h - menu_.size() * 76.0f - 24;
     for (std::size_t i = 0; i < menu_.size(); ++i, y += 76)
         draw_button(menu_[i].label, {panel.x + 44, y, panel.w - 88, 62}, static_cast<int>(i) == menu_focus_, false);
