@@ -419,9 +419,14 @@ void App::itch_update(float dt)
 
 bool App::itch_keyboard()
 {
-    if (!itch_ || !itch_->typing)
+    if (!itch_)
         return false;
     ItchUi &ui = *itch_;
+    if (!ui.typing)
+    {
+        ui.active = false; // the regular store search (e.g. from Entdecken) shows the regular store
+        return false;
+    }
     if (query_.size() > 60)
         query_.resize(60);
     if (keyboard_)
