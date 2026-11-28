@@ -25,6 +25,9 @@ struct Request
 // Reads --play=<id>, --play <id>, --from-hub and --return=<id> from the title's arguments.
 // The system passes an empty argv[0], so every argument is looked at.
 Request parse_arguments(int argc, char **argv);
+// What parse_arguments last read: for a runtime that ends the process itself (Windows) and
+// must leave the way main() would after it returned.
+const Request &current_request();
 
 // The launch payload's hand-over file (<id>\n<unix time>\n): a game for at most a minute.
 Request parse_handover(const std::string &text, std::int64_t now);

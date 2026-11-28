@@ -1062,6 +1062,14 @@ void App::local_menu(const LocalGame &game)
             profile.engine = copy.detection.engine;
             profile.runtime = copy.detection.runtime;
             profile.folder = copy.detection.root.empty() ? copy.path : copy.detection.root;
+            // Windows (runtime "windows"): the program to run inside its folder; a bare .exe starts in its own folder.
+            if (!copy.detection.program.empty())
+                profile.program = fs::leaf(copy.detection.program);
+            else if (copy.detection.runtime == "windows" && fs::is_file(copy.path))
+            {
+                profile.folder = fs::parent(copy.path);
+                profile.program = fs::leaf(copy.path);
+            }
             profile.saves = fs::join(library_dir(profile.id), "saves");
             profile.source = "import";
             profile.installed = platform::unix_time();

@@ -25,6 +25,12 @@ Startcode), deshalb wird er als Ganzes unter der GPL-3.0 verbreitet.
 | [zlib](https://zlib.net) | 1.3.2 | Kompression (libpng, Player) | zlib |
 | [{fmt}](https://github.com/fmtlib/fmt) | 10.2.1 | Textformatierung (nur Header) | MIT |
 | [inih](https://github.com/benhoyt/inih) | r58 | INI-Dateien der Spiele | BSD-3-Clause |
+| [Prospero Win](https://github.com/mpereiraesaa/prospero-win) | v0.3.0 (`404cac6`) | Titelseite der Windows-Runtime: PRX-Lader, Startsequenz, VideoOut/AGC, DualSense, AudioOut, USB-HID, Bildschirmtastatur, Profilparser (`native/tools/wine.sh`); `native/src/play/windows/akeno_wine.c` ist aus `native/wine64_main.c` abgeleitet. Ohne Launcher, `/data`-Helfer und Rechte-Client. Text: `licenses/Prospero-Win-LGPL-2.1.txt` | LGPL-2.1-or-later |
+
+**Zur Laufzeit geladen, nicht im Titel:** die Komponente `wine` (Prospero-Win-Release v0.3.0 aus dem
+signierten ProsperoStore-Katalog: Wine-PRX- und PE-Module, Mesa/Zink, Schriften; LGPL-2.1-or-later und
+weitere, siehe `notices/THIRD_PARTY.md` im installierten Komponentenordner). Akeno verteilt diese Dateien
+nicht selbst.
 
 Die Bibliotheksdateien sind mit den SHA-256-Werten aus ProsperoStores `third_party/STORE_SOURCES.json`
 geprüft übernommen. Designvorlagen ohne Codeübernahme: MihawkOS/PS5_RetroArch-Forwarder

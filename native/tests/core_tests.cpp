@@ -12,6 +12,7 @@
 #include "play/components.hpp"
 #include "play/library.hpp"
 #include "play/play.hpp"
+#include "play/wine_launch.hpp"
 #include "platform/platform.hpp"
 #include "runtime/launch.hpp"
 #include "runtime/runtimes.hpp"
@@ -461,8 +462,8 @@ static void test_runtime_detection()
     pe[0x3C] = 0x80;
     pe.replace(0x80, 6, std::string("PE\0\0\x64\x86", 6));
     const Detection windows = detect_game(write("Game.exe", pe));
-    CHECK(windows.engine == "windows-x64" && windows.runtime == "windows" && !windows.playable &&
-          windows.format.find("x86-64") != std::string::npos);
+    CHECK(windows.engine == "windows-x64" && windows.runtime == "windows" &&
+          windows.playable == runtime_integrated("windows") && windows.format.find("x86-64") != std::string::npos);
     CHECK(detect_game(write("movie.swf", "FWS\x0a")).engine == "flash");
     const Detection pck = detect_game(write("game.pck", "GDPC\x02\0\0\0"));
     CHECK(pck.engine == "godot" && pck.runtime == "godot" && !pck.playable && !pck.advice.empty());
@@ -477,7 +478,11 @@ static void test_runtime_detection()
 #ifdef AKENO_WITH_EASYRPG
     CHECK(rm.playable && runtime_integrated("easyrpg"));
 #endif
+#ifdef AKENO_WITH_WINE
+    CHECK(runtime_integrated("windows") && runtime_by_id("java") && runtime_by_id("html5"));
+#else
     CHECK(!runtime_integrated("windows") && runtime_by_id("java") && runtime_by_id("html5"));
+#endif
     // Own dumps carry their identity: N64 header title and code (z64 order and byte-swapped v64).
     std::string n64(0x40, '\0');
     n64.replace(0, 4, std::string("\x80\x37\x12\x40", 4));
@@ -712,18 +717,26 @@ static void test_library_install()
     CHECK(!read_profile("itch-maker-my-rpg") && !fs::exists(fs::join(library_dir("itch-maker-my-rpg"), "game")) &&
           fs::is_file(fs::join(library_dir("itch-maker-my-rpg"), "saves/Save01.lsd")));
 #endif
-    // A Windows game: detected, but Akeno has no integrated runtime for it yet, so nothing is installed.
     Game pc = game;
     pc.id = "itch:maker.itch.io/pc";
     pc.profile = "itch-maker-pc";
     pc.artifact_url = "https://files.example.com/win.zip";
     pc.size = win.size();
+#ifdef AKENO_WITH_WINE
+    // A Windows game with the Windows runtime built in: installed with its program in the profile.
+    CHECK(wait_for(installer, installer.install(pc, library_root()), state) && state == JobState::Done);
+    const auto pc_profile = read_profile("itch-maker-pc");
+    CHECK(pc_profile && pc_profile->runtime == "windows" && pc_profile->program == "Game.exe" &&
+          fs::is_file(fs::join(pc_profile->folder, pc_profile->program)));
+#else
+    // A Windows game: detected, but this build has no Windows runtime, so nothing is installed.
     CHECK(wait_for(installer, installer.install(pc, library_root()), state) && state == JobState::Failed);
     bool reason = false;
     for (const Job &job : installer.jobs())
         if (job.game_id == pc.id)
             reason = job.error.find("Windows") != std::string::npos;
     CHECK(reason && !read_profile("itch-maker-pc") && !fs::exists(fs::join(library_dir("itch-maker-pc"), "game")));
+#endif
     // A PS5 title still needs a published SHA-256.
     Game title;
     title.id = "github:o/r";
@@ -767,6 +780,10 @@ static void test_components()
                                                 {"PPSA99995/sce_sys/param.json", param},
                                                 {"PPSA99995/win/wine/lib/wine/x86_64-unix/ntdll.prx", "PRX"},
                                                 {"PPSA99995/win/wine/share/wine/wine.inf", "inf"},
+                                                {"PPSA99995/lapy.elf", "ELF"},
+                                                {"PPSA99995/LICENSE", "LGPL"},
+                                                {"PPSA99995/SOURCES.txt", "commit"},
+                                                {"PPSA99995/LICENSES/wine/COPYING.LIB", "LGPL-2.1"},
                                                 {"PPSA99995/assets/launcher.png", "png"}});
     auto transport = std::make_unique<FakeTransport>();
     transport->bodies["https://files.example.com/pw.zip"] = zip;
@@ -795,6 +812,10 @@ static void test_components()
     {
         CHECK(fs::is_file(fs::join(wine->path, "wine/lib/wine/x86_64-unix/ntdll.prx")));
         CHECK(!fs::exists(fs::join(wine->path, "eboot.bin")) && !fs::exists(fs::join(wine->path, "assets")));
+        // The release's licence and source notices are kept beside the runtime, its helper is not.
+        CHECK(fs::is_file(fs::join(wine->path, "notices/LICENSE")) && fs::is_file(fs::join(wine->path, "notices/SOURCES.txt")) &&
+              fs::is_file(fs::join(wine->path, "notices/LICENSES/wine/COPYING.LIB")));
+        CHECK(!fs::exists(fs::join(wine->path, "lapy.elf")) && !fs::exists(fs::join(wine->path, "notices/lapy.elf")));
     }
     CHECK(missing_components("windows").empty());
     // A package without the expected runtime file is refused.
@@ -880,6 +901,144 @@ static void test_compat_db()
     fs::remove_tree(fs::parent(dir));
 }
 
+// ---------------------------------------------------------------------------------------
+// Windows runtime: the main program of a game folder, profile fields, the start in Wine.
+static void test_windows_runtime()
+{
+    const std::string dir = temp_dir("windows");
+    ::setenv("AKENO_DATA_DIR", fs::join(dir, "data").c_str(), 1);
+    const auto put = [&](const std::string &name, const std::string &data) {
+        fs::make_dirs(fs::parent(fs::join(dir, name)));
+        fs::write_atomic(fs::join(dir, name), data);
+        return fs::join(dir, name);
+    };
+    const std::string x64 = pe_program(0x8664), x86 = pe_program(0x14c);
+    // Helpers are never the game.
+    for (const char *helper : {"unins000.exe", "UnityCrashHandler64.exe", "vcredist_x64.exe", "VC_redist.x86.exe",
+                               "DXSETUP.exe", "setup.exe", "dotNetFx40_Full_setup.exe", "notification_helper.exe",
+                               "UE4PrereqSetup_x64.exe", "crashpad_handler.exe"})
+        CHECK(windows_helper_program(helper));
+    for (const char *game : {"Game.exe", "PROClient.exe", "Celeste.exe", "nw.exe", "Towelket.exe"})
+        CHECK(!windows_helper_program(game));
+    // Unity: the player beside its _Data folder, even when a bigger crash handler is there.
+    put("unity/Hollow Game.exe", x64);
+    put("unity/Hollow Game_Data/Managed/Assembly-CSharp.dll", "dll");
+    put("unity/UnityCrashHandler64.exe", x64 + std::string(4096, 'x'));
+    put("unity/unins000.exe", x86 + std::string(8192, 'x'));
+    WindowsProgram unity = find_windows_program(fs::join(dir, "unity"));
+    CHECK(fs::leaf(unity.path) == "Hollow Game.exe" && unity.x64 && unity.engine_name == "Unity Mono (Windows)");
+    put("unity/GameAssembly.dll", "il2cpp");
+    CHECK(find_windows_program(fs::join(dir, "unity")).engine_name == "Unity IL2CPP (Windows)");
+    // GameMaker: data.win beside the runner; a launcher only when nothing else is there.
+    put("gm/Launcher.exe", x86 + std::string(9000, 'x'));
+    put("gm/MyGame.exe", x86);
+    put("gm/data.win", "FORM");
+    WindowsProgram gm = find_windows_program(fs::join(dir, "gm"));
+    CHECK(fs::leaf(gm.path) == "MyGame.exe" && !gm.x64 && gm.engine_name == "GameMaker (Windows)");
+    // One more folder around the game, as in many download ZIPs; Godot export beside its .pck.
+    put("wrapped/Godot Game 1.2/game.exe", x64);
+    put("wrapped/Godot Game 1.2/game.pck", "GDPC\x02");
+    put("wrapped/Godot Game 1.2/other.exe", x64 + std::string(9000, 'x'));
+    WindowsProgram godot = find_windows_program(fs::join(dir, "wrapped"));
+    CHECK(fs::leaf(godot.path) == "game.exe" && godot.engine_name == "Godot (Windows)");
+    // Not a program: text with an .exe name, an empty folder.
+    put("fake/readme.exe", "not a program");
+    CHECK(find_windows_program(fs::join(dir, "fake")).path.empty() && find_windows_program(dir + "/none").path.empty());
+    const Detection plain = detect_game(fs::join(dir, "gm"));
+    CHECK(plain.runtime == "windows" && plain.program == fs::join(dir, "gm/MyGame.exe") && plain.root == fs::join(dir, "gm"));
+#ifdef AKENO_WITH_WINE
+    CHECK(plain.playable && runtime_integrated("windows"));
+#else
+    CHECK(!plain.playable && !plain.advice.empty());
+#endif
+
+    // Profile fields: kept, and paths that leave the game folder are refused.
+    GameProfile profile;
+    profile.id = "hollow-game";
+    profile.title = "Hollow Game";
+    profile.engine = "windows-x64";
+    profile.runtime = "windows";
+    profile.folder = fs::join(dir, "unity");
+    profile.saves = fs::join(dir, "saves");
+    profile.program = "Hollow Game.exe";
+    profile.arguments = "-screen-fullscreen 1 \"-name=Ash Ketchum\"";
+    GameProfile back;
+    CHECK(parse_profile(profile_json(profile), back) && back.program == profile.program &&
+          back.arguments == profile.arguments && back.workdir.empty());
+    for (const char *bad : {"../x.exe", "/abs.exe", "a/../../x.exe", "a\\b.exe", "./x.exe"})
+    {
+        GameProfile wrong = profile;
+        wrong.program = bad;
+        CHECK(!parse_profile(profile_json(wrong), back));
+    }
+    CHECK(safe_relative_path("") && safe_relative_path("bin/Game.exe") && !safe_relative_path("bin/../.."));
+
+    // Paths as Wine's Z: drive names them, and the command line as Wine gets it.
+    CHECK(play::wine_dos_path("/data/akeno/library/x/game/Game.exe") == "Z:\\data\\akeno\\library\\x\\game\\Game.exe");
+    CHECK(play::wine_dos_path("/") == "Z:\\" && play::wine_dos_path("relative/x").empty() &&
+          play::wine_dos_path("/a/../b").empty() && play::wine_dos_path("/a:b").empty() &&
+          play::wine_dos_path("/" + std::string(300, 'a')).empty());
+    std::vector<std::string> words;
+    CHECK(play::split_wine_arguments(profile.arguments, words) &&
+          words == std::vector<std::string>({"-screen-fullscreen", "1", "-name=Ash Ketchum"}));
+    CHECK(play::split_wine_arguments("", words) && words.empty());
+    CHECK(!play::split_wine_arguments("\"open", words) && !play::split_wine_arguments("a\nb", words));
+    std::string many;
+    for (int i = 0; i < 33; ++i)
+        many += "w ";
+    CHECK(!play::split_wine_arguments(many, words));
+
+    // The console start: the component first, then a prefix made on a PC.
+    play::WineLaunch launch;
+    std::string error;
+    CHECK(!play::prepare_wine_launch(profile, launch, error) && error.find("wine") != std::string::npos);
+    const std::string runtime = fs::join(components_root(), "wine/01.000.000");
+    put("data/runtimes/wine/01.000.000/wine/lib/wine/x86_64-unix/ntdll.prx", "PRX");
+    InstalledComponent wine;
+    wine.id = "wine";
+    wine.version = "01.000.000";
+    wine.path = runtime;
+    wine.source = "prosperostore:PPSA99995";
+    CHECK(write_component_record(wine) && missing_components("windows").empty());
+    CHECK(!play::prepare_wine_launch(profile, launch, error) && error.find("Präfix") != std::string::npos);
+    put("data/runtimes/wine-prefix/default/system.reg", "WINE REGISTRY Version 2");
+    fs::make_dirs(fs::join(play::shared_wine_prefix(), "drive_c/windows/system32"));
+    CHECK(play::wine_prefix_ready(play::shared_wine_prefix()));
+    CHECK(play::prepare_wine_launch(profile, launch, error));
+    CHECK(launch.ntdll == fs::join(runtime, "wine/lib/wine/x86_64-unix/ntdll.prx") &&
+          launch.prefix == play::shared_wine_prefix() && launch.x64 && !launch.custom_profile);
+    CHECK(launch.program == play::wine_dos_path(fs::join(dir, "unity/Hollow Game.exe")) &&
+          launch.workdir == fs::join(dir, "unity") && launch.arguments.size() == 3);
+    // The profile Prospero Win's parser reads: every required [application] key, once.
+    for (const char *line : {"\n[application]\n", "\nid = hollow-game\n", "\nname = Hollow Game\n",
+                             "\nworking_directory = Z:\\", "\nprefix = default\n", "\nruntime = wine-wow64\n",
+                             "\narchitecture = pe64\n", "\ngraphics = auto\n", "\n[input]\nmode = xinput\n",
+                             "\narguments = -screen-fullscreen 1 \"-name=Ash Ketchum\"\n"})
+        CHECK(launch.profile_text.find(line) != std::string::npos);
+    CHECK(launch.profile_text.find("\nexecutable = " + launch.program + "\n") != std::string::npos);
+    // A game's own prefix wins; a Prospero Win profile beside the game replaces the generated one.
+    put("data/library/hollow-game/prefix/system.reg", "WINE REGISTRY Version 2");
+    fs::make_dirs(fs::join(play::game_wine_prefix("hollow-game"), "drive_c/windows/system32"));
+    put("data/library/hollow-game/wine.profile", "[application]\nid = custom\n");
+    CHECK(play::prepare_wine_launch(profile, launch, error) && launch.prefix == play::game_wine_prefix("hollow-game") &&
+          launch.custom_profile && launch.profile_text == "[application]\nid = custom\n");
+    // Names are made safe for one INI line; 32-bit programs say so.
+    GameProfile odd = profile;
+    odd.title = "; [Pokémon]\nRevolution";
+    odd.folder = fs::join(dir, "gm");
+    odd.program = "MyGame.exe";
+    odd.arguments.clear();
+    const std::string text = play::wine_profile_text(odd, "Z:\\gm\\MyGame.exe", "Z:\\gm", false);
+    CHECK(text.find("\nname = Pokémon] Revolution\n") != std::string::npos &&
+          text.find("architecture = pe32") != std::string::npos && text.find("arguments") == std::string::npos);
+    // The host's own Wine needs neither the component nor a prepared prefix.
+    fs::remove_tree(fs::join(components_root(), "wine"));
+    fs::remove_tree(fs::join(dir, "data/library/hollow-game"));
+    CHECK(play::prepare_wine_launch(profile, launch, error, false) && launch.runtime.empty());
+    ::unsetenv("AKENO_DATA_DIR");
+    fs::remove_tree(fs::parent(dir));
+}
+
 int main()
 {
     platform::init();
@@ -896,6 +1055,7 @@ int main()
     test_library_install();
     test_itch_api();
     test_components();
+    test_windows_runtime();
     test_compat_db();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

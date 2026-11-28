@@ -568,13 +568,30 @@ bool Installer::finish_component(Entry &entry, const std::string &archive, const
                       },
                       error))
         return false;
-    fs::remove_tree(archive);
     const std::string marker = std::string(spec->marker).substr(keep.size());
     if (!fs::is_file(fs::join(staging, marker)))
     {
         error = std::string("Das Paket enthält die erwartete Datei ") + spec->marker + " nicht. Nichts wurde installiert.";
         return false;
     }
+    // The licence and source notices of what is kept travel with it (notices/).
+    std::vector<std::string> notice_files;
+    for (const std::string &name : split(spec->notices, ','))
+    {
+        const std::string item = trim(name);
+        if (item.empty())
+            continue;
+        if (ends_with(item, "/"))
+        {
+            if (!zip::extract(archive, folder->prefix + item, fs::join(fs::join(staging, "notices"), item), {}, error))
+                return false;
+        }
+        else
+            notice_files.push_back(folder->prefix + item);
+    }
+    if (!notice_files.empty() && !zip::extract_files(archive, notice_files, fs::join(staging, "notices"), error))
+        return false;
+    fs::remove_tree(archive);
     update(id, [](Job &job) { job.state = JobState::Finishing; });
     const std::string destination = fs::join(dir, version.empty() ? "current" : version);
     fs::make_dirs(dir);
@@ -684,6 +701,8 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     profile.runtime = detection.runtime;
     profile.folder = folder_rel.empty() ? destination : fs::join(destination, folder_rel);
     profile.saves = fs::join(dir, "saves");
+    // Windows games: the main program, inside the game's folder (detection.root is its folder).
+    profile.program = detection.program.empty() ? std::string() : fs::leaf(detection.program);
     profile.source = game.id;
     profile.version = game.content_version.empty() ? game.version : game.content_version;
     profile.cover = !game.cover_url.empty() ? game.cover_url : game.icon_url;

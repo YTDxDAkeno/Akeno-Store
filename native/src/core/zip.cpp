@@ -354,4 +354,51 @@ bool extract(const std::string &archive, const std::string &prefix, const std::s
     return true;
 }
 
+bool extract_files(const std::string &archive, const std::vector<std::string> &names, const std::string &destination,
+                   std::string &error, const Limits &limits)
+{
+    Reader reader;
+    if (!open_reader(reader, archive, error))
+        return false;
+    std::vector<Item> items;
+    if (!collect(reader, items, error, limits))
+        return false;
+    if (!fs::make_dirs(destination))
+    {
+        error = "The destination folder cannot be created";
+        return false;
+    }
+    std::uint64_t done = 0;
+    const Progress none;
+    for (const Item &item : items)
+    {
+        if (item.directory)
+            continue;
+        bool wanted = false;
+        for (const std::string &name : names)
+            wanted = wanted || item.name == name;
+        if (!wanted)
+            continue;
+        const std::string target = fs::join(destination, fs::leaf(item.name));
+        Sink sink;
+        sink.file = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0777);
+        if (sink.file < 0)
+        {
+            error = "A file cannot be created: " + sanitize_text(fs::leaf(item.name), 120);
+            return false;
+        }
+        sink.done = &done;
+        sink.total = item.size;
+        sink.progress = &none;
+        const bool ok = mz_zip_reader_extract_to_callback(&reader.archive, item.index, write_chunk, &sink, 0);
+        ::close(sink.file);
+        if (!ok || sink.written != item.size)
+        {
+            error = "A file could not be unpacked: " + sanitize_text(fs::leaf(item.name), 120);
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace akeno::zip

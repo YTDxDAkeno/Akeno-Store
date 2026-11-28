@@ -34,9 +34,26 @@ zlib_dir="$root/.deps/native-app/.deps/native/zlib/zlib-1.3.2"
 bash "$src/tools/easyrpg.sh" ps5 "$root/tools/ps5-cc" "$root/tools/ps5-c++" "$prefix/include/SDL2" "$zlib_dir" |
     sed 's/^/    /'
 runtime_libs=("$src/build/easyrpg/ps5/libakeno-easyrpg.a")
+# Windows: the title side of Wine's PS5 drivers from Prospero Win v0.3.0 (LGPL-2.1-or-later);
+# Wine itself is the "wine" component the title downloads. AKENO_WINE=0 builds without it.
+wine=${AKENO_WINE:-1}
+wine_flags=()
+wine_stubs=
+if [[ $wine == 1 ]]; then
+    bash "$src/tools/wine.sh" ps5 "$root/tools/ps5-cc" "$sdk/bin/prospero-lld" | sed 's/^/    /'
+    runtime_libs+=("$src/build/wine/ps5/libakeno-wine.a")
+    wine_flags=(-DAKENO_WITH_WINE=1)
+    wine_stubs="$src/build/wine/ps5/stubs/libSceAgc.so $src/build/wine/ps5/stubs/libSceAgcDriver.so"
+fi
 
 echo "==> [3/6] Compiling Akeno for the PS5"
+# Objects depend on the runtime selection: start over when it changed.
+stamp="wine=$wine"
+if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
+    rm -rf "$build/obj"
+fi
 mkdir -p "$build/obj"
+echo "$stamp" >"$build/obj/.runtimes"
 includes=(-I"$src/src" -I"$src/third_party/yyjson" -I"$src/third_party/monocypher" -I"$src/third_party/miniz"
     -I"$src/third_party/picosha2" -I"$src/third_party/stb" -I"$src/third_party/qrcodegen" -I"$prefix/include/SDL2")
 cxx_sources=($(cd "$src" && ls src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp \
@@ -49,7 +66,8 @@ compile() {
     local source=$1 object=$2
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
-            -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 "${includes[@]}" \
+            -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
+            ${wine_flags[@]+"${wine_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -69,7 +87,9 @@ done
 for pid in "${pids[@]}"; do wait "$pid"; done
 
 echo "==> [4/6] Linking and signing eboot.bin"
-"$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "$prefix/lib/libSDL2.a" -o "$build/eboot.elf"
+# With Wine the image goes above 4 GiB, as Prospero Win's title does (32-bit programs load low).
+PS5_LINK_HIGH=$wine PS5_LINK_STUBS="$wine_stubs" \
+    "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "$prefix/lib/libSDL2.a" -o "$build/eboot.elf"
 mkdir -p "$build/tile"
 "$root/tools/ps5-cc" -std=gnu11 -O2 -c "$root/tile/main.c" -o "$build/tile/main.o"
 "$root/tools/ps5-link" "$build/tile/main.o" -o "$build/tile/eboot.elf"
@@ -106,6 +126,11 @@ cp "$easyrpg_src/libpng/LICENSE" "$app/licenses/libpng.txt"
 cp "$easyrpg_src/fmt/LICENSE" "$app/licenses/fmt-MIT.txt"
 cp "$easyrpg_src/inih/LICENSE.txt" "$app/licenses/inih-BSD-3-Clause.txt"
 cp "$zlib_dir/LICENSE" "$app/licenses/zlib.txt"
+if [[ $wine == 1 ]]; then
+    # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
+    cp "$src/build/wine/src/prospero-win/LICENSE" "$app/licenses/Prospero-Win-LGPL-2.1.txt"
+    cp "$src/build/wine/src/prospero-win/LICENSING.md" "$app/licenses/Prospero-Win-LICENSING.md"
+fi
 chmod -R 0777 "$app"
 "$tool" self --inspect --file "$app/eboot.bin" | sed 's/^/    /'
 "$tool" self --inspect --file "$app/sce_module/libc.prx" | grep -E "integrity" | sed 's/^/    libc.prx /'

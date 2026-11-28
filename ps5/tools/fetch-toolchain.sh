@@ -73,6 +73,26 @@ if [[ ! -x $tool ]]; then
         "$native/tooling/native/elf_object.cpp" "$native/tooling/native/sce_module_writer.cpp" \
         "$(find "$zroot" -name libz.a -print -quit)" -o "$tool"
 fi
+# The Windows runtime links the title above 4 GiB (ps5-link PS5_LINK_HIGH=1), as Prospero
+# Win's title does. This converter requires .text at address 0; Prospero Win's boilerplate
+# fork (mpereiraesaa/ps5-native-app-boilerplate 9c0b994, GPL-3.0-or-later) accepts any
+# page-aligned address and maps the text segment at it: the same two changes, applied to a
+# copy, build a second tool. The normal build keeps using the unchanged one.
+high_tool="$native/build/host/ps5-native-tool-high"
+if [[ ! -x $high_tool || $native/tooling/native/sce_module_writer.cpp -nt $high_tool ]]; then
+    high_src="$native/build/high"
+    mkdir -p "$high_src"
+    sed -e 's/text\.address == 0 && text\.file_offset >= kPage/text.address % kPage == 0 \&\& text.file_offset >= kPage/' \
+        -e 's/{kProgramLoad, kFlagExecute, text\.file_offset, 0, text_end, text_end, kPage},/{kProgramLoad, kFlagExecute, text.file_offset, text.address, text_end - text.address, text_end - text.address, kPage},/' \
+        "$native/tooling/native/sce_module_writer.cpp" >"$high_src/sce_module_writer.cpp"
+    grep -q 'text.address % kPage == 0' "$high_src/sce_module_writer.cpp" &&
+        grep -q 'text.file_offset, text.address, text_end - text.address' "$high_src/sce_module_writer.cpp" ||
+        { echo "the high-address converter change no longer applies" >&2; exit 1; }
+    clang++-18 -std=c++20 -O2 -Wall -Wextra -I "$zroot/usr/include" -I "$native/tooling/native" \
+        "$native/tooling/native/native_app_builder.cpp" "$native/tooling/native/self_container.cpp" \
+        "$native/tooling/native/elf_object.cpp" "$high_src/sce_module_writer.cpp" \
+        "$(find "$zroot" -name libz.a -print -quit)" -o "$high_tool"
+fi
 if [[ ! -f $native/runtime/libc.prx ]]; then
     (cd "$native" && bash tools/rebuild-libc.sh >/dev/null)
 fi
