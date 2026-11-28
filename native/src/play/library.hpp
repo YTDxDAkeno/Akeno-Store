@@ -24,6 +24,11 @@ struct GameProfile
     std::string runtime;     // integrated runtime id (easyrpg, ...)
     std::string folder;      // the game's files (absolute)
     std::string saves;       // where the runtime writes saves (absolute)
+    // Windows games: the program to run and where it starts, relative to `folder` ("Game.exe",
+    // "bin/Game.exe"; workdir "" is the program's folder), and its command-line arguments.
+    std::string program;
+    std::string workdir;
+    std::string arguments;
     std::string source;      // catalog id ("itch:...", "akeno:...") or "import"
     std::string version;
     std::string cover;       // local artwork path or HTTPS address from the store
@@ -36,6 +41,8 @@ struct GameProfile
 std::string library_root();                 // <data>/library
 std::string library_dir(const std::string &id);
 bool valid_library_id(const std::string &id);
+// A path inside a game folder: relative, '/'-separated, without "." or ".." parts ("" is fine).
+bool safe_relative_path(const std::string &path);
 // A library id from free text ("Towelket 3" -> "towelket-3"), with a suffix when taken.
 std::string make_library_id(const std::string &text);
 

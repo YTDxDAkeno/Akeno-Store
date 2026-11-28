@@ -43,12 +43,27 @@ struct Detection
     std::string evidence;    // what was read to decide
     std::string runtime;     // the Akeno runtime that runs it, empty when none is designed
     std::string root;        // for folders: where the game itself starts (e.g. the folder with RPG_RT.ldb)
+    std::string program;     // Windows games: the main program (absolute path, inside root)
     bool playable = false;   // that runtime is integrated in this build
     std::string advice;      // when not playable: why, and what is missing
 };
 
 // Reads only file headers and folder layouts (never executes anything).
 Detection detect_game(const std::string &path);
+
+// The main program of a Windows game folder (or of the only folder inside it, two levels
+// at most): a Unity player beside its <Name>_Data, a Godot export beside its .pck, else the
+// largest x86/x64 program. Uninstallers, setups, redistributables and crash handlers are
+// never chosen; launchers and configuration tools only when nothing else is there.
+struct WindowsProgram
+{
+    std::string path;        // absolute, empty when the folder holds no Windows program
+    std::string engine_name; // "Unity Mono (Windows)", "GameMaker (Windows)", ... or "Windows"
+    bool x64 = false;
+};
+WindowsProgram find_windows_program(const std::string &folder);
+// Helper programs a game ships beside its own (unins000.exe, UnityCrashHandler64.exe, ...).
+bool windows_helper_program(const std::string &file_name);
 
 // User files below the import folders (own games, ROMs, ISOs), each with its detection.
 struct LocalGame

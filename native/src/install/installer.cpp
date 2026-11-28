@@ -701,6 +701,8 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     profile.runtime = detection.runtime;
     profile.folder = folder_rel.empty() ? destination : fs::join(destination, folder_rel);
     profile.saves = fs::join(dir, "saves");
+    // Windows games: the main program, inside the game's folder (detection.root is its folder).
+    profile.program = detection.program.empty() ? std::string() : fs::leaf(detection.program);
     profile.source = game.id;
     profile.version = game.content_version.empty() ? game.version : game.content_version;
     profile.cover = !game.cover_url.empty() ? game.cover_url : game.icon_url;

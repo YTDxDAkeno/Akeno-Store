@@ -32,8 +32,17 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
         {"windows", "Windows x86/x64", "Windows-Spiele (PE32/PE64), Unity-Mono/IL2CPP- und GameMaker-Windows-Builds",
          "Wine im eigenen Titel nach dem Aufbau von Prospero Win (LGPL-2.1): ntdll.prx, Wine-Treiber für VideoOut, "
          "Pad und Audio, i386-Übersetzer, DXVK/Zink",
+#if defined(AKENO_WITH_WINE) && defined(AKENO_HOST)
+         "Linux-Host (nur zum Testen): startet das Programm mit dem Wine des Systems, falls installiert",
+         RuntimeState::Integrated, nullptr},
+#elif defined(AKENO_WITH_WINE)
+         "In Akeno eingebaut, auf der PS5 ungetestet: Wine aus Prospero Win 0.3.0 im Spielmodus. Braucht die "
+         "Komponente „wine“ (rund 170 MB, wird geladen) und ein auf dem PC vorbereitetes Wine-Präfix",
+         RuntimeState::Integrated, "wine"},
+#else
          "Geplant: braucht die Wine-PRX-Module (rund 170 MB) und ihre Erprobung auf der Konsole", RuntimeState::Planned,
          "wine"},
+#endif
         {"linux", "Linux x86-64 (ELF)", "Linux-Builds von Spielen, Godot- und Unity-Linux-Exporte",
          "ELF-Loader mit Linux-ABI nach PokeMMO Prospero (GPL-3.0) und PokeMMO-NX (MIT), OpenGL über ps5-opengl (Mesa)",
          "Geplant: der Loader deckt bisher die Bibliotheken eines einzelnen Spiels (PokeMMO) ab", RuntimeState::Planned},
@@ -243,7 +252,126 @@ Detection detect_file(const std::string &path)
     return {};
 }
 
+bool pe_program(const std::string &path, bool &x64)
+{
+    const std::string head = read_at(path, 0, 64);
+    if (head.size() < 64 || head.compare(0, 2, "MZ") != 0)
+        return false;
+    const std::string coff = read_at(path, le32(head, 0x3C), 6);
+    if (coff.size() != 6 || coff.compare(0, 4, std::string("PE\0\0", 4)) != 0)
+        return false;
+    const unsigned machine = static_cast<unsigned char>(coff[4]) | static_cast<unsigned char>(coff[5]) << 8;
+    x64 = machine == 0x8664;
+    return machine == 0x8664 || machine == 0x14c;
+}
+
+// Programs that are only a front door: chosen when the folder has nothing else.
+bool secondary_program(const std::string &name)
+{
+    const std::string n = lower(name);
+    for (const char *part : {"launcher", "config", "settings", "setup", "editor", "server"})
+        if (n.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+WindowsProgram find_in(const std::string &folder, int depth)
+{
+    struct Candidate
+    {
+        std::string path, stem;
+        std::uint64_t size = 0;
+        bool x64 = false, secondary = false;
+    };
+    std::vector<Candidate> found;
+    std::vector<std::string> folders;
+    for (const fs::Entry &entry : fs::list(folder))
+    {
+        if (entry.name.empty() || entry.name[0] == '.' || entry.name == "__MACOSX")
+            continue;
+        const std::string full = fs::join(folder, entry.name);
+        if (entry.directory)
+        {
+            folders.push_back(full);
+            continue;
+        }
+        Candidate c;
+        if (!ends_with(lower(entry.name), ".exe") || windows_helper_program(entry.name) || !pe_program(full, c.x64))
+            continue;
+        c.path = full;
+        c.stem = entry.name.substr(0, entry.name.size() - 4);
+        c.size = fs::file_size(full).value_or(0);
+        c.secondary = secondary_program(entry.name);
+        found.push_back(std::move(c));
+    }
+    if (found.empty())
+    {
+        // Download ZIPs often wrap the game in one more folder ("Game 1.0/Game.exe").
+        if (folders.size() == 1 && depth < 2)
+            return find_in(folders.front(), depth + 1);
+        return {};
+    }
+    const auto has_dir = [&](const std::string &name) { return fs::is_dir(fs::join(folder, name)); };
+    const auto has_file = [&](const std::string &name) { return fs::is_file(fs::join(folder, name)); };
+    const Candidate *pick = nullptr;
+    std::string engine = "Windows";
+    // Unity: the player that has its <Name>_Data folder beside it.
+    for (const Candidate &c : found)
+        if (has_dir(c.stem + "_Data") && (!pick || c.size > pick->size))
+            pick = &c;
+    if (pick)
+        engine = has_file("GameAssembly.dll") ? "Unity IL2CPP (Windows)"
+                 : has_dir(pick->stem + "_Data/Managed") || has_dir("MonoBleedingEdge") ? "Unity Mono (Windows)"
+                                                                                       : "Unity (Windows)";
+    // Godot: the export beside its .pck.
+    for (const Candidate &c : found)
+        if (!pick && has_file(c.stem + ".pck"))
+        {
+            pick = &c;
+            engine = "Godot (Windows)";
+        }
+    if (!pick)
+    {
+        for (const Candidate &c : found)
+            if (!pick || (pick->secondary && !c.secondary) || (pick->secondary == c.secondary && c.size > pick->size))
+                pick = &c;
+        if (has_file("data.win"))
+            engine = "GameMaker (Windows)";
+        else if (has_file("nw.dll") || has_file("nw_elf.dll"))
+            engine = "NW.js (Windows)";
+        else if (has_file("SDL2.dll") || has_file("SDL3.dll"))
+            engine = "SDL (Windows)";
+    }
+    WindowsProgram out;
+    out.path = pick->path;
+    out.engine_name = engine;
+    out.x64 = pick->x64;
+    return out;
+}
+
 } // namespace
+
+bool windows_helper_program(const std::string &file_name)
+{
+    const std::string n = lower(file_name);
+    for (const char *start : {"unins", "uninst", "install", "vcredist", "vc_redist", "dxsetup", "dxwebsetup",
+                              "dotnet", "ndp4", "oalinst", "physx", "directx", "unitycrashhandler", "crashpad_handler",
+                              "crashreport", "crashhandler", "crashsender", "notification_helper", "ue4prereq",
+                              "ueprereq", "easyanticheat", "be_service", "beservice"})
+        if (starts_with(n, start))
+            return true;
+    for (const char *part : {"redist", "setup.exe", "_setup", "-setup", "prereq"})
+        if (n.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+WindowsProgram find_windows_program(const std::string &folder)
+{
+    if (!fs::is_dir(folder))
+        return {};
+    return find_in(folder, 0);
+}
 
 Detection detect_game(const std::string &path)
 {
@@ -279,30 +407,24 @@ Detection detect_game(const std::string &path)
             d.engine_name = "Ren'Py (Web)";
         return d;
     }
+    // A Windows game folder: its main program decides (find_windows_program).
+    const WindowsProgram program = find_windows_program(path);
     for (const fs::Entry &entry : fs::list(path))
         if (!entry.directory && ends_with(lower(entry.name), ".pck"))
             if (Detection d = detect_file(fs::join(path, entry.name)); d.engine == "godot")
-                return d;
-    // A Windows game folder: the largest .exe decides.
-    std::string best;
-    std::uint64_t best_size = 0;
-    for (const fs::Entry &entry : fs::list(path))
-        if (!entry.directory && ends_with(lower(entry.name), ".exe"))
-        {
-            const auto size = fs::file_size(fs::join(path, entry.name)).value_or(0);
-            if (size > best_size)
             {
-                best = fs::join(path, entry.name);
-                best_size = size;
+                // A Godot Windows export (program + .pck) runs in the Windows runtime until the
+                // Godot runtime is part of Akeno.
+                if (program.path.empty() || runtime_integrated("godot") || !runtime_integrated("windows"))
+                    return d;
+                break;
             }
-        }
-    if (!best.empty())
+    if (!program.path.empty())
     {
-        Detection d = detect_file(best);
-        if (fs::is_dir(fs::join(path, fs::leaf(best).substr(0, fs::leaf(best).size() - 4) + "_Data")))
-            d.engine_name = "Unity (Windows)";
-        else if (fs::is_file(fs::join(path, "data.win")))
-            d.engine_name = "GameMaker (Windows)";
+        Detection d = detect_file(program.path);
+        d.engine_name = program.engine_name;
+        d.program = program.path;
+        d.root = fs::parent(program.path);
         return d;
     }
     for (const fs::Entry &entry : fs::list(path))
