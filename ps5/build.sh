@@ -45,10 +45,24 @@ if [[ $wine == 1 ]]; then
     wine_flags=(-DAKENO_WITH_WINE=1)
     wine_stubs="$src/build/wine/ps5/stubs/libSceAgc.so $src/build/wine/ps5/stubs/libSceAgcDriver.so"
 fi
+# ---- GL foundation (native/tools/opengl.sh): AKENO_GL=1 links ps5-opengl (OpenGL 4.6/EGL, GPL-3.0+,
+# Mesa MIT) and the Diagnose "OpenGL-Test". Off by default until it is checked on a console.
+gl=${AKENO_GL:-0}
+gl_flags=()
+if [[ $gl == 1 ]]; then
+    bash "$src/tools/opengl.sh" ps5 | tail -1 | sed 's/^/    /'
+    gl_sdk="$src/build/opengl/ps5/sdk"
+    runtime_libs+=("$gl_sdk/lib/libPS5OpenGL.a")
+    gl_flags=(-DAKENO_WITH_GL=1 -isystem "$gl_sdk/include")
+    # One AGC import stub per module with the functions both GL and Wine import.
+    bash "$src/tools/opengl.sh" stubs "$build/agc-stubs" $wine_stubs
+    wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
+fi
+# ---- end GL foundation
 
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine"
+stamp="wine=$wine gl=$gl"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -67,7 +81,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \

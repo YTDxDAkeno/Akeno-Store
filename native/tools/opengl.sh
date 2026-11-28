@@ -105,8 +105,29 @@ build_ps5() {
     echo "ps5-opengl SDK: $out/sdk ($(du -sh "$out/sdk/lib/libPS5OpenGL.a" | cut -f1) libPS5OpenGL.a)"
 }
 
+# stubs <out dir> [other stub .so...]: libSceAgc.so and libSceAgcDriver.so naming every function that
+# ps5-opengl's stubs and the given modules of the same name define (Wine's come from Prospero Win),
+# so one eboot can carry both runtimes. The bodies are never run: the console binds the imports.
+merge_stubs() {
+    local out=$1 module
+    shift
+    mkdir -p "$out"
+    for module in libSceAgc libSceAgcDriver; do
+        local inputs=("$root/ps5/stubs/$module.o") other
+        for other in "$@"; do [[ $(basename "$other") == "$module.so" ]] && inputs+=("$other"); done
+        local input
+        for input in "${inputs[@]}"; do
+            if [[ $input == *.so ]]; then llvm-nm-18 -D --defined-only "$input"; else llvm-nm-18 --defined-only "$input"; fi
+        done | awk '$2 == "T" { print $3 }' | sort -u | sed 's/.*/void &(void) {}/' >"$out/$module.c"
+        "$repo/ps5/tools/ps5-cc" -std=gnu11 -O2 -fPIC -w -c "$out/$module.c" -o "$out/$module.o"
+        "$sdk/bin/prospero-lld" --shared -soname "$module.prx" -o "$out/$module.so" "$out/$module.o"
+    done
+    echo "AGC stubs: $(grep -c . "$out/libSceAgc.c") + $(grep -c . "$out/libSceAgcDriver.c") functions in $out"
+}
+
 case ${1:-} in
 fetch) fetch ;;
 ps5) fetch; build_ps5 ;;
-*) echo "usage: $0 fetch|ps5" >&2; exit 2 ;;
+stubs) shift; merge_stubs "$@" ;;
+*) echo "usage: $0 fetch|ps5|stubs <out> [stub.so...]" >&2; exit 2 ;;
 esac
