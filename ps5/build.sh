@@ -45,10 +45,28 @@ if [[ $wine == 1 ]]; then
     wine_flags=(-DAKENO_WITH_WINE=1)
     wine_stubs="$src/build/wine/ps5/stubs/libSceAgc.so $src/build/wine/ps5/stubs/libSceAgcDriver.so"
 fi
+# ---- GL foundation (native/tools/opengl.sh): AKENO_GL=1 links ps5-opengl (OpenGL 4.6/EGL, GPL-3.0+,
+# Mesa MIT) and the Diagnose "OpenGL-Test". Off by default until it is checked on a console.
+gl=${AKENO_GL:-0}
+gl_flags=()
+if [[ $gl == 1 ]]; then
+    bash "$src/tools/opengl.sh" ps5 | tail -1 | sed 's/^/    /'
+    gl_sdk="$src/build/opengl/ps5/sdk"
+    # libPS5OpenGL.a is a GROUP script of bare archive names; ps5-link groups all archives anyway.
+    for archive in $(sed -n 's/^  \(lib[A-Za-z0-9_.]*\.a\)$/\1/p' "$gl_sdk/lib/libPS5OpenGL.a"); do
+        runtime_libs+=("$gl_sdk/lib/$archive")
+    done
+    runtime_libs+=("$src/build/opengl/ps5/libakeno-gl-shims.a")
+    gl_flags=(-DAKENO_WITH_GL=1 -isystem "$gl_sdk/include")
+    # One AGC import stub per module with the functions both GL and Wine import.
+    bash "$src/tools/opengl.sh" stubs "$build/agc-stubs" $wine_stubs
+    wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
+fi
+# ---- end GL foundation
 
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine"
+stamp="wine=$wine gl=$gl"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -67,7 +85,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -125,7 +143,23 @@ cp "$easyrpg_src/pixman/COPYING" "$app/licenses/pixman-MIT.txt"
 cp "$easyrpg_src/libpng/LICENSE" "$app/licenses/libpng.txt"
 cp "$easyrpg_src/fmt/LICENSE" "$app/licenses/fmt-MIT.txt"
 cp "$easyrpg_src/inih/LICENSE.txt" "$app/licenses/inih-BSD-3-Clause.txt"
+# ---- EasyRPG music codecs and code-page tables
+cp "$easyrpg_src/ogg/COPYING" "$app/licenses/libogg-BSD-3-Clause.txt"
+cp "$easyrpg_src/vorbis/COPYING" "$app/licenses/libvorbis-BSD-3-Clause.txt"
+cp "$easyrpg_src/mpg123/COPYING" "$app/licenses/mpg123-LGPL-2.1.txt"
+cp "$easyrpg_src/speexdsp/COPYING" "$app/licenses/speexdsp-BSD-3-Clause.txt"
+cp "$easyrpg_src/encoding/LICENSE" "$app/licenses/whatwg-encoding-BSD-3-Clause-CC-BY-4.0.txt"
+# ---- end EasyRPG codecs
 cp "$zlib_dir/LICENSE" "$app/licenses/zlib.txt"
+if [[ $gl == 1 ]]; then
+    # GL foundation: ps5-opengl (GPL-3.0-or-later) with its Mesa, OpenGNM and PSBC licence texts.
+    gl_src="$src/build/opengl/src/ps5-opengl"
+    cp "$gl_src/LICENSE" "$app/licenses/ps5-opengl-GPL-3.0.txt"
+    cp "$gl_src/THIRD_PARTY_NOTICES.md" "$app/licenses/ps5-opengl-THIRD_PARTY_NOTICES.md"
+    mkdir -p "$app/licenses/ps5-opengl"
+    cp -r "$gl_src/LICENSES/." "$app/licenses/ps5-opengl/"
+    cp "$gl_src/third_party/opengnm-psbc/LICENSE" "$app/licenses/ps5-opengl/OpenGNM-PSBC-LICENSE.txt"
+fi
 if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
     cp "$src/build/wine/src/prospero-win/LICENSE" "$app/licenses/Prospero-Win-LGPL-2.1.txt"

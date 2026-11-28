@@ -1,0 +1,101 @@
+liblcf 0.8.1 for Akeno: code-page conversion and encoding detection without ICU.
+
+Akeno's PS5 libc has neither ICU nor iconv. With AKENO_CODEPAGE defined, liblcf's
+non-ICU Encoder converts through akeno_codepage (WHATWG Encoding Standard tables:
+Shift_JIS/CP932, CP949, GBK/CP936, Big5/CP950, windows-874/1250-1258) and
+DetectEncodings guesses the game's code page. The approach follows plutobox's
+liblcf-iconv.patch for the PS5 EasyRPG port (GPL-3.0); liblcf itself is MIT.
+SPDX-License-Identifier: MIT
+
+diff --git a/src/encoder.cpp b/src/encoder.cpp
+index c900058..d5a3c9e 100644
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -26,6 +26,11 @@
+ #   include <cstdint>
+ #endif
+ 
++#if defined(AKENO_CODEPAGE)
++// Akeno: code pages without ICU (WHATWG Encoding Standard tables), see akeno_codepage.hpp.
++#   include "akeno_codepage.hpp"
++#endif
++
+ #ifdef _WIN32
+ #   include <windows.h>
+ #else
+@@ -109,6 +114,15 @@ void Encoder::Init() {
+ 
+ 	_conv_runtime = conv_runtime;
+ 	_conv_storage = conv_storage;
++#elif defined(AKENO_CODEPAGE)
++	const int storage = akeno_codepage::codepage_for(storage_encoding);
++	if (!akeno_codepage::supported(storage)) {
++		Log::Error("Akeno: code page \"%s\" is not supported", storage_encoding.c_str());
++		return;
++	}
++
++	_conv_runtime = 65001;
++	_conv_storage = storage;
+ #else
+ 	if (storage_encoding != "windows-1252") {
+ 		return;
+@@ -156,10 +170,21 @@ void Encoder::Convert(std::string& str, UConverter* conv_dst, UConverter* conv_s
+ 	str.assign(_buffer.data(), dst_p);
+ }
+ #else
+-void Encoder::Convert(std::string& str, int conv_dst, int) {
++void Encoder::Convert(std::string& str, int conv_dst, int conv_src) {
+ 	if (str.empty()) {
+ 		return;
+ 	}
++#if defined(AKENO_CODEPAGE)
++	// conv_dst is the code page the text is converted to (65001: UTF-8).
++	std::string out;
++	if (conv_dst == 65001) {
++		akeno_codepage::to_utf8(conv_src, str, out);
++	} else {
++		akeno_codepage::from_utf8(conv_dst, str, out);
++	}
++	str = std::move(out);
++	return;
++#endif
+ 
+ 	size_t buf_idx = 0;
+ 
+diff --git a/src/reader_util.cpp b/src/reader_util.cpp
+index 8c084b0..16d281c 100644
+--- a/src/reader_util.cpp
++++ b/src/reader_util.cpp
+@@ -40,6 +40,13 @@
+ #include "lcf/reader_util.h"
+ #include "log.h"
+ 
++#if defined(AKENO_CODEPAGE)
++#   include "akeno_codepage.hpp"
++#   define LCF_DETECT_ENCODING 1
++#else
++#   define LCF_DETECT_ENCODING LCF_SUPPORT_ICU
++#endif
++
+ namespace lcf {
+ 
+ namespace ReaderUtil {
+@@ -70,7 +77,7 @@ std::string ReaderUtil::DetectEncoding(lcf::rpg::Database& db) {
+ }
+ 
+ std::vector<std::string> ReaderUtil::DetectEncodings(lcf::rpg::Database& db) {
+-#if LCF_SUPPORT_ICU
++#if LCF_DETECT_ENCODING
+ 	std::ostringstream text;
+ 
+ 	auto append = [](const auto& s) {
+@@ -199,6 +206,9 @@ std::vector<std::string> ReaderUtil::DetectEncodings(std::string_view string) {
+ 		}
+ 		ucsdet_close(detector);
+ 	}
++#elif defined(AKENO_CODEPAGE)
++	// Akeno: candidates by plausibility of the decoded text, windows-1252 last.
++	encodings = akeno_codepage::detect(string);
+ #else
+ 	encodings.push_back("windows-1252");
+ #endif

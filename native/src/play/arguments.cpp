@@ -28,6 +28,8 @@ Request parse_arguments(int argc, char **argv)
             request.game = arg.substr(7);
         else if (arg == "--play" && i + 1 < argc && argv[i + 1])
             request.game = argv[++i];
+        else if (arg == "--gl-test")
+            request.gl_test = true;
         else if (arg == "--from-hub")
             request.from_hub = true;
         else if (starts_with(arg, "--return="))

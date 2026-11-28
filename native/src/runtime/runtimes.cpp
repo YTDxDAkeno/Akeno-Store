@@ -32,6 +32,19 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
          "In diesem Build nicht enthalten", RuntimeState::Planned
 #endif
         },
+        // ---- RPG Maker XP/VX/VX Ace (mkxp-z, native/tools/mkxpz.sh)
+        {"mkxpz", "RPG Maker XP/VX/VX Ace", "Spiele aus RPG Maker XP, VX und VX Ace (RGSS 1–3), Pokémon-Essentials-Spiele",
+         "mkxp-z 2.4.2 (GPL-2.0-or-later) mit Ruby 3.1.3 (BSD-2-Clause/Ruby), braucht OpenGL über ps5-opengl",
+#ifdef AKENO_WITH_MKXPZ
+         "Nur auf dem Linux-Host (Testweg, kompiliert und mit eigenem Testspiel geprüft); PS5: OpenGL-Grundlage "
+         "kompiliert, mkxp-z für die Konsole noch nicht gebaut. Das RTP als eigene Kopie nach <Daten>/rtp/xp, vx, vxace",
+         RuntimeState::Integrated
+#else
+         "Geplant: PS5-Build von Ruby und mkxp-z auf der OpenGL-Grundlage (ps5-opengl) steht aus",
+         RuntimeState::Planned
+#endif
+        },
+        // ---- end RPG Maker XP/VX/VX Ace
         {"windows", "Windows x86/x64", "Windows-Spiele (PE32/PE64), Unity-Mono/IL2CPP- und GameMaker-Windows-Builds",
          "Wine im eigenen Titel nach dem Aufbau von Prospero Win (LGPL-2.1): ntdll.prx, Wine-Treiber für VideoOut, "
          "Pad und Audio, i386-Übersetzer, DXVK/Zink",
@@ -490,6 +503,25 @@ Detection detect_game(const std::string &path)
         Detection d = match("rpgmaker2k", "easyrpg", "RPG-Maker-2000/2003-Spiel", "RPG_RT.ldb", "RPG Maker 2000/2003");
         d.root = root;
         return d;
+    }
+    // RPG Maker XP / VX / VX Ace (RGSS 1-3): encrypted archive or Data/Scripts, next to Game.ini.
+    {
+        const auto has = [&](const char *name) { return fs::is_file(fs::join(path, name)); };
+        const bool mkxpz = has("mkxp.json");
+        const char *engine = nullptr, *name = nullptr, *evidence = nullptr;
+        if (has("Game.rgss3a") || has("Data/Scripts.rvdata2"))
+            engine = "rpgmakervxace", name = "RPG Maker VX Ace", evidence = "Game.rgss3a / Scripts.rvdata2";
+        else if (has("Game.rgss2a") || has("Data/Scripts.rvdata"))
+            engine = "rpgmakervx", name = "RPG Maker VX", evidence = "Game.rgss2a / Scripts.rvdata";
+        else if (has("Game.rgssad") || has("Data/Scripts.rxdata"))
+            engine = "rpgmakerxp", name = "RPG Maker XP", evidence = "Game.rgssad / Scripts.rxdata";
+        if (engine)
+        {
+            Detection d = match(engine, "mkxpz", (std::string(name) + "-Spiel").c_str(), evidence,
+                                mkxpz ? (std::string(name) + " (mkxp-z)").c_str() : name);
+            d.root = path;
+            return d;
+        }
     }
     for (const char *base : {"", "www/"})
     {

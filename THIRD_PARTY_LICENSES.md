@@ -25,6 +25,11 @@ Startcode), deshalb wird er als Ganzes unter der GPL-3.0 verbreitet.
 | [zlib](https://zlib.net) | 1.3.2 | Kompression (libpng, Player) | zlib |
 | [{fmt}](https://github.com/fmtlib/fmt) | 10.2.1 | Textformatierung (nur Header) | MIT |
 | [inih](https://github.com/benhoyt/inih) | r58 | INI-Dateien der Spiele | BSD-3-Clause |
+| [libogg](https://xiph.org/ogg/) | 1.3.5 (Ubuntu-Quellarchiv, SHA-256 `c4d91be3…`) | OGG-Container der Spielmusik | BSD-3-Clause |
+| [libvorbis](https://xiph.org/vorbis/) | 1.3.7 (Ubuntu-Quellarchiv, SHA-256 `0e982409…`) | OGG-Vorbis-Musik der Spiele | BSD-3-Clause |
+| [mpg123](https://www.mpg123.de) (libmpg123) | 1.32.10 (Ubuntu-Quellarchiv, SHA-256 `98867a79…`) | MP3-Musik der Spiele | LGPL-2.1-or-later |
+| [SpeexDSP](https://www.speex.org) (Resampler) | 1.2.1 (Ubuntu-Quellarchiv, SHA-256 `8c777343…`) | Abtastratenwandlung und Tonhöhe der Musik | BSD-3-Clause |
+| [WHATWG Encoding Standard](https://github.com/whatwg/encoding), Index-Tabellen | `7d2e3e0` | Zeichensätze der Spiele ohne ICU (Shift_JIS/CP932, CP949, GBK, Big5, Windows-125x) | BSD-3-Clause (Teile im Quellcode; Standard CC BY 4.0) |
 | [Prospero Win](https://github.com/mpereiraesaa/prospero-win) | v0.3.0 (`404cac6`) | Titelseite der Windows-Runtime: PRX-Lader, Startsequenz, VideoOut/AGC, DualSense, AudioOut, USB-HID, Bildschirmtastatur, Profilparser (`native/tools/wine.sh`); `native/src/play/windows/akeno_wine.c` ist aus `native/wine64_main.c` abgeleitet. Ohne Launcher, `/data`-Helfer und Rechte-Client. Text: `licenses/Prospero-Win-LGPL-2.1.txt` | LGPL-2.1-or-later |
 
 **Zur Laufzeit geladen, nicht im Titel:** die Komponente `wine` (Prospero-Win-Release v0.3.0 aus dem
@@ -35,6 +40,20 @@ nicht selbst.
 Die Bibliotheksdateien sind mit den SHA-256-Werten aus ProsperoStores `third_party/STORE_SOURCES.json`
 geprüft übernommen. Designvorlagen ohne Codeübernahme: MihawkOS/PS5_RetroArch-Forwarder
 (Start-Payload, Kacheln), ProsperoStore (`sceHttp`-Transport, Titelordner-Regeln, `_fstatfs`).
+
+<!-- GL foundation (native/tools/opengl.sh) -->
+## Nur in GL-Builds (`AKENO_GL=1 bash ps5/build.sh`, Standard: aus)
+
+| Komponente | Version / Commit | Verwendung | Lizenz |
+| --- | --- | --- | --- |
+| [ps5-opengl](https://github.com/darkxex/ps5-opengl) | 1.0.2 (`6b6bb20`) | OpenGL 4.6 / EGL auf der PS5, Diagnose „OpenGL-Test" | GPL-3.0-or-later |
+| [Mesa](https://mesa3d.org) | 26.2.0 (`9f0a761`) + ps5-opengl-Patch | GL-Frontend, GLSL, NIR, Gallium | MIT (einzelne Dateien BSD, Khronos, SGI-B-2.0; Texte in `licenses/ps5-opengl/`) |
+| [OpenGNM PSBC](https://github.com/PS4-OpenGNM/opengnm-psbc) | `a92a122` + ps5-opengl-Patch | Shader-Compiler (ACO) | MIT |
+| [OpenGNM](https://github.com/PS4-OpenGNM/opengnm) | `4b295ca` | GPU-Register und Pakete | MIT |
+
+Die mkxp-z-Runtime (GPL-2.0-or-later, Ruby BSD-2-Clause/Ruby) ist bisher nur ein Host-Testweg
+und in keinem PS5-Titel enthalten.
+<!-- end GL foundation -->
 
 ## Host-Build
 
