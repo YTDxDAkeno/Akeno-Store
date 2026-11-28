@@ -156,6 +156,12 @@ bool prepare_wine_launch(const GameProfile &profile, WineLaunch &out, std::strin
         error = "Im Spielordner wurde kein Windows-Programm gefunden: " + profile.folder;
         return false;
     }
+    // Prospero Win's profile parser takes only .exe programs (pw_app_profile.c at v0.3.0).
+    if (!ends_with(lower(launch.program_host), ".exe"))
+    {
+        error = "Nur .exe-Programme lassen sich starten: " + fs::leaf(launch.program_host);
+        return false;
+    }
     launch.x64 = detection.engine == "windows-x64";
     launch.workdir = profile.workdir.empty() ? fs::parent(launch.program_host) : fs::join(profile.folder, profile.workdir);
     launch.program = wine_dos_path(launch.program_host);

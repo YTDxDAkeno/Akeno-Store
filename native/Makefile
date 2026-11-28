@@ -79,3 +79,17 @@ $(BUILD)/akeno-probe: $(CORE_OBJECTS) $(call obj,tests/live_probe.cpp)
 
 probe: $(BUILD)/akeno-probe
 	$(BUILD)/akeno-probe $(PROBE_TITLES)
+
+# Akeno's Wine launch against Prospero Win's own parser and argument splitter at the pinned
+# release (fetched by tools/wine.sh): the profile Akeno writes is the one the console reads.
+WINE_SRC := build/wine/src/prospero-win
+WINE_PORTABLE := src/pw_result.c src/pw_wine_launch.c src/pw_app_profile.c src/pw_game_profile.c
+.PHONY: wine-check
+wine-check: $(CORE_OBJECTS)
+	bash tools/wine.sh fetch
+	@mkdir -p $(BUILD)/wine-check
+	for f in $(WINE_PORTABLE); do $(CC) -std=c11 -O2 -Wall -I$(WINE_SRC)/include -I$(WINE_SRC)/src \
+		-c $(WINE_SRC)/$$f -o $(BUILD)/wine-check/$$(basename $$f).o || exit 1; done
+	$(CXX) $(ALL_CXXFLAGS) -I$(WINE_SRC)/include -I$(WINE_SRC)/src tests/wine_check.cpp $(CORE_OBJECTS) \
+		$(BUILD)/wine-check/*.o $(CURL_LIBS) -pthread -o $(BUILD)/akeno-wine-check
+	$(BUILD)/akeno-wine-check

@@ -60,6 +60,23 @@ done
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+# Windows runtime (ps5/build.sh): import stubs of system modules the SDK has none for
+# (PS5_LINK_STUBS, space-separated .so files), and PS5_LINK_HIGH=1 to link the image above
+# 4 GiB like Prospero Win's title (ps5-pie-high.ld of its boilerplate differs from ps5-pie.ld
+# only in that base), which keeps the low range free for 32-bit Windows programs.
+extra_stubs=(${PS5_LINK_STUBS:-})
+tool_stubs=()
+for stub in ${extra_stubs[@]+"${extra_stubs[@]}"}; do tool_stubs+=(--stub "$stub"); done
+layout="$root/runtime/ps5.ld"
+layout_dirs=(-L "$native/tooling/native")
+if [[ ${PS5_LINK_HIGH:-0} == 1 ]]; then
+    sed 's/^\(    \.text\) 0 :/\1 0x100000000 :/' "$native/tooling/native/ps5-pie.ld" >"$work/ps5-pie-high.ld"
+    grep -q '^    \.text 0x100000000 :' "$work/ps5-pie-high.ld" || { echo "ps5-link: no high layout" >&2; exit 1; }
+    sed 's/ps5-pie\.ld/ps5-pie-high.ld/' "$root/runtime/ps5.ld" >"$work/ps5-high.ld"
+    layout="$work/ps5-high.ld"
+    layout_dirs=(-L "$work")
+fi
+
 for source in ${sources[@]+"${sources[@]}"}; do
     object="$work/${#objects[@]}.o"
     case $source in
@@ -79,15 +96,18 @@ for symbol in malloc calloc realloc free posix_memalign memalign aligned_alloc m
     wraps+=("--wrap=$symbol")
 done
 
-"$sdk/bin/prospero-lld" -T "$root/runtime/ps5.ld" -L "$native/tooling/native" --eh-frame-hdr --gc-sections \
+"$sdk/bin/prospero-lld" -T "$layout" "${layout_dirs[@]}" --eh-frame-hdr --gc-sections \
     --no-dependent-libraries --error-limit=0 \
     --version-script "$root/tools/app-symbols.map" -e _start "${wraps[@]}" \
     -o "$work/pie.elf" "$prefix/lib/ps5-crt.o" ${objects[@]+"${objects[@]}"} \
     --start-group ${archives[@]+"${archives[@]}"} "$prefix/lib/libps5runtime.a" \
     "$sdk/target/lib/libc++.a" "$sdk/target/lib/libc++abi.a" "$sdk/target/lib/libunwind.a" \
-    ${builtins:+"$builtins"} --end-group --as-needed "$stubs"/*.so
+    ${builtins:+"$builtins"} --end-group --as-needed "$stubs"/*.so ${extra_stubs[@]+"${extra_stubs[@]}"}
 
-"$native/build/host/ps5-native-tool" link --in "$work/pie.elf" --out "$out" --stub-dir "$stubs" \
+converter="$native/build/host/ps5-native-tool"
+[[ ${PS5_LINK_HIGH:-0} != 1 ]] || converter="$native/build/host/ps5-native-tool-high" # fetch-toolchain.sh
+"$converter" link --in "$work/pie.elf" --out "$out" --stub-dir "$stubs" \
+    ${tool_stubs[@]+"${tool_stubs[@]}"} \
     --module-sdk 0x02000009 --companion-sdk 0x08050001 --file-name eboot.elf >/dev/null
 # Symbols for crash reports: llvm-symbolizer --obj=<output>.pie <address - 0x400000>
 cp "$work/pie.elf" "$out.pie"
