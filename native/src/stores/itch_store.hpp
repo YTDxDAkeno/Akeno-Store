@@ -301,6 +301,7 @@ struct ListSpec
     } kind = Kind::Feed;
     Query query;
     std::string text; // search text
+    std::string fit;  // only entries in this compatibility state (fit_key), filtered as pages arrive
     bool operator==(const ListSpec &other) const = default;
 };
 std::string list_key(const ListSpec &spec);
@@ -309,6 +310,7 @@ struct ListView
 {
     std::size_t count = 0;
     bool end = false, loading = false, offline = false;
+    bool stalled = false; // a filter found nothing in several pages; more() continues
     std::string error, note; // note: what this list can and cannot show (e.g. search without a key)
     std::size_t first = 0;
     std::vector<std::optional<Entry>> entries; // [first, first + entries.size())
@@ -356,6 +358,7 @@ class Store
     std::string open(const ListSpec &spec);
     void focus(const std::string &list, std::size_t index, std::size_t ahead);
     void refresh(const std::string &list); // drops the cache of its loaded pages
+    void more(const std::string &list);    // continue a filtered list that stopped finding entries
     ListView view(const std::string &list, std::size_t first, std::size_t count) const;
 
     // Details of one game (data.json, the API's game and uploads), fetched in the background.
@@ -379,6 +382,7 @@ class Store
         bool offline = false;
         std::string note;
         std::int64_t loaded_at = 0; // first page from the network or the cache (unix time)
+        int empty_run = 0;          // filtered pages in a row without a match
         List(ListSpec s, std::size_t window) : spec(std::move(s)), pages(36, window) {}
     };
     struct Detail

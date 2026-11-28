@@ -66,6 +66,8 @@ bool map_key(SDL_Keycode key, Uint16 mod, ui::Button &out)
     case SDLK_e: out = ui::Button::R1; return true;
     case SDLK_F10:
     case SDLK_MENU: out = ui::Button::Options; return true;
+    case SDLK_LEFTBRACKET: out = ui::Button::L2; return true;
+    case SDLK_RIGHTBRACKET: out = ui::Button::R2; return true;
     default: return false;
     }
 }
@@ -193,6 +195,7 @@ int main(int argc, char **argv)
     app->controller_connected = pad != nullptr;
 
     Repeat repeat;
+    bool l2_down = false, r2_down = false; // triggers are axes: one press per pull
     std::uint64_t last = SDL_GetTicks64();
     bool first_frame = true, running = true;
     int shot = 0;
@@ -249,8 +252,19 @@ int main(int argc, char **argv)
                                 : (repeat.button == ui::Button::Up || repeat.button == ui::Button::Down)))
                         repeat.held = false;
                 }
-                else if (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT && event.caxis.value > 24000)
-                    app->press(ui::Button::R2);
+                else if (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ||
+                         event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT)
+                {
+                    const bool right = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+                    bool &down = right ? r2_down : l2_down;
+                    if (!down && event.caxis.value > 24000)
+                    {
+                        down = true;
+                        app->press(right ? ui::Button::R2 : ui::Button::L2);
+                    }
+                    else if (down && event.caxis.value < 12000)
+                        down = false;
+                }
                 break;
             case SDL_CONTROLLERDEVICEADDED:
                 if (!pad)
@@ -286,9 +300,11 @@ int main(int argc, char **argv)
             const bool ready = app->catalog_ready() || now - shot_started > 25000;
             if (ready && now - shot_started > 6000)
             {
-                static const char *names[] = {"01-entdecken", "02-entdecken-regale", "03-store", "04-bibliothek",
-                                              "05-runtimes", "06-downloads", "07-diagnose", "08-einstellungen",
-                                              "09-detail"};
+                static const char *names[] = {"01-entdecken",     "02-entdecken-regale", "03-store",
+                                              "04-bibliothek",    "05-runtimes",         "06-downloads",
+                                              "07-diagnose",      "08-einstellungen",    "09-detail",
+                                              "10-itch-store",    "11-itch-detail",      "12-itch-verbinden"};
+                constexpr int kItchFirst = 9; // shots from here on show the itch.io store
                 constexpr int kShots = static_cast<int>(sizeof names / sizeof names[0]);
                 save_screenshot(renderer, fs::join(screenshots, std::string(names[shot]) + ".png"));
                 platform::log("[akeno] screenshot %s (%.1f ms/frame)", names[shot], frame_avg * 1000);
@@ -298,8 +314,15 @@ int main(int argc, char **argv)
                     running = false;
                 else if (shot == 1)
                     app->press(ui::Button::Down);
-                else if (shot == kShots - 1)
+                else if (shot == kItchFirst - 1)
                     app->open_detail_for_test(std::getenv("AKENO_DETAIL") ? std::getenv("AKENO_DETAIL") : "PPSA99874");
+                else if (shot >= kItchFirst)
+                {
+                    // The itch.io feeds load page by page: give each step time for the network.
+                    app->open_tab_for_test(1);
+                    app->open_itch_for_test(shot - kItchFirst);
+                    shot_started = now - 1000;
+                }
                 else
                     app->open_tab_for_test(shot - 1);
             }

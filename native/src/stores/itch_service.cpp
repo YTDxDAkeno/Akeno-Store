@@ -13,14 +13,15 @@ namespace akeno::itch
 
 std::string list_key(const ListSpec &spec)
 {
+    const std::string fit = spec.fit.empty() ? "" : "|fit=" + spec.fit;
     switch (spec.kind)
     {
     case ListSpec::Kind::Feed:
-        return "feed:" + query_key(spec.query);
+        return "feed:" + query_key(spec.query) + fit;
     case ListSpec::Kind::Search:
-        return "search:" + lower(trim(spec.text));
+        return "search:" + lower(trim(spec.text)) + fit;
     case ListSpec::Kind::Owned:
-        return "owned";
+        return "owned" + fit;
     }
     return {};
 }
@@ -159,6 +160,16 @@ void Store::focus(const std::string &list, std::size_t index, std::size_t ahead)
     wake_.notify_all();
 }
 
+void Store::more(const std::string &list)
+{
+    std::lock_guard lock(mutex_);
+    const auto it = lists_.find(list);
+    if (it == lists_.end())
+        return;
+    it->second->empty_run = 0;
+    wake_.notify_all();
+}
+
 void Store::refresh(const std::string &list)
 {
     std::lock_guard lock(mutex_);
@@ -167,6 +178,7 @@ void Store::refresh(const std::string &list)
         return;
     it->second->pages.clear();
     it->second->loaded_at = 0;
+    it->second->empty_run = 0;
     force_list_ = list;
     current_ = list;
     publish();
@@ -186,6 +198,7 @@ ListView Store::view(const std::string &list, std::size_t first, std::size_t cou
     view.error = l.pages.error();
     view.note = l.note;
     view.offline = l.offline;
+    view.stalled = l.empty_run >= 5 && !l.pages.end_reached();
     view.first = first;
     const std::uint64_t now = platform::monotonic_ms();
     if (backoff_until_ > now && view.error.empty())
@@ -302,7 +315,8 @@ bool Store::next_job(Job &job)
     {
         List &list = *it->second;
         const bool needs_key = list.spec.kind == ListSpec::Kind::Owned;
-        const int page = needs_key && key_.empty() ? -1 : list.pages.wanted(list.focus, list.ahead);
+        const bool stalled = list.empty_run >= 5; // a filter matched nothing in five pages: wait for more()
+        const int page = (needs_key && key_.empty()) || stalled ? -1 : list.pages.wanted(list.focus, list.ahead);
         if (page >= 0)
         {
             list.pages.loading(page);
@@ -553,6 +567,15 @@ void Store::load_page(const Job &job)
         list.pages.fail(job.page, error);
     else
     {
+        if (!spec.fit.empty())
+        {
+            // The compatibility filter works on what arrives, so the window holds matches only.
+            const std::size_t before = entries.size();
+            entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                         [&](const Entry &e) { return spec.fit != fit_key(e.verdict.fit); }),
+                          entries.end());
+            list.empty_run = before && entries.empty() ? list.empty_run + 1 : entries.empty() ? list.empty_run : 0;
+        }
         list.pages.put(job.page, std::move(entries), items);
         list.offline = stale;
         if (job.page == 0 || !list.loaded_at)
@@ -594,7 +617,8 @@ void Store::load_details(const std::string &game_id)
                 g.screenshots.push_back(shot);
         }
         else if (g.itch_game_id.empty())
-            d.error = error.empty() ? (r.error.empty() ? "data.json: HTTP " + std::to_string(r.status) : r.error) : error;
+            d.error = "Die Spielseite (data.json) ist nicht erreichbar: " +
+                      (!error.empty() ? error : !r.error.empty() ? r.error : "HTTP " + std::to_string(r.status));
     }
     if (!key.empty() && !g.itch_game_id.empty())
     {
