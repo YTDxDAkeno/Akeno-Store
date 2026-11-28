@@ -15,6 +15,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 native=$(cd "$here/.." && pwd)
 root="$native/build/easyrpg"
 src="$root/src"
+build_revision=2 # 2: OGG Vorbis, MP3, speexdsp
 jobs=${BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}
 
 # name url commit (annotated tags resolve to these commits)
@@ -98,6 +99,58 @@ configure() {
 #define HAVE_GETPAGESIZE 1
 EOF
     cp "$src/libpng/scripts/pnglibconf.h.prebuilt" "$out/include/pnglibconf.h"
+    # ---- music codecs (OGG Vorbis, MP3, resampler): configure results written by hand, the same
+    # on the host and the PS5 (both x86-64, 64-bit off_t, IEEE floats).
+    mkdir -p "$out/include/ogg" "$out/include/speex" "$out/include/mpg123"
+    cat >"$out/include/ogg/config_types.h" <<'EOF'
+#ifndef __CONFIG_TYPES_H__
+#define __CONFIG_TYPES_H__
+#include <stdint.h>
+typedef int16_t ogg_int16_t;
+typedef uint16_t ogg_uint16_t;
+typedef int32_t ogg_int32_t;
+typedef uint32_t ogg_uint32_t;
+typedef int64_t ogg_int64_t;
+typedef uint64_t ogg_uint64_t;
+#endif
+EOF
+    cat >"$out/include/speex/speexdsp_config_types.h" <<'EOF'
+#ifndef __SPEEX_TYPES_H__
+#define __SPEEX_TYPES_H__
+#include <stdint.h>
+typedef int16_t spx_int16_t;
+typedef uint16_t spx_uint16_t;
+typedef int32_t spx_int32_t;
+typedef uint32_t spx_uint32_t;
+#endif
+EOF
+    cat >"$out/include/mpg123/config.h" <<'EOF'
+/* libmpg123 for Akeno: generic floating-point decoder, no network, no modules. */
+#define ACCURATE_ROUNDING 1
+#define FRAME_INDEX 1
+#define GAPLESS 1
+#define INDEX_SIZE 1000
+#define IEEE_FLOAT 1
+#define USE_NEW_HUFFTABLE 1
+#define SIZEOF_OFF_T 8
+#define HAVE_ATOLL 1
+#define HAVE_STRERROR 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_STDINT_H 1
+#define HAVE_STDIO_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_STRING_H 1
+#define HAVE_STRINGS_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_LIMITS_H 1
+#define HAVE_DIRENT_H 1
+#define PACKAGE "mpg123"
+#define PACKAGE_VERSION "1.32.10"
+#define VERSION "1.32.10"
+EOF
+    # ---- end music codecs
 }
 
 # compile <compiler> <flags...> -- <sources...> into $objdir, listing objects in $objlist
@@ -131,13 +184,33 @@ player_sources() {
     echo "$native/src/play/easyrpg/akeno_easyrpg.cpp" # Akeno's entry into the player
 }
 
+# The Player's compile flags (also used by `check`), in PLAYER_FLAGS.
+player_flags() {
+    local out=$1
+    PLAYER_FLAGS=(-std=c++17 -fexceptions -frtti -DUSE_SDL=2 -DSUPPORT_AUDIO=1 -DWANT_FMMIDI=1 -DWANT_DRWAV=1
+        -DHAVE_OGGVORBIS=1 -DHAVE_LIBMPG123=1 -DHAVE_LIBSPEEXDSP=1 # OGG Vorbis, MP3, resampler (see build)
+        -I"$src/ogg/include" -I"$src/vorbis/include" -I"$src/mpg123/src/include" -I"$src/speexdsp/include"
+        -I"$out/include/speex" -DFMT_HEADER_ONLY -DEP_VERSION='"0.8.1.1"'
+        -DEP_VERSION_MAJOR=0 -DEP_VERSION_MINOR=8 -DEP_VERSION_PATCH=1 -DEP_VERSION_TWEAK=1
+        -DEP_VERSION_APPEND='"(Akeno)"' -DEP_VERSION_GIT='""'
+        -I"$src/player/src" -I"$out/include" -I"$out/include/pixman" -I"$src/pixman/pixman" -I"$src/liblcf/src"
+        -I"$src/liblcf/src/generated" -I"$src/fmt/include" -I"$src/libpng" ${ZLIB_DIR:+-I"$ZLIB_DIR"} "${SDL_CFLAGS[@]}")
+}
+
 build() {
     local target=$1 cc=$2 cxx=$3
     shift 3
     local out="$root/$target"
     objdir="$out/obj"
     objlist="$out/objects.txt"
+    # Objects only track their source's time: bump build_revision when flags change to rebuild all.
+    local stamp
+    stamp="$build_revision"
+    if [[ $(cat "$out/build.stamp" 2>/dev/null) != "$stamp" ]]; then
+        rm -rf "$objdir"
+    fi
     mkdir -p "$objdir"
+    echo "$stamp" >"$out/build.stamp"
     : >"$objlist"
     configure "$out"
     local common=(-O2 -ffunction-sections -fdata-sections -w "$@")
@@ -163,16 +236,28 @@ build() {
     else
         compile_all "$cc" "${common[@]}" -I"$src/inih" -- "${libs_c[@]}"
     fi
+    # ---- music codecs: libogg + libvorbis (OGG), libmpg123 (MP3), speexdsp's resampler
+    local codec_c=("$src/ogg/src/bitwise.c" "$src/ogg/src/framing.c")
+    for name in mdct smallft block envelope window lsp lpc analysis synthesis psy info floor1 floor0 res0 mapping0 \
+        registry codebook sharedbook lookup bitrate vorbisfile; do codec_c+=("$src/vorbis/lib/$name.c"); done
+    compile_all "$cc" "${common[@]}" -I"$out/include" -I"$src/ogg/include" -I"$src/vorbis/include" \
+        -I"$src/vorbis/lib" -- "${codec_c[@]}"
+    compile_all "$cc" "${common[@]}" -DFLOATING_POINT -DEXPORT= -I"$out/include" -I"$out/include/speex" -I"$src/speexdsp/include" \
+        -- "$src/speexdsp/libspeexdsp/resample.c"
+    local mpg_c=("$src/mpg123/src/compat/compat.c" "$src/mpg123/src/compat/compat_str.c")
+    for name in parse frame format dct64 equalizer id3 optimize readers tabinit libmpg123 index icy icy2utf8 layer1 \
+        layer2 layer3 dither feature lfs_wrap ntom stringbuf synth synth_8bit synth_real synth_s32; do
+        mpg_c+=("$src/mpg123/src/libmpg123/$name.c")
+    done
+    compile_all "$cc" "${common[@]}" -DHAVE_CONFIG_H -DOPT_GENERIC -DREAL_IS_FLOAT -I"$out/include/mpg123" \
+        -I"$src/mpg123/src" -I"$src/mpg123/src/compat" -I"$src/mpg123/src/include" -I"$src/mpg123/src/libmpg123" \
+        -- "${mpg_c[@]}"
+    # ---- end music codecs
     compile_all "$cxx" "${common[@]}" -std=c++17 -fexceptions -frtti -I"$out/include" -I"$src/liblcf/src" \
         -I"$src/liblcf/src/generated" -I"$src/inih" -- "$src"/liblcf/src/*.cpp "$src"/liblcf/src/generated/*.cpp
     mapfile -t player < <(player_sources)
-    compile_all "$cxx" "${common[@]}" -std=c++17 -fexceptions -frtti -DUSE_SDL=2 \
-        -DSUPPORT_AUDIO=1 -DWANT_FMMIDI=1 -DWANT_DRWAV=1 -DFMT_HEADER_ONLY -DEP_VERSION='"0.8.1.1"' \
-        -DEP_VERSION_MAJOR=0 -DEP_VERSION_MINOR=8 -DEP_VERSION_PATCH=1 -DEP_VERSION_TWEAK=1 \
-        -DEP_VERSION_APPEND='"(Akeno)"' -DEP_VERSION_GIT='""' \
-        -I"$src/player/src" -I"$out/include" -I"$out/include/pixman" -I"$src/pixman/pixman" -I"$src/liblcf/src" \
-        -I"$src/liblcf/src/generated" -I"$src/fmt/include" -I"$src/libpng" ${ZLIB_DIR:+-I"$ZLIB_DIR"} "${SDL_CFLAGS[@]}" \
-        -- "${player[@]}"
+    player_flags "$out"
+    compile_all "$cxx" "${common[@]}" "${PLAYER_FLAGS[@]}" -- "${player[@]}"
     rm -f "$out/libakeno-easyrpg.a"
     xargs ar rcs "$out/libakeno-easyrpg.a" <"$objlist"
     echo "$out/libakeno-easyrpg.a: $(wc -l <"$objlist") objects"
@@ -192,8 +277,18 @@ ps5)
     ZLIB_DIR=${5:?zlib source directory}
     build ps5 "$2" "$3" -fPIC
     ;;
+check)
+    # Host checks: real OGG/MP3 decodes and code-page conversion through the host archive.
+    read -r -a SDL_CFLAGS <<<"$(sdl2-config --cflags) $(pkg-config --cflags pixman-1 libpng)"
+    out="$root/host"
+    [[ -f $out/libakeno-easyrpg.a ]] || { echo "build the host archive first: $0 host" >&2; exit 1; }
+    player_flags "$out"
+    "${CXX:-c++}" -O1 -w "${PLAYER_FLAGS[@]}" "$native/tests/easyrpg_check.cpp" "$out/libakeno-easyrpg.a" \
+        $(sdl2-config --libs) $(pkg-config --libs pixman-1 libpng zlib) -pthread -o "$out/easyrpg-check"
+    "$out/easyrpg-check" "$native/tests/fixtures" "${@:2}"
+    ;;
 *)
-    echo "usage: $0 fetch|host|ps5 ..." >&2
+    echo "usage: $0 fetch|host|ps5|check ..." >&2
     exit 2
     ;;
 esac
