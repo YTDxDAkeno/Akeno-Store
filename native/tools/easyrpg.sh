@@ -25,8 +25,21 @@ pins=(
     "fmt https://github.com/fmtlib/fmt e69e5f977d458f2650bb346dadf2ad30c5320281 10.2.1"
     "libpng https://github.com/pnggroup/libpng ea127968204cc5d10f3fc9250c306b9e8cbd9b80 v1.6.48"
 )
-pixman_url=http://archive.ubuntu.com/ubuntu/pool/main/p/pixman/pixman_0.42.2.orig.tar.gz
-pixman_sha=ea1480efada2fd948bc75366f7c349e1c96d3297d09a3fe62626e38e234a625e
+# name url sha256 marker: Ubuntu's copies of the upstream release tarballs (orig.tar.*); the
+# SHA-256 values are the ones Ubuntu's .dsc files list for them. `marker` proves an extraction.
+ubuntu=http://archive.ubuntu.com/ubuntu/pool
+tarballs=(
+    "pixman $ubuntu/main/p/pixman/pixman_0.42.2.orig.tar.gz ea1480efada2fd948bc75366f7c349e1c96d3297d09a3fe62626e38e234a625e pixman/pixman.c"
+    # OGG Vorbis music (BSD-3-Clause)
+    "ogg $ubuntu/main/libo/libogg/libogg_1.3.5.orig.tar.xz c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705 src/framing.c"
+    "vorbis $ubuntu/main/libv/libvorbis/libvorbis_1.3.7.orig.tar.gz 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab lib/vorbisfile.c"
+    # MP3 music (LGPL-2.1-or-later)
+    "mpg123 $ubuntu/main/m/mpg123/mpg123_1.32.10.orig.tar.xz 98867a796fa1eeb161847d211734d585ff61c56712fbc333de416fea7b59de29 src/libmpg123/libmpg123.c"
+    # Resampler for music whose rate differs from the output and for BGM pitch (BSD-3-Clause)
+    "speexdsp $ubuntu/main/s/speexdsp/speexdsp_1.2.1.orig.tar.gz 8c777343e4a6399569c72abc38a95b24db56882c83dbdb6c6424a5f4aeb54d3d libspeexdsp/resample.c"
+    # Code-page conversion without ICU: musl's iconv and its tables (MIT), see akeno_iconv.cpp
+    "musl $ubuntu/universe/m/musl/musl_1.2.5.orig.tar.gz a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4 src/locale/iconv.c"
+)
 
 fetch() {
     mkdir -p "$src"
@@ -41,13 +54,27 @@ fetch() {
         [[ $got == "$commit" ]] || { echo "$name: expected $commit, got $got" >&2; exit 1; }
         echo "  $name $tag ($commit)"
     done
-    if [[ ! -f $src/pixman/pixman/pixman.c ]]; then
-        local archive="$root/pixman-0.42.2.tar.gz"
-        [[ -f $archive ]] || curl -fsSL -o "$archive" "$pixman_url"
-        echo "$pixman_sha  $archive" | sha256sum -c --quiet - || { rm -f "$archive"; echo "pixman: hash mismatch" >&2; exit 1; }
-        rm -rf "$src/pixman" && mkdir -p "$src/pixman"
-        tar -xzf "$archive" -C "$src/pixman" --strip-components 1
-        echo "  pixman 0.42.2 ($pixman_sha)"
+    local name url sha marker archive
+    mkdir -p "$root/downloads"
+    for pin in "${tarballs[@]}"; do
+        read -r name url sha marker <<<"$pin"
+        [[ -f $src/$name/$marker ]] && continue
+        archive="$root/downloads/${url##*/}"
+        if [[ ! -f $archive ]]; then
+            curl -fsSL -o "$archive.part" "$url"
+            mv -f "$archive.part" "$archive"
+        fi
+        echo "$sha  $archive" | sha256sum -c --quiet - || { rm -f "$archive"; echo "$name: hash mismatch" >&2; exit 1; }
+        rm -rf "$src/$name" && mkdir -p "$src/$name"
+        tar -xf "$archive" -C "$src/$name" --strip-components 1
+        [[ -f $src/$name/$marker ]] || { echo "$name: $marker missing after extraction" >&2; exit 1; }
+        echo "  $name ${url##*/} ($sha)"
+    done
+    # liblcf without ICU converts code pages through Akeno's iconv (musl-based), adapted from
+    # plutobox's liblcf-iconv.patch (GPL-3.0 port, liblcf itself is MIT).
+    if [[ -f $native/src/play/easyrpg/liblcf-codepage.patch ]] && ! grep -q AKENO_CODEPAGE "$src/liblcf/src/encoder.cpp"; then
+        git -C "$src/liblcf" apply --whitespace=nowarn "$native/src/play/easyrpg/liblcf-codepage.patch"
+        echo "  liblcf: code pages without ICU (liblcf-codepage.patch)"
     fi
 }
 
