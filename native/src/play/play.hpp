@@ -20,6 +20,7 @@ struct Request
     std::string game;        // library id to play
     bool from_hub = false;   // return to the hub afterwards (else to the home screen)
     std::string returned;    // the hub was restarted after this game ended
+    bool gl_test = false;    // --gl-test: the GPU diagnostic (builds with AKENO_WITH_GL)
 };
 
 // Reads --play=<id>, --play <id>, --from-hub and --return=<id> from the title's arguments.
@@ -40,5 +41,9 @@ int run(const std::string &id, std::string &error);
 
 // Whether this build carries the runtime (compiled in).
 bool runtime_built(const std::string &runtime);
+
+// The GPU diagnostic (gl_test.cpp, AKENO_WITH_GL): clears the screen with OpenGL for a few seconds and
+// writes <data>/launch/gl-test.txt. Returns 0 when the read-back pixel matched.
+int run_gl_test(std::string &error);
 
 } // namespace akeno::play

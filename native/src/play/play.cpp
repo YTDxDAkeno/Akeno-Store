@@ -18,6 +18,8 @@ int run_easyrpg(const GameProfile &profile, std::string &error);
 int run_windows(const GameProfile &profile, std::string &error);
 // Implemented in linux_backend.cpp when the Linux runtime is compiled in.
 int run_linux(const GameProfile &profile, std::string &error);
+// Implemented in mkxpz_backend.cpp when the RPG Maker XP/VX/VX Ace runtime is compiled in.
+int run_mkxpz(const GameProfile &profile, std::string &error);
 
 bool runtime_built(const std::string &runtime)
 {
@@ -27,6 +29,10 @@ bool runtime_built(const std::string &runtime)
 #endif
 #ifdef AKENO_WITH_WINE
     if (runtime == "windows")
+        return true;
+#endif
+#ifdef AKENO_WITH_MKXPZ
+    if (runtime == "mkxpz")
         return true;
 #endif
 #ifdef AKENO_WITH_LINUX
@@ -62,6 +68,10 @@ int run(const std::string &id, std::string &error)
 #ifdef AKENO_WITH_WINE
     if (profile->runtime == "windows")
         return run_windows(*profile, error);
+#endif
+#ifdef AKENO_WITH_MKXPZ
+    if (profile->runtime == "mkxpz")
+        return run_mkxpz(*profile, error);
 #endif
 #ifdef AKENO_WITH_LINUX
     if (profile->runtime == "linux")

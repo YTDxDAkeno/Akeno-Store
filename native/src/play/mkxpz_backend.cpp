@@ -1,0 +1,125 @@
+// Akeno Gaming Hub - play mode side of the RPG Maker XP / VX / VX Ace runtime (mkxp-z, GPL-2.0+).
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// mkxp-z reads mkxp.json from its working directory. Akeno runs it in the game's config folder
+// (<library>/<id>/config) with an mkxp.json of its own: the game's mkxp.json when it ships one
+// (Pokémon Essentials fan games do), plus the game folder, the player's own RTP copies and
+// fullscreen. The game folder itself is never written to. The RTP is never bundled.
+#ifdef AKENO_WITH_MKXPZ
+#include "core/fs.hpp"
+#include "platform/platform.hpp"
+#include "play/library.hpp"
+
+#include "yyjson.h"
+
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+#ifdef AKENO_HOST
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+#else
+extern "C" int akeno_mkxpz_main(int argc, char **argv); // the console archive (not built yet)
+#endif
+
+namespace akeno::play
+{
+namespace
+{
+
+// RTP folder name for the game's RGSS version: xp, vx or vxace (<data>/rtp/<name>/).
+std::string rtp_name(const std::string &game)
+{
+    const auto exists = [&](const char *name) { return fs::is_file(fs::join(game, name)); };
+    if (exists("Game.rgss3a") || exists("Data/Scripts.rvdata2"))
+        return "vxace";
+    if (exists("Game.rgss2a") || exists("Data/Scripts.rvdata"))
+        return "vx";
+    return "xp";
+}
+
+// The game's mkxp.json (comments and trailing commas allowed, as mkxp-z accepts) with Akeno's keys.
+std::string make_config(const GameProfile &profile, const std::string &rtp)
+{
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val *root = nullptr;
+    if (const auto text = fs::read_file(fs::join(profile.folder, "mkxp.json"), 1024 * 1024))
+    {
+        yyjson_doc *own = yyjson_read(text->data(), text->size(),
+                                      YYJSON_READ_ALLOW_COMMENTS | YYJSON_READ_ALLOW_TRAILING_COMMAS);
+        if (own && yyjson_is_obj(yyjson_doc_get_root(own)))
+            root = yyjson_val_mut_copy(doc, yyjson_doc_get_root(own));
+        yyjson_doc_free(own);
+    }
+    if (!root)
+        root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    const auto set = [&](const char *key, yyjson_mut_val *value) {
+        yyjson_mut_obj_remove_key(root, key);
+        yyjson_mut_obj_add_val(doc, root, key, value);
+    };
+    set("gameFolder", yyjson_mut_strcpy(doc, profile.folder.c_str()));
+    set("fullscreen", yyjson_mut_bool(doc, platform::is_console()));
+    yyjson_mut_val *rtps = yyjson_mut_arr(doc);
+    if (fs::is_dir(rtp))
+        yyjson_mut_arr_add_strcpy(doc, rtps, rtp.c_str());
+    set("RTP", rtps);
+    char *json = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, nullptr);
+    std::string out = json ? json : "{}";
+    std::free(json);
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+} // namespace
+
+int run_mkxpz(const GameProfile &profile, std::string &error)
+{
+    const std::string config = fs::join(library_dir(profile.id), "config");
+    fs::make_dirs(config);
+    const std::string rtp = fs::join(fs::join(platform::data_dir(), "rtp"), rtp_name(profile.folder));
+    if (!fs::write_atomic(fs::join(config, "mkxp.json"), make_config(profile, rtp)))
+    {
+        error = "Die mkxp-z-Konfiguration ist nicht beschreibbar: " + config;
+        return -1;
+    }
+    platform::log("[play] mkxp-z for %s (RTP %s%s)", profile.folder.c_str(), rtp.c_str(),
+                  fs::is_dir(rtp) ? "" : ", not present");
+#ifdef AKENO_HOST
+    // Host test path: the pinned mkxp-z build from tools/mkxpz.sh in its own process.
+    std::vector<char *> argv{const_cast<char *>(AKENO_MKXPZ_BIN), nullptr};
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addchdir_np(&actions, config.c_str());
+    pid_t pid = 0;
+    const int rc = posix_spawn(&pid, AKENO_MKXPZ_BIN, &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (rc != 0)
+    {
+        error = "mkxp-z fehlt (native/tools/mkxpz.sh host): " AKENO_MKXPZ_BIN;
+        return -1;
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    const int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#else
+    if (::chdir(config.c_str()) != 0)
+    {
+        error = "Kein Zugriff auf " + config;
+        return -1;
+    }
+    char name[] = "mkxp-z";
+    char *argv[] = {name, nullptr};
+    const int code = akeno_mkxpz_main(1, argv);
+#endif
+    platform::log("[play] mkxp-z ended with %d", code);
+    if (code != 0)
+        error = "mkxp-z wurde mit Code " + std::to_string(code) + " beendet (Konfiguration: " + config + ")";
+    return code == 0 ? 0 : -1;
+}
+
+} // namespace akeno::play
+#endif
