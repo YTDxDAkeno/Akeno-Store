@@ -282,7 +282,8 @@ std::string rtp_advice(const RtpStatus &status)
     text += std::string("Das kostenlose offizielle RTP gibt es bei rpgmakerweb.com (Downloads → RPG Maker ") +
             (v2003 ? "2003" : "2000") +
             " RTP). Am PC installieren oder entpacken und den Inhalt (Ordner CharSet, ChipSet, System …) nach " +
-            status.folder + " kopieren, z. B. per FTP.";
+            status.folder + " kopieren, z. B. per FTP.\nFreie Alternative: EasyRPG RTP (CC BY 4.0, easyrpg.org/rtp-replacement)"
+            " – ersetzt die Originaldateien durch eigene Grafiken und Klänge.";
     return text;
 }
 
