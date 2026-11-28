@@ -15,9 +15,17 @@ const std::vector<ComponentSpec> &component_specs()
 {
     // Each source is a title in the signed ProsperoStore catalog: its download is checked
     // against the signed SHA-256 before anything is kept.
+    //
+    // wine: Prospero Win's release ZIP (tools/package_release.sh at v0.3.0) holds the title
+    // folder PPSA99995/ with the runtime under win/ (wine/lib/wine/{i386,x86_64}-windows,
+    // wine/lib/wine/x86_64-unix/*.prx, wine/share/wine, mesa-zink/) and the licences of
+    // everything in it at the top (LICENSE, THIRD_PARTY.md, LICENSES/, SOURCES.txt). Akeno
+    // keeps win/ and those notices; the title itself (eboot.bin, lapy.elf) is not kept.
     static const std::vector<ComponentSpec> specs = {
         {"wine", "Windows-Runtime (Wine aus Prospero Win)", "prosperostore:PPSA99995", "win/",
-         "win/wine/lib/wine/x86_64-unix/ntdll.prx", "LGPL-2.1-or-later (Wine, Prospero Win)"},
+         "win/wine/lib/wine/x86_64-unix/ntdll.prx",
+         "LGPL-2.1-or-later (Wine, Prospero Win); weitere in notices/THIRD_PARTY.md",
+         "LICENSE,THIRD_PARTY.md,SOURCES.txt,LICENSES/"},
     };
     return specs;
 }

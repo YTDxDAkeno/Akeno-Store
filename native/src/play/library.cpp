@@ -49,12 +49,26 @@ std::string make_library_id(const std::string &text)
     return candidate;
 }
 
+bool safe_relative_path(const std::string &path)
+{
+    if (path.empty())
+        return true;
+    if (path.size() > 240 || path.front() == '/' || path.find('\\') != std::string::npos ||
+        path.find('\0') != std::string::npos)
+        return false;
+    for (const std::string &part : split(path, '/'))
+        if (part == ".." || part == ".")
+            return false;
+    return true;
+}
+
 std::string profile_json(const GameProfile &p)
 {
     return "{\n  \"schema\": 1,\n  \"id\": " + json::quote(p.id) + ",\n  \"title\": " + json::quote(p.title) +
            ",\n  \"developer\": " + json::quote(p.developer) + ",\n  \"engine\": " + json::quote(p.engine) +
            ",\n  \"runtime\": " + json::quote(p.runtime) + ",\n  \"folder\": " + json::quote(p.folder) +
            ",\n  \"saves\": " + json::quote(p.saves) + ",\n  \"program\": " + json::quote(p.program) +
+           ",\n  \"workdir\": " + json::quote(p.workdir) + ",\n  \"arguments\": " + json::quote(p.arguments) +
            ",\n  \"source\": " + json::quote(p.source) +
            ",\n  \"version\": " + json::quote(p.version) + ",\n  \"cover\": " + json::quote(p.cover) +
            ",\n  \"sha256\": " + json::quote(p.sha256) + ",\n  \"owned_files\": " + (p.owned_files ? "true" : "false") +
@@ -77,6 +91,8 @@ bool parse_profile(const std::string &text, GameProfile &out)
     p.folder = root.str("folder");
     p.saves = root.str("saves");
     p.program = root.str("program");
+    p.workdir = root.str("workdir");
+    p.arguments = sanitize_text(root.str("arguments"), 1024);
     p.source = root.str("source");
     p.version = sanitize_text(root.str("version"), 60);
     p.cover = root.str("cover");
@@ -91,8 +107,7 @@ bool parse_profile(const std::string &text, GameProfile &out)
     };
     if (!valid_library_id(p.id) || p.title.empty() || p.runtime.empty() || !safe(p.folder) || !safe(p.saves))
         return false;
-    if (!p.program.empty() && (p.program.front() == '/' || p.program == ".." || starts_with(p.program, "../") ||
-                               p.program.find("/../") != std::string::npos || ends_with(p.program, "/..")))
+    if (!safe_relative_path(p.program) || !safe_relative_path(p.workdir))
         return false;
     out = std::move(p);
     return true;
