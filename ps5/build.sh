@@ -52,7 +52,11 @@ gl_flags=()
 if [[ $gl == 1 ]]; then
     bash "$src/tools/opengl.sh" ps5 | tail -1 | sed 's/^/    /'
     gl_sdk="$src/build/opengl/ps5/sdk"
-    runtime_libs+=("$gl_sdk/lib/libPS5OpenGL.a")
+    # libPS5OpenGL.a is a GROUP script of bare archive names; ps5-link groups all archives anyway.
+    for archive in $(sed -n 's/^  \(lib[A-Za-z0-9_.]*\.a\)$/\1/p' "$gl_sdk/lib/libPS5OpenGL.a"); do
+        runtime_libs+=("$gl_sdk/lib/$archive")
+    done
+    runtime_libs+=("$src/build/opengl/ps5/libakeno-gl-shims.a")
     gl_flags=(-DAKENO_WITH_GL=1 -isystem "$gl_sdk/include")
     # One AGC import stub per module with the functions both GL and Wine import.
     bash "$src/tools/opengl.sh" stubs "$build/agc-stubs" $wine_stubs
@@ -140,6 +144,15 @@ cp "$easyrpg_src/libpng/LICENSE" "$app/licenses/libpng.txt"
 cp "$easyrpg_src/fmt/LICENSE" "$app/licenses/fmt-MIT.txt"
 cp "$easyrpg_src/inih/LICENSE.txt" "$app/licenses/inih-BSD-3-Clause.txt"
 cp "$zlib_dir/LICENSE" "$app/licenses/zlib.txt"
+if [[ $gl == 1 ]]; then
+    # GL foundation: ps5-opengl (GPL-3.0-or-later) with its Mesa, OpenGNM and PSBC licence texts.
+    gl_src="$src/build/opengl/src/ps5-opengl"
+    cp "$gl_src/LICENSE" "$app/licenses/ps5-opengl-GPL-3.0.txt"
+    cp "$gl_src/THIRD_PARTY_NOTICES.md" "$app/licenses/ps5-opengl-THIRD_PARTY_NOTICES.md"
+    mkdir -p "$app/licenses/ps5-opengl"
+    cp -r "$gl_src/LICENSES/." "$app/licenses/ps5-opengl/"
+    cp "$gl_src/third_party/opengnm-psbc/LICENSE" "$app/licenses/ps5-opengl/OpenGNM-PSBC-LICENSE.txt"
+fi
 if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
     cp "$src/build/wine/src/prospero-win/LICENSE" "$app/licenses/Prospero-Win-LGPL-2.1.txt"

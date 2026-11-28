@@ -5,7 +5,7 @@ Stand 28. November 2026.
 
 | Stufe | Stand |
 | --- | --- |
-| kompiliert (PS5) | siehe „Build-Ergebnis" unten |
+| kompiliert (PS5) | ja: SDK gebaut, `AKENO_GL=1 bash ps5/build.sh` linkt und signiert (`integrity: valid`) |
 | Host getestet | `OpenGL-Test` (`--gl-test`) mit Mesa llvmpipe unter Xvfb: bestanden |
 | PS5 geprüft | **nein** – nichts davon lief bisher auf einer Konsole |
 
@@ -54,7 +54,17 @@ glslang-tools, spirv-tools.
 
 ## Build-Ergebnis
 
-(wird unten nach dem Lauf eingetragen)
+- `native/tools/opengl.sh ps5`: host-PSBC (erzeugt auch Header für den PS5-Build), PSBC für
+  `x86_64-sie-ps5`, Mesa (905 Ninja-Schritte), Installation: **19 Archive, 657 GL-Kernfunktionen,
+  2 Importmodule** (`libSceAgc`, `libSceAgcDriver`), Manifest geprüft, SDK 161 MB.
+- `AKENO_GL=1 bash ps5/build.sh` (mit Windows-Runtime): `eboot.bin` rund 31 MB, gelinkt,
+  signiert, `check-module.py` und `ps5-native-tool --inspect` ohne Befund. Gemeinsamer AGC-Stub:
+  21 + 5 Funktionen.
+- Dafür nötig: vier libc-Funktionen, die nur Debug-Pfade des Compilers aufrufen
+  (`mkstemps`, `openlog`, `popen`, `pclose`, in `native/src/play/gl/runtime_shims.c`, nach
+  ps5-opengls `native-app/runtime_shims.c`).
+- `bash ps5/build.sh` ohne `AKENO_GL` bleibt unverändert und grün.
+- Dauer mit zwei Jobs: rund 1,5 Stunden für das SDK, danach nur noch der Akeno-Build.
 
 ## Verträgt sich GL mit dem Software-Hub?
 
@@ -102,8 +112,8 @@ SDK in einen ausgelieferten Titel gelinkt wird, kommen die Einträge nach
 
 ## Nächste Schritte
 
-1. `ps5/build.sh` mit `AKENO_GL=1`: `-DAKENO_WITH_GL=1`, `-I…/sdk/include`, `libPS5OpenGL.a`
-   und die AGC-Stubs (`PS5_LINK_STUBS`) beim Linken, Lizenztexte mitliefern.
+1. Erledigt: `AKENO_GL=1 bash ps5/build.sh` (Flags, Archive, AGC-Stubs, Lizenztexte).
 2. Auf der Konsole: Diagnose → OpenGL-Test, `gl-test.txt` per FTP holen.
 3. SDL-Patch: `SDL_ps5g19.c` als zweiter Treiber `ps5-gl` in Akenos SDL.
-4. Gemeinsamer AGC-Stub für GL + Wine.
+4. Erledigt: gemeinsamer AGC-Stub für GL + Wine (`opengl.sh stubs`).
+5. `param.json`: größere Seitentabellen wie ps5-opengls Testtitel, falls der Konsolentest das verlangt.

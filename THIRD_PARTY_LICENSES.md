@@ -36,6 +36,20 @@ Die Bibliotheksdateien sind mit den SHA-256-Werten aus ProsperoStores `third_par
 geprüft übernommen. Designvorlagen ohne Codeübernahme: MihawkOS/PS5_RetroArch-Forwarder
 (Start-Payload, Kacheln), ProsperoStore (`sceHttp`-Transport, Titelordner-Regeln, `_fstatfs`).
 
+<!-- GL foundation (native/tools/opengl.sh) -->
+## Nur in GL-Builds (`AKENO_GL=1 bash ps5/build.sh`, Standard: aus)
+
+| Komponente | Version / Commit | Verwendung | Lizenz |
+| --- | --- | --- | --- |
+| [ps5-opengl](https://github.com/darkxex/ps5-opengl) | 1.0.2 (`6b6bb20`) | OpenGL 4.6 / EGL auf der PS5, Diagnose „OpenGL-Test" | GPL-3.0-or-later |
+| [Mesa](https://mesa3d.org) | 26.2.0 (`9f0a761`) + ps5-opengl-Patch | GL-Frontend, GLSL, NIR, Gallium | MIT (einzelne Dateien BSD, Khronos, SGI-B-2.0; Texte in `licenses/ps5-opengl/`) |
+| [OpenGNM PSBC](https://github.com/PS4-OpenGNM/opengnm-psbc) | `a92a122` + ps5-opengl-Patch | Shader-Compiler (ACO) | MIT |
+| [OpenGNM](https://github.com/PS4-OpenGNM/opengnm) | `4b295ca` | GPU-Register und Pakete | MIT |
+
+Die mkxp-z-Runtime (GPL-2.0-or-later, Ruby BSD-2-Clause/Ruby) ist bisher nur ein Host-Testweg
+und in keinem PS5-Titel enthalten.
+<!-- end GL foundation -->
+
 ## Host-Build
 
 SDL2 und libcurl der Distribution; der Python-Host-Hub nutzt nur die Standardbibliothek.

@@ -5,7 +5,7 @@ Stand 28. November 2026.
 | Stufe | Stand |
 | --- | --- |
 | Erkennung (`runtimes.cpp`) | eingebaut, getestet (`make -C native test`) |
-| Host | HOST_STATUS |
+| Host | **kompiliert, Host getestet**: Ruby 3.1.3 + SDL_sound + mkxp-z 2.4.2; das eigene RGSS1-Testspiel läuft über `akeno --play` (Sprite gezeichnet, Bild zurückgelesen: bestanden) |
 | PS5 | **nicht gebaut** – wartet auf die GL-Grundlage ([opengl.md](opengl.md)) und einen PS5-Build von Ruby |
 
 ## Komponenten und Lizenzen
@@ -47,7 +47,9 @@ ein. Fan-Spiele bringen ihre Grafiken meist selbst mit und brauchen kein RTP.
   `mkxp.json` aus dem Arbeitsordner. Akeno schreibt dazu eine eigene Datei nach
   `<Bibliothek>/<id>/config/mkxp.json`: die `mkxp.json` des Spiels (Kommentare erlaubt), ergänzt
   um `gameFolder`, `RTP` und `fullscreen`. Den Spielordner selbst ändert Akeno nicht.
-- **Host:** `MKXPZ=1` startet die mkxp-z-Binärdatei aus `native/tools/mkxpz.sh host` als eigenen
+- **Host:** mkxp-z liest `mkxp.json` nicht im Arbeitsordner, sondern in `$SRCDIR` (sonst neben
+  der Binärdatei); der Host-Weg setzt `SRCDIR` auf den Konfigurationsordner. Für die Konsole
+  wird mkxp-z mit `WORKDIR_CURRENT` gebaut. `MKXPZ=1` startet die mkxp-z-Binärdatei aus `native/tools/mkxpz.sh host` als eigenen
   Prozess. Das ist ein reiner Testweg wie `WINE=1`. Auf der Konsole soll mkxp-z wie EasyRPG in
   das `eboot.bin` gelinkt werden (`akeno_mkxpz_main`).
 
@@ -62,7 +64,9 @@ native/tools/mkxpz.sh test                 # eigenes RGSS1-Testspiel über akeno
 
 Das Testspiel (`native/tests/mkxpz/run.sh`) wird beim Test erzeugt: `Game.ini` und
 `Data/Scripts.rxdata` (mit Rubys Marshal geschrieben). Es enthält weder RTP noch fremde Daten.
-Das Skript zeichnet ein Sprite, liest das Bild mit `Graphics.snap_to_bitmap` zurück und
+Host-Besonderheiten des Builds: `-Dstatic_executable=false`, `-Dshared_fluid=false` (MIDI über
+FluidSynth nur, wenn zur Laufzeit vorhanden), leere `libiconv.a`/`libcharset.a` (glibc hat
+`iconv`), `-ltheoradec`, Build-Ordner im Quellbaum (eingebettete Assets). Das Skript zeichnet ein Sprite, liest das Bild mit `Graphics.snap_to_bitmap` zurück und
 schreibt das Ergebnis.
 
 ## Blocker für die PS5 und Aufwand

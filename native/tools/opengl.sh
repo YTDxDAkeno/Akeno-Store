@@ -102,6 +102,10 @@ build_ps5() {
         "$repo/ps5/tools/ps5-cc" -std=gnu11 -O2 -fPIC -w -c "$gl/native-app/${name%%:*}.c" -o "$out/stubs/${name##*:}.o"
         "$sdk/bin/prospero-lld" --shared -soname "${name##*:}.prx" -o "$out/stubs/${name##*:}.so" "$out/stubs/${name##*:}.o"
     done
+    # libc functions the compiler's debug paths reference (src/play/gl/runtime_shims.c).
+    "$repo/ps5/tools/ps5-cc" -std=gnu11 -O2 -Wall -ffunction-sections -fdata-sections \
+        -c "$native/src/play/gl/runtime_shims.c" -o "$out/runtime_shims.o"
+    rm -f "$out/libakeno-gl-shims.a" && llvm-ar-18 rcs "$out/libakeno-gl-shims.a" "$out/runtime_shims.o"
     echo "ps5-opengl SDK: $out/sdk ($(du -sh "$out/sdk/lib/libPS5OpenGL.a" | cut -f1) libPS5OpenGL.a)"
 }
 
