@@ -24,6 +24,7 @@ struct GameProfile
     std::string runtime;     // integrated runtime id (easyrpg, ...)
     std::string folder;      // the game's files (absolute)
     std::string saves;       // where the runtime writes saves (absolute)
+    std::string program;     // the file the runtime starts, relative to folder (linux: the ELF), empty when the runtime finds it
     std::string source;      // catalog id ("itch:...", "akeno:...") or "import"
     std::string version;
     std::string cover;       // local artwork path or HTTPS address from the store

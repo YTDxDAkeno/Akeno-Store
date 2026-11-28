@@ -654,6 +654,15 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
                 ". Nichts wurde installiert.";
         return false;
     }
+    // ---- Linux runtime: a Linux program is native code that runs inside Akeno's own process, so it is only accepted
+    // from a download whose SHA-256 the catalog pins (data for an interpreting runtime may come unhashed, see above).
+    if (detection.runtime == "linux" && game.sha256.size() != 64)
+    {
+        error = "Erkannt: Linux-Programm. Akeno installiert Linux-Programme nur mit einer im Katalog geprüften SHA-256. "
+                "Nichts wurde installiert.";
+        return false;
+    }
+    // ---- end Linux runtime
     const std::string folder_rel =
         detection.root.size() > unpacked.size() ? detection.root.substr(unpacked.size() + 1) : std::string();
     const std::string dir = library_dir(game.profile);
@@ -684,6 +693,9 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     profile.runtime = detection.runtime;
     profile.folder = folder_rel.empty() ? destination : fs::join(destination, folder_rel);
     profile.saves = fs::join(dir, "saves");
+    // The program to start, relative to the game folder (linux; detected in the staging folder).
+    const std::string program_base = detection.root.empty() ? unpacked : detection.root;
+    profile.program = detection.program.size() > program_base.size() + 1 ? detection.program.substr(program_base.size() + 1) : std::string();
     profile.source = game.id;
     profile.version = game.content_version.empty() ? game.version : game.content_version;
     profile.cover = !game.cover_url.empty() ? game.cover_url : game.icon_url;

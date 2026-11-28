@@ -1028,7 +1028,7 @@ void App::local_menu(const LocalGame &game)
             if (p.folder == (d.root.empty() ? game.path : d.root))
                 existing = p;
         const LocalGame copy = game;
-        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + ".";
+        text += "\nLäuft in Akeno mit " + runtime_name(d.runtime) + "." + (d.note.empty() ? "" : "\n" + d.note);
         const auto make = [this, copy]() -> std::optional<GameProfile> {
             for (const GameProfile &p : profiles_)
                 if (p.folder == (copy.detection.root.empty() ? copy.path : copy.detection.root))
@@ -1041,6 +1041,8 @@ void App::local_menu(const LocalGame &game)
             profile.folder = copy.detection.root.empty() ? copy.path : copy.detection.root;
             profile.saves = fs::join(library_dir(profile.id), "saves");
             profile.source = "import";
+            if (copy.detection.program.size() > profile.folder.size() + 1) // linux: the ELF inside the folder
+                profile.program = copy.detection.program.substr(profile.folder.size() + 1);
             profile.installed = platform::unix_time();
             if (!write_profile(profile))
             {
