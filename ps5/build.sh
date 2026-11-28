@@ -125,6 +125,13 @@ cp "$easyrpg_src/pixman/COPYING" "$app/licenses/pixman-MIT.txt"
 cp "$easyrpg_src/libpng/LICENSE" "$app/licenses/libpng.txt"
 cp "$easyrpg_src/fmt/LICENSE" "$app/licenses/fmt-MIT.txt"
 cp "$easyrpg_src/inih/LICENSE.txt" "$app/licenses/inih-BSD-3-Clause.txt"
+# ---- EasyRPG music codecs and code-page tables
+cp "$easyrpg_src/ogg/COPYING" "$app/licenses/libogg-BSD-3-Clause.txt"
+cp "$easyrpg_src/vorbis/COPYING" "$app/licenses/libvorbis-BSD-3-Clause.txt"
+cp "$easyrpg_src/mpg123/COPYING" "$app/licenses/mpg123-LGPL-2.1.txt"
+cp "$easyrpg_src/speexdsp/COPYING" "$app/licenses/speexdsp-BSD-3-Clause.txt"
+cp "$easyrpg_src/encoding/LICENSE" "$app/licenses/whatwg-encoding-BSD-3-Clause-CC-BY-4.0.txt"
+# ---- end EasyRPG codecs
 cp "$zlib_dir/LICENSE" "$app/licenses/zlib.txt"
 if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.

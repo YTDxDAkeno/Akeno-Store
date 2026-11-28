@@ -53,7 +53,7 @@ obj = $(patsubst %,$(BUILD)/obj/%.o,$(1))
 CORE_OBJECTS := $(call obj,$(CORE_SOURCES)) $(call obj,$(THIRD_PARTY))
 UI_OBJECTS := $(call obj,$(UI_SOURCES))
 
-.PHONY: all test app clean screenshots linux-test
+.PHONY: all test app clean screenshots linux-test easyrpg-check
 all: app
 
 app: $(BUILD)/akeno
@@ -61,8 +61,12 @@ app: $(BUILD)/akeno
 $(BUILD)/akeno: $(CORE_OBJECTS) $(UI_OBJECTS) $(if $(filter 1,$(EASYRPG)),$(EASYRPG_LIB)) $(if $(filter 1,$(LINUX)),$(LINUX_LIB))
 	$(CXX) $(CORE_OBJECTS) $(UI_OBJECTS) $(RUNTIME_LIBS) $(SDL_LIBS) $(CURL_LIBS) -pthread -o $@
 
-$(EASYRPG_LIB): tools/easyrpg.sh src/play/easyrpg/akeno_easyrpg.cpp
+$(EASYRPG_LIB): tools/easyrpg.sh $(wildcard src/play/easyrpg/*)
 	bash tools/easyrpg.sh host
+
+# ---- EasyRPG host checks: OGG/MP3 decodes, code pages, DualSense layout (tests/easyrpg_check.cpp)
+easyrpg-check: $(EASYRPG_LIB)
+	bash tools/easyrpg.sh check
 
 $(LINUX_LIB): $(LINUX_INPUTS)
 	bash tools/linux-runtime.sh host
