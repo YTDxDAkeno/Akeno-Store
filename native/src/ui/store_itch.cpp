@@ -4,9 +4,13 @@
 // A mode of the Store tab. Everything shown comes from stores/itch_store (feeds, data.json,
 // the official API); this file only draws snapshots and turns buttons into requests. No
 // network work happens on the render thread.
+#include "core/fs.hpp"
 #include "core/util.hpp"
 #include "platform/platform.hpp"
+#include "stores/itch_login.hpp"
 #include "ui/app.hpp"
+
+#include "qrcodegen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -255,7 +259,37 @@ struct App::ItchUi
     float detail_scroll = 0, detail_target = 0, anim = 0;
     // connect screen
     bool connect = false;
+    bool device = false;
+    std::unique_ptr<itch::Connect> login;
+    itch::Connect::State login_state;
+    Texture qr;
+    std::string qr_for;
 };
+
+namespace
+{
+// A QR code texture (white quiet zone), as App::open_qr draws it.
+Texture qr_texture(Gfx &gfx, const std::string &text)
+{
+    std::vector<std::uint8_t> qr(qrcodegen_BUFFER_LEN_MAX), temp(qrcodegen_BUFFER_LEN_MAX);
+    if (text.empty() || !qrcodegen_encodeText(text.c_str(), temp.data(), qr.data(), qrcodegen_Ecc_MEDIUM,
+                                              qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true))
+        return Texture();
+    const int size = qrcodegen_getSize(qr.data());
+    const int scale = std::max(1, 420 / (size + 8));
+    Pixels pixels;
+    pixels.width = pixels.height = (size + 8) * scale;
+    pixels.rgba.assign(static_cast<std::size_t>(pixels.width) * pixels.height, 0xFFFFFFFFu);
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x)
+            if (qrcodegen_getModule(qr.data(), x, y))
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx)
+                        pixels.rgba[static_cast<std::size_t>((y + 4) * scale + dy) * pixels.width + (x + 4) * scale + dx] =
+                            0xFF1A0E0Bu;
+    return gfx.upload(pixels);
+}
+} // namespace
 
 void App::ItchUiDelete::operator()(ItchUi *ui) const { delete ui; }
 
@@ -347,6 +381,23 @@ void App::itch_update(float dt)
     ItchUi &ui = *itch_;
     if (ui.section_delay >= 0 && (ui.section_delay -= dt) < 0)
         itch_open_list();
+    if (ui.connect && ui.login)
+    {
+        ui.login_state = ui.login->state();
+        if (ui.login_state.qr != ui.qr_for)
+        {
+            ui.qr_for = ui.login_state.qr;
+            ui.qr = qr_texture(gfx_, ui.qr_for);
+        }
+        if (const auto key = ui.login->take_key())
+        {
+            std::string error;
+            if (set_itch_key(*key, error))
+                toast("itch.io verbunden", "Als " + ui.login_state.user + " – Käufe, Suche und Dateien sind jetzt da");
+            else
+                toast("Schlüssel nicht gespeichert", error, true);
+        }
+    }
     if (!ui.active && !ui.detail)
         return;
     const float target = std::max(0.0f, (ui.index / kColumns - 1) * kRowH);
@@ -404,8 +455,26 @@ bool App::itch_press(Button button)
     ItchUi &ui = *itch_;
     if (ui.connect)
     {
+        const itch::Connect::Phase phase = ui.login_state.phase;
         if (button == Button::Circle)
+        {
+            ui.login.reset(); // closes the pairing page with the screen
             ui.connect = false;
+            ui.qr = Texture();
+            ui.qr_for.clear();
+        }
+        else if (button == Button::Cross && (phase == itch::Connect::Phase::Failed || phase == itch::Connect::Phase::Done))
+        {
+            if (phase == itch::Connect::Phase::Done)
+            {
+                ui.login.reset();
+                ui.connect = false;
+            }
+            else
+                itch_connect(ui.device);
+        }
+        else if (button == Button::Square)
+            itch_connect(!ui.device);
         return true;
     }
     if (ui.detail)
@@ -611,8 +680,15 @@ void App::itch_run_action(int kind)
 
 void App::itch_connect(bool device)
 {
-    (void)device;
-    itch_menu();
+    ItchUi &ui = *itch_;
+    ui.connect = true;
+    ui.device = device;
+    ui.qr = Texture();
+    ui.qr_for.clear();
+    ui.login.reset();
+    ui.login = std::make_unique<itch::Connect>(*http_, itch::load_oauth_config(fs::join(platform::data_dir(), "itch-oauth.json")));
+    ui.login->start(device ? itch::Connect::Mode::Device : itch::Connect::Mode::Pairing);
+    ui.login_state = ui.login->state();
 }
 
 bool App::itch_hints(std::vector<std::pair<Button, std::string>> &hints) const
@@ -621,7 +697,14 @@ bool App::itch_hints(std::vector<std::pair<Button, std::string>> &hints) const
         return false;
     if (itch_->connect)
     {
-        hints = {{Button::Circle, "Schließen"}};
+        const itch::Connect::Phase phase = itch_->login_state.phase;
+        hints.clear();
+        if (phase == itch::Connect::Phase::Failed)
+            hints.push_back({Button::Cross, "Neu starten"});
+        else if (phase == itch::Connect::Phase::Done)
+            hints.push_back({Button::Cross, "Fertig"});
+        hints.push_back({Button::Square, itch_->device ? "Per Handy (WLAN)" : "Per itch.io-QR-Login"});
+        hints.push_back({Button::Circle, "Schließen"});
         return true;
     }
     if (itch_->detail)
@@ -945,7 +1028,58 @@ void App::draw_itch_detail()
                        {x, y, w, 60}, 17, ink::muted, 2);
 }
 
-void App::draw_itch_connect() {}
+void App::draw_itch_connect()
+{
+    ItchUi &ui = *itch_;
+    const itch::Connect::State &st = ui.login_state;
+    gfx_.fill({0, 0, kWidth, kHeight}, {0, 0, 0, 200});
+    const Rect panel{kWidth / 2 - 720, 150, 1440, 780};
+    gfx_.glow(panel, 32, ink::glow.with_alpha(0.2f), 24);
+    gfx_.rounded(panel, 32, ink::panel_hi);
+    const Rect code{panel.x + 60, panel.y + 120, 480, 480};
+    gfx_.rounded(code, 24, {255, 255, 255, 255});
+    if (ui.qr)
+        gfx_.image(ui.qr, {code.x + 20, code.y + 20, code.w - 40, code.h - 40});
+    else
+        gfx_.text(st.phase == itch::Connect::Phase::Failed ? "Kein QR-Code" : "…", code.x + code.w / 2,
+                  code.y + code.h / 2 - 20, 30, {60, 60, 80}, Weight::Bold, Align::Center);
+    const float x = panel.x + 600, w = panel.x + panel.w - 60 - x;
+    float y = panel.y + 56;
+    gfx_.text(ui.device ? "Bei itch.io per QR-Code anmelden" : "itch.io mit dem Handy verbinden", panel.x + 60, y - 6, 34,
+              ink::text, Weight::Bold);
+    y = panel.y + 130;
+    if (!ui.device && !st.pin.empty())
+    {
+        gfx_.text("PIN", x, y, 20, ink::muted);
+        gfx_.text(st.pin.substr(0, 3) + " " + st.pin.substr(3), x, y + 28, 64, ink::text, Weight::Bold);
+        y += 120;
+        gfx_.text(st.qr.substr(0, st.qr.find('#')), x, y, 24, ink::accent2, Weight::Bold, Align::Left, w);
+        y += 50;
+    }
+    if (ui.device && !st.user_code.empty())
+    {
+        gfx_.text("Code auf itch.io", x, y, 20, ink::muted);
+        gfx_.text(st.user_code, x, y + 28, 64, ink::text, Weight::Bold);
+        y += 130;
+    }
+    const Color state_color = st.phase == itch::Connect::Phase::Failed ? ink::bad
+                              : st.phase == itch::Connect::Phase::Done ? ink::ok
+                                                                       : ink::dim;
+    y += gfx_.paragraph(st.message, {x, y, w, 150}, 23, state_color, 5) + 24;
+    if (st.phase == itch::Connect::Phase::Waiting && st.seconds_left > 0)
+    {
+        gfx_.text("Noch " + format_duration(static_cast<std::uint64_t>(st.seconds_left)) + " geöffnet", x, y, 19,
+                  ink::muted);
+        y += 40;
+    }
+    gfx_.paragraph(ui.device
+                       ? "itch.io zeigt auf dem Handy, welche Rechte Akeno erhält (Profil, deine Käufe, Downloads). "
+                         "Der Schlüssel bleibt auf der Konsole und geht nur an api.itch.io."
+                       : "Die Seite läuft auf dieser PS5, nur solange dieser Bildschirm offen ist, und nimmt Eingaben nur "
+                         "mit der PIN an (nach fünf falschen PINs ist sie gesperrt). Akeno prüft jeden Schlüssel bei "
+                         "itch.io, bevor es ihn speichert.",
+                   {x, panel.y + panel.h - 170, w, 130}, 18, ink::muted, 5);
+}
 
 void App::draw_itch_overlays()
 {

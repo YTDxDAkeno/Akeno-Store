@@ -17,6 +17,7 @@
 #include "runtime/runtimes.hpp"
 #include "stores/catalog.hpp"
 #include "stores/github.hpp"
+#include "stores/itch_login.hpp"
 #include "stores/itch_store.hpp"
 #include "stores/provider.hpp"
 
@@ -27,6 +28,9 @@
 #include <cstdlib>
 #include <map>
 #include <thread>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 using namespace akeno;
@@ -1256,6 +1260,171 @@ static void test_itch_engine()
     fs::remove_tree(fs::parent(dir));
 }
 
+// A plain loopback HTTP request to the pairing page (host only).
+static std::string loopback_request(int port, const std::string &request)
+{
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<std::uint16_t>(port));
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    std::string answer;
+    if (fd >= 0 && ::connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof address) == 0)
+    {
+        ::send(fd, request.data(), request.size(), MSG_NOSIGNAL);
+        char buffer[4096];
+        ssize_t got;
+        while ((got = ::recv(fd, buffer, sizeof buffer, 0)) > 0)
+            answer.append(buffer, static_cast<std::size_t>(got));
+    }
+    if (fd >= 0)
+        ::close(fd);
+    return answer;
+}
+
+static void test_itch_login()
+{
+    using namespace akeno::itch;
+    std::string error;
+    // PKCE (RFC 7636, appendix B) and base64url.
+    CHECK(pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    const std::uint8_t bytes[] = {0xfb, 0xff, 0x01};
+    CHECK(base64url(bytes, 3) == "-_8B" && base64url(bytes, 2) == "-_8" && base64url(bytes, 1) == "-w");
+    const std::string verifier = pkce_verifier();
+    CHECK(verifier.size() == 43 && verifier != pkce_verifier());
+    const std::string pin = one_time_pin();
+    CHECK(pin.size() == 6 && pin.find_first_not_of("0123456789") == std::string::npos);
+    // OAuth configuration: none is shipped; a file or a build flag supplies it.
+    const std::string dir = temp_dir("itch-login");
+    fs::make_dirs(dir);
+    CHECK(!load_oauth_config(fs::join(dir, "missing.json")).configured());
+    fs::write_atomic(fs::join(dir, "oauth.json"), R"({"client_id":"abcdef0123456789","device_grant":true})");
+    const OAuthConfig config = load_oauth_config(fs::join(dir, "oauth.json"));
+    CHECK(config.configured() && config.device_grant && config.scope == "profile:me profile:owned game:view:uploads");
+    fs::write_atomic(fs::join(dir, "bad.json"), R"({"client_id":"no spaces <here>"})");
+    CHECK(!load_oauth_config(fs::join(dir, "bad.json")).configured());
+    const std::string url = authorize_url(config, "CHALLENGE", "STATE");
+    CHECK(url.rfind("https://itch.io/user/oauth?client_id=abcdef0123456789&scope=profile%3Ame%20profile%3Aowned", 0) == 0 &&
+          url.find("redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob") != std::string::npos &&
+          url.find("response_type=code&code_challenge=CHALLENGE&code_challenge_method=S256&state=STATE") !=
+              std::string::npos);
+    CHECK(form_encode({{"a", "x y"}, {"b", "&"}}) == "a=x%20y&b=%26");
+    // OAuth answers (the documentation's samples).
+    DeviceStart start;
+    CHECK(parse_device_start(R"({"device_code":"Gm0kTB4nW3tJqXfH9pZrV6LsYd2cA8eP","user_code":"KX7T-4MPB",
+        "verification_uri":"https://itch.io/user/oauth/device",
+        "verification_uri_complete":"https://itch.io/user/oauth/device?code=tQ8wLk2VnR5xZp9bYc3fHs",
+        "expires_in":600,"interval":5})", start, error));
+    CHECK(start.user_code == "KX7T-4MPB" && start.interval == 5 && start.expires_in == 600);
+    CHECK(!parse_device_start(R"({"device_code":"x","user_code":"y","verification_uri_complete":"https://evil.example/"})",
+                              start, error));
+    DevicePoll poll;
+    CHECK(parse_device_poll(R"({"status":"approved","code":"hWf3pQ9zL2mK7vXc4nB8tR6yJ1sD5gA0"})", poll, error) &&
+          poll.code.size() == 32);
+    CHECK(parse_device_poll(R"({"status":"pending","interval":7})", poll, error) && poll.interval == 7);
+    CHECK(!parse_device_poll(R"({"status":"approved"})", poll, error));
+    CHECK(!parse_device_poll(R"({"error":"invalid_grant"})", poll, error) && error.find("invalid_grant") != std::string::npos);
+    std::string token, user;
+    CHECK(parse_token(R"({"access_token":"YOUR_ACCESS_TOKEN_0123456789","token_type":"bearer","scope":"profile:me"})",
+                      token, error) && token == "YOUR_ACCESS_TOKEN_0123456789");
+    CHECK(!parse_token(R"({"error":"invalid_grant"})", token, error) && token.empty());
+    CHECK(parse_profile(R"({"user":{"id":1,"username":"leafo","display_name":"Leaf"}})", user, error) && user == "Leaf");
+    CHECK(!parse_profile(R"({"errors":["invalid key"]})", user, error));
+    CHECK(plausible_key("abcdefghij0123456789ABCDEFGHIJ") && !plausible_key("short") && !plausible_key("has space 0123456789"));
+
+    // Pairing requests: forms, HTTP limits, the PIN and its lock.
+    const auto form = parse_form("pin=123456&kind=key&value=a%2Bb+c&x");
+    CHECK(form.at("pin") == "123456" && form.at("value") == "a+b c" && form.count("x"));
+    HttpRequest request;
+    bool complete = false;
+    CHECK(parse_http_request("POST /pair HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nab", request, &complete) &&
+          !complete && request.method == "POST" && request.path == "/pair");
+    CHECK(parse_http_request("POST /pair HTTP/1.1\r\nContent-Length: 2\r\n\r\nabcd", request, &complete) && complete &&
+          request.body == "ab");
+    CHECK(!parse_http_request("POST /pair HTTP/1.1\r\nContent-Length: 99999\r\n\r\n", request, &complete));
+    CHECK(!parse_http_request("POST /pair HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", request, &complete));
+    CHECK(!parse_http_request("DELETE / HTTP/1.1\r\n\r\n", request, &complete));
+    CHECK(!parse_http_request("GET nope HTTP/1.1\r\n\r\n", request, &complete));
+    CHECK(!parse_http_request(std::string(9000, 'a'), request, &complete));
+    CHECK(parse_http_request("GET / HT", request, &complete) && !complete); // still arriving
+    int failures = 0;
+    PairingSubmission submission;
+    std::string message;
+    const std::string good_key = "pin=246810&kind=key&value=abcdefghij0123456789ABCDEFGHIJ";
+    CHECK(check_pairing(good_key, "246810", failures, submission, message) == PairingCheck::Accepted &&
+          submission.kind == "key" && submission.value == "abcdefghij0123456789ABCDEFGHIJ" && failures == 0);
+    CHECK(check_pairing("pin=246810&kind=key&value=tiny", "246810", failures, submission, message) ==
+          PairingCheck::Invalid);
+    CHECK(check_pairing("pin=246810&kind=code&value=hWf3pQ9zL2mK7vXc", "246810", failures, submission, message) ==
+          PairingCheck::Accepted);
+    CHECK(check_pairing("pin=246810&kind=shell&value=x", "246810", failures, submission, message) == PairingCheck::Invalid);
+    for (int i = 0; i < kPairingAttempts - 1; ++i)
+        CHECK(check_pairing("pin=000000&kind=key&value=x", "246810", failures, submission, message) ==
+              PairingCheck::WrongPin);
+    CHECK(check_pairing("pin=000000&kind=key&value=x", "246810", failures, submission, message) == PairingCheck::Locked);
+    CHECK(check_pairing(good_key, "246810", failures, submission, message) == PairingCheck::Locked); // even the right PIN
+    CHECK(check_pairing("pin=&kind=key&value=x", "", failures = 0, submission, message) == PairingCheck::WrongPin);
+
+    // The pairing page itself, over loopback: page, a wrong PIN, a submission, the status.
+    PairingServer server;
+    CHECK(server.start("<html>Akeno</html>", error) && server.port() >= 8090 && server.port() < 8100);
+    if (server.running())
+    {
+        CHECK(loopback_request(server.port(), "GET / HTTP/1.1\r\nHost: x\r\n\r\n").find("<html>Akeno</html>") !=
+              std::string::npos);
+        const std::string page = loopback_request(server.port(), "GET / HTTP/1.1\r\n\r\n");
+        CHECK(page.find("Content-Security-Policy") != std::string::npos && page.find("no-store") != std::string::npos);
+        CHECK(loopback_request(server.port(), "GET /etc/passwd HTTP/1.1\r\n\r\n").find("404") != std::string::npos);
+        const std::string wrong = "pin=000000&kind=key&value=abcdefghij0123456789ABCDEFGHIJ";
+        CHECK(loopback_request(server.port(), "POST /pair HTTP/1.1\r\nContent-Length: " + std::to_string(wrong.size()) +
+                                                  "\r\n\r\n" + wrong)
+                  .find("403") != std::string::npos);
+        CHECK(!server.take());
+        const std::string body = "pin=" + server.pin() + "&kind=key&value=abcdefghij0123456789ABCDEFGHIJ";
+        const std::string answer = loopback_request(
+            server.port(), "POST /pair HTTP/1.1\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
+        CHECK(answer.find("200 OK") != std::string::npos && answer.find("\"ok\":true") != std::string::npos);
+        const auto taken = server.take();
+        CHECK(taken && taken->value == "abcdefghij0123456789ABCDEFGHIJ" && !server.take());
+        server.set_status("Verbunden als Leaf.", true);
+        CHECK(loopback_request(server.port(), "GET /status HTTP/1.1\r\n\r\n").find("\"done\":true") != std::string::npos);
+        CHECK(loopback_request(server.port(), "POST /pair HTTP/1.1\r\nContent-Length: 99999\r\n\r\n").find("400") !=
+              std::string::npos);
+        const int port = server.port();
+        server.stop();
+        CHECK(!server.running() && loopback_request(port, "GET / HTTP/1.1\r\n\r\n").empty()); // closed with the screen
+    }
+
+    // The connect flow with a fake itch.io: a pasted key is checked with /profile before it counts.
+    auto transport = std::make_unique<FakeTransport>();
+    FakeTransport *fake = transport.get();
+    fake->bodies["https://api.itch.io/profile"] = R"({"user":{"id":7,"username":"maker","display_name":"Maker"}})";
+    net::Client client(std::move(transport));
+    {
+        Connect connect(client, OAuthConfig());
+        connect.start(Connect::Mode::Device);
+        CHECK(eventually([&] { return connect.state().phase == Connect::Phase::Failed; }) &&
+              connect.state().message.find("OAuth-App") != std::string::npos);
+    }
+    {
+        // Device grant with an approved client: start, pending, approved, exchange, profile.
+        fake->bodies["https://api.itch.io/oauth/device"] =
+            R"({"device_code":"DEV","user_code":"KX7T-4MPB","verification_uri":"https://itch.io/user/oauth/device",
+                "verification_uri_complete":"https://itch.io/user/oauth/device?code=abc","expires_in":600,"interval":1})";
+        fake->bodies["https://api.itch.io/oauth/device/poll"] = R"({"status":"approved","code":"CODE1234"})";
+        fake->bodies["https://api.itch.io/oauth/token"] = R"({"access_token":"tok_0123456789abcdefghij"})";
+        Connect connect(client, config);
+        connect.start(Connect::Mode::Device);
+        CHECK(eventually([&] { return connect.state().phase == Connect::Phase::Waiting; }) &&
+              connect.state().qr == "https://itch.io/user/oauth/device?code=abc" &&
+              connect.state().user_code == "KX7T-4MPB");
+        CHECK(eventually([&] { return connect.state().phase == Connect::Phase::Done; }, 5000));
+        CHECK(connect.state().user == "Maker" && connect.take_key().value_or("") == "tok_0123456789abcdefghij" &&
+              !connect.take_key());
+    }
+    fs::remove_tree(fs::parent(dir));
+}
+
 static void test_compat_db()
 {
     const std::string dir = temp_dir("compat");
@@ -1317,6 +1486,7 @@ int main()
     test_itch_store();
     test_itch_install_resolve();
     test_itch_engine();
+    test_itch_login();
     test_components();
     test_compat_db();
     std::printf("%d checks, %d failures\n", checks, failures);
