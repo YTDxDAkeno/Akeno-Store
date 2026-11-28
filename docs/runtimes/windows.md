@@ -188,7 +188,8 @@ brauchen DXVK im Präfix (Rezeptoption `wine: {dxvk: true}` von `pw_install.py`)
 Befehle und Ergebnisse dieses Stands: `make -C native test` (579 Prüfungen, 0 Fehler),
 `make -C native wine-check` (17 Prüfungen, 0 Fehler), `make -C native app` (baut),
 `bash ps5/build.sh` (signiertes `eboot.bin`, „integrity: valid“, `check-module.py` ohne Befund).
-`AKENO_WINE=0 bash ps5/build.sh` baut den Titel ohne Windows-Runtime und im bisherigen Layout.
+`AKENO_WINE=0 bash ps5/build.sh` soll den Titel ohne Windows-Runtime und im bisherigen Layout bauen
+(in diesem Stand nicht ausgeführt).
 
 ### 5.1 Adresslayout und Konverter
 
