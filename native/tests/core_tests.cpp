@@ -738,6 +738,10 @@ static void test_components()
                                                 {"PPSA99995/sce_sys/param.json", param},
                                                 {"PPSA99995/win/wine/lib/wine/x86_64-unix/ntdll.prx", "PRX"},
                                                 {"PPSA99995/win/wine/share/wine/wine.inf", "inf"},
+                                                {"PPSA99995/lapy.elf", "ELF"},
+                                                {"PPSA99995/LICENSE", "LGPL"},
+                                                {"PPSA99995/SOURCES.txt", "commit"},
+                                                {"PPSA99995/LICENSES/wine/COPYING.LIB", "LGPL-2.1"},
                                                 {"PPSA99995/assets/launcher.png", "png"}});
     auto transport = std::make_unique<FakeTransport>();
     transport->bodies["https://files.example.com/pw.zip"] = zip;
@@ -766,6 +770,10 @@ static void test_components()
     {
         CHECK(fs::is_file(fs::join(wine->path, "wine/lib/wine/x86_64-unix/ntdll.prx")));
         CHECK(!fs::exists(fs::join(wine->path, "eboot.bin")) && !fs::exists(fs::join(wine->path, "assets")));
+        // The release's licence and source notices are kept beside the runtime, its helper is not.
+        CHECK(fs::is_file(fs::join(wine->path, "notices/LICENSE")) && fs::is_file(fs::join(wine->path, "notices/SOURCES.txt")) &&
+              fs::is_file(fs::join(wine->path, "notices/LICENSES/wine/COPYING.LIB")));
+        CHECK(!fs::exists(fs::join(wine->path, "lapy.elf")) && !fs::exists(fs::join(wine->path, "notices/lapy.elf")));
     }
     CHECK(missing_components("windows").empty());
     // A package without the expected runtime file is refused.
