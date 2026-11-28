@@ -17,6 +17,7 @@
 #include "runtime/runtimes.hpp"
 #include "stores/catalog.hpp"
 #include "stores/github.hpp"
+#include "stores/itch_store.hpp"
 #include "stores/provider.hpp"
 
 #include "miniz.h"
@@ -279,10 +280,22 @@ class FakeTransport final : public net::Transport
     std::size_t fail_after = 0;  // the next transfer breaks off after this many bytes (once)
     bool honour_range = true;
     int calls = 0;
+    std::vector<std::string> urls;                   // every request, in order
+    std::map<std::string, int> statuses;             // a fixed status for an address
+    std::vector<std::pair<std::string, std::string>> last_headers;
+    std::string last_body;
     const char *name() const override { return "fake"; }
     net::Response send(const net::Request &request, const net::Sink &sink, net::Cancel *) override
     {
         net::Response response;
+        urls.push_back(request.url);
+        last_headers = request.headers;
+        last_body = request.body;
+        if (statuses.count(request.url))
+        {
+            response.status = statuses[request.url];
+            return response;
+        }
         if (redirects.count(request.url))
         {
             response.status = 302;
@@ -808,6 +821,441 @@ static void test_itch_api()
     CHECK(parse::itch_feed(rss, false, plain, error) && plain.size() == 1 && plain[0].access == Access::External);
 }
 
+// ---------------------------------------------------------------------------------------
+// itch.io as a full store: feeds, API answers, compatibility, paging, rate limits, caches
+
+static std::string itch_item(int n, const std::string &brackets, const std::string &platforms,
+                             const std::string &price = "$0.00", const std::string &extra = "")
+{
+    const std::string id = std::to_string(n);
+    return "<item><guid>https://dev" + id + ".itch.io/game-" + id + "</guid><title>Game " + id + " " + brackets +
+           "</title><plainTitle>Game " + id + "</plainTitle><imageurl>https://img.itch.zone/c" + id +
+           ".png</imageurl><price>" + price + "</price><currency>USD</currency>" + extra + "<link>https://dev" + id +
+           ".itch.io/game-" + id + "</link><description><![CDATA[Short text " + id +
+           " <img src=\"https://img.itch.zone/x.png\"/>]]></description><pubDate>Thu, 29 Sep 2016 12:40:25 GMT</pubDate>"
+           "<createDate>Thu, 29 Sep 2016 12:40:25 GMT</createDate><updateDate>Wed, 25 Nov 2026 13:45:56 GMT</updateDate>"
+           "<platforms>" + platforms + "</platforms></item>";
+}
+
+static std::string itch_feed_page(int first, int count)
+{
+    std::string rss = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?><rss version=\"2.0\"><channel><title>t</title>";
+    for (int i = first; i < first + count; ++i)
+        rss += itch_item(i, "[Free] [Role Playing] [Windows]", "<windows>yes</windows>");
+    return rss + "</channel></rss>";
+}
+
+static bool none_integrated(const std::string &) { return false; }
+static bool html5_integrated(const std::string &runtime) { return runtime == "html5" || runtime == "easyrpg"; }
+
+template <typename F> static bool eventually(F &&condition, int ms = 4000)
+{
+    for (int i = 0; i < ms / 5; ++i)
+    {
+        if (condition())
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return condition();
+}
+
+static void test_itch_store()
+{
+    using namespace akeno::itch;
+    std::string error;
+
+    // Feed URLs in itch.io's own order (no redirect), pages counted from 0.
+    Query q;
+    CHECK(feed_url(q, 0) == "https://itch.io/games.xml");
+    CHECK(feed_url(q, 2) == "https://itch.io/games.xml?page=3");
+    q.sort = "newest";
+    q.platform = "windows";
+    q.price = "paid";
+    CHECK(feed_url(q, 0) == "https://itch.io/games/newest/platform-windows/store.xml");
+    Query q2;
+    q2.sort = "top-rated";
+    q2.genre = "rpg";
+    q2.engine = "rpgmaker";
+    CHECK(feed_url(q2, 1) == "https://itch.io/games/top-rated/genre-rpg/made-with-rpg-maker.xml?page=2");
+    Query q3;
+    q3.engine = "rpgmaker2k";
+    q3.price = "free";
+    CHECK(feed_url(q3, 0) == "https://itch.io/games/tag-rpg-maker-2003/free.xml");
+    Query q4;
+    q4.tag = "horror";
+    q4.price = "on-sale";
+    CHECK(feed_url(q4, 0) == "https://itch.io/games/tag-horror/on-sale.xml");
+    CHECK(query_key(q) != query_key(q2) && tag_slug("Dating Sim!") == "dating-sim" && tag_slug("  ").empty());
+
+    // One feed page: prices, sales, genres, platforms, adult filter, foreign links.
+    std::string rss = "<rss version=\"2.0\"><channel>";
+    rss += itch_item(1, "[Free] [Visual Novel]", "<html>yes</html>");
+    rss += itch_item(2, "[50% Off] [$7.49] [Role Playing] [Windows] [Linux]", "<windows>yes</windows><linux>yes</linux>",
+                     "$7.49", "<discountpercent>50</discountpercent><fullPrice>$14.99</fullPrice>");
+    rss += itch_item(3, "[Free] [Android]", "<android>yes</android>");
+    rss += itch_item(4, "[Free] NSFW [Visual Novel]", "<windows>yes</windows>");
+    rss += "<item><title>x</title><link>https://evil.example/x</link></item></channel></rss>";
+    FeedPage page;
+    CHECK(parse_feed(rss, false, "", page, error, none_integrated));
+    CHECK(page.items == 5 && page.hidden == 1 && page.entries.size() == 3);
+    if (page.entries.size() == 3)
+    {
+        const Entry &web = page.entries[0], &paid = page.entries[1], &android = page.entries[2];
+        CHECK(web.game.id == "itch:dev1.itch.io/game-1" && web.game.title == "Game 1" && web.game.free &&
+              web.game.price == "Kostenlos" && web.game.has_tag("visual-novel") && web.platforms.html);
+        CHECK(web.game.description.find("Short text 1") == 0 && web.game.cover_url == "https://img.itch.zone/c1.png");
+        CHECK(web.verdict.fit == Fit::NeedsRuntime && web.verdict.runtime == "html5" && web.game.access == Access::Runtime);
+        CHECK(!paid.game.free && paid.game.price == "$7.49 (−50 %)" && paid.game.has_tag("sale") &&
+              paid.game.has_tag("rpg") && paid.platforms.windows && paid.platforms.linux);
+        CHECK(paid.verdict.fit == Fit::Untested && paid.verdict.reason.find("analysiert") != std::string::npos &&
+              paid.game.access == Access::Install && paid.game.runtime == "akeno" &&
+              paid.game.profile == "itch-dev2-game-2" && paid.game.developer == "dev2");
+        CHECK(android.verdict.fit == Fit::Incompatible && android.game.access == Access::External);
+    }
+    FeedPage with_adult;
+    CHECK(parse_feed(rss, true, "", with_adult, error) && with_adult.entries.size() == 4 &&
+          with_adult.entries[3].game.adult);
+    FeedPage bad;
+    CHECK(!parse_feed("<!DOCTYPE x [<!ENTITY a 'b'>]><rss></rss>", false, "", bad, error));
+    // Entries from an RPG Maker 2000/2003 list are installable when EasyRPG is integrated.
+    FeedPage rpg;
+    CHECK(parse_feed(itch_feed_page(0, 36), false, "rpgmaker2k", rpg, error, html5_integrated) && rpg.items == 36);
+    CHECK(rpg.entries.size() == 36 && rpg.entries[0].verdict.fit == Fit::Direct &&
+          rpg.entries[0].game.engine_hint == "rpgmaker2k" && rpg.entries[0].game.target_runtime == "easyrpg" &&
+          rpg.entries[0].game.has_tag("rpgmaker"));
+    // The classic provider and the store name a game the same way (installs and reports match).
+    std::vector<Game> classic;
+    CHECK(parse::itch_feed(itch_feed_page(5, 1), false, classic, error, "rpgmaker2k") && classic.size() == 1 &&
+          classic[0].id == game_id_for("https://dev5.itch.io/game-5") &&
+          classic[0].profile == profile_for("https://dev5.itch.io/game-5"));
+
+    // Compatibility: derived from platforms, engine and the integrated runtimes.
+    Platforms win;
+    win.windows = true;
+    Platforms web;
+    web.html = true;
+    Platforms mac;
+    mac.osx = true;
+    CHECK(derive_fit(win, "rpgmaker2k", nullptr, html5_integrated).fit == Fit::Direct);
+    CHECK(derive_fit(win, "rpgmaker2k", nullptr, none_integrated).fit == Fit::NeedsRuntime);
+    CHECK(derive_fit(win, "rpgmaker", nullptr, html5_integrated).fit == Fit::Experimental);
+    CHECK(derive_fit(web, "", nullptr, none_integrated).fit == Fit::NeedsRuntime);
+    // A runtime that becomes integrated unlocks its games by itself.
+    CHECK(derive_fit(web, "", nullptr, html5_integrated).fit == Fit::Direct);
+    CHECK(derive_fit(win, "unity", nullptr, html5_integrated).fit == Fit::NeedsRuntime &&
+          derive_fit(win, "unity", nullptr, html5_integrated).runtime == "windows");
+    CHECK(derive_fit(win, "renpy", nullptr, none_integrated).runtime == "renpy");
+    CHECK(derive_fit(win, "", nullptr, none_integrated).fit == Fit::Untested);
+    CHECK(derive_fit(mac, "", nullptr, none_integrated).fit == Fit::Incompatible &&
+          derive_fit(mac, "", nullptr).reason.find("macOS") != std::string::npos);
+    CHECK(derive_fit(Platforms(), "", nullptr).fit == Fit::Incompatible);
+    CHECK(fit_installable(Fit::Direct) && fit_installable(Fit::Untested) && !fit_installable(Fit::NeedsRuntime) &&
+          std::string(fit_label(Fit::NeedsRuntime)) == "Kompatible Runtime erforderlich" &&
+          std::string(fit_key(Fit::Incompatible)) == "incompatible");
+    CHECK(engine_by_id("unity") && !engine_by_id("nope"));
+    for (const Engine &engine : engines())
+        CHECK(*engine.id && *engine.name && *engine.slug);
+
+    // Uploads: v2 traits, older p_windows flags, the normalized platforms object, builds.
+    std::vector<Upload> uploads;
+    CHECK(parse_uploads(R"({"uploads":[
+        {"id":1,"filename":"ost.zip","type":"soundtrack","size":900,"storage":"hosted"},
+        {"id":2,"filename":"Game-demo.zip","type":"default","size":800,"traits":["p_windows","demo"],"storage":"hosted"},
+        {"id":3,"filename":"Game.zip","type":"default","size":700,"traits":["p_windows","p_linux"],"storage":"build",
+         "build":{"version":12,"user_version":"1.4.2"},"updated_at":"2026-01-02T03:04:05Z"},
+        {"id":4,"filename":"Game-web.zip","type":"html","size":300,"storage":"hosted"},
+        {"id":5,"filename":"Game.rar","type":"default","size":600,"p_windows":true},
+        {"id":6,"filename":"linux.zip","type":"default","size":650,"platforms":{"linux":"amd64"}},
+        {"id":7,"filename":"store.zip","type":"default","size":100,"storage":"external","traits":["p_windows"]},
+        {"id":0,"filename":"broken.zip"}]})", uploads, error));
+    CHECK(uploads.size() == 7);
+    if (uploads.size() == 7)
+        CHECK(uploads[1].demo && uploads[1].platforms.windows && uploads[2].version == "1.4.2" &&
+              uploads[2].platforms.linux && uploads[2].storage == "build" && uploads[3].platforms.html &&
+              uploads[4].platforms.windows && !uploads[4].zip() && uploads[5].platforms.linux &&
+              uploads[6].storage == "external");
+    const Upload *pick = pick_upload(uploads, "easyrpg", error);
+    CHECK(pick && pick->id == 3);
+    pick = pick_upload(uploads, "html5", error);
+    CHECK(pick && pick->id == 4);
+    pick = pick_upload(uploads, "linux", error);
+    CHECK(pick && pick->id == 3); // the full game: non-demo and larger than the linux-only archive
+    pick = pick_upload(uploads, "windows", error, false);
+    CHECK(pick && pick->id == 2); // not owned: only the demo
+    std::vector<Upload> rar_only;
+    CHECK(parse_uploads(R"({"uploads":[{"id":5,"filename":"Game.rar","type":"default","size":600,"traits":["p_windows"]}]})",
+                        rar_only, error));
+    CHECK(!pick_upload(rar_only, "easyrpg", error) && error.find("ZIP") != std::string::npos);
+    CHECK(derive_fit(win, "", &rar_only).fit == Fit::Incompatible);
+    std::vector<Upload> external_only = {uploads.at(6)};
+    CHECK(derive_fit(win, "", &external_only).reason.find("fremden Seite") != std::string::npos);
+    CHECK(derive_fit(win, "", &uploads, html5_integrated).fit == Fit::Direct); // its HTML5 archive
+    std::vector<Upload> no_uploads;
+    CHECK(!parse_uploads(R"({"errors":["invalid key"]})", no_uploads, error) &&
+          error.find("invalid key") != std::string::npos);
+
+    // API game, search, owned keys (the documentation's sample shape).
+    ApiGame api;
+    CHECK(parse_api_game(R"({"game":{"id":341190,"title":"Pikuniku","url":"https://devolverdigital.itch.io/pikuniku",
+        "cover_url":"https://img.itch.zone/a.jpg","type":"default","classification":"game","min_price":1299,
+        "traits":["p_windows","p_linux","p_osx","can_be_bought"],"user":{"username":"DevolverDigital",
+        "display_name":"Devolver Digital"},"sale":{"rate":30,"end_date":"2026-12-01T00:00:00Z"}}})", api, error));
+    CHECK(api.id == 341190 && api.min_price == 1299 && api.can_be_bought && api.platforms.windows &&
+          api.platforms.osx && api.developer == "Devolver Digital" && api.sale_rate == 30);
+    const Entry from_api = entry_from_api(api, false, none_integrated);
+    CHECK(!from_api.game.free && from_api.game.price == "ab 12,99 (−30 %)" && from_api.game.itch_game_id == "341190" &&
+          from_api.game.id == "itch:devolverdigital.itch.io/pikuniku");
+    CHECK(!parse_api_game(R"({"errors":["not found"]})", api, error));
+    std::vector<ApiGame> found;
+    std::int64_t per_page = 0;
+    CHECK(parse_search(R"({"page":1,"per_page":21,"games":[{"id":1,"title":"A","url":"https://a.itch.io/a",
+        "min_price":0,"type":"html","classification":"game"},{"id":2,"title":"Evil","url":"https://evil.example/b"}]})",
+                       found, &per_page, error));
+    CHECK(found.size() == 1 && per_page == 21 && found.at(0).platforms.html);
+    std::vector<OwnedKey> keys;
+    CHECK(parse_owned_keys(R"({"page":1,"per_page":50,"owned_keys":[{"id":35859665,"game_id":341190,
+        "purchase_id":3923754,"downloads":6,"game":{"id":341190,"title":"Pikuniku",
+        "url":"https://devolverdigital.itch.io/pikuniku","min_price":1299,
+        "traits":["p_windows","p_linux","p_osx","can_be_bought"]}}]})", keys, error));
+    CHECK(keys.size() == 1 && keys.at(0).id == 35859665 && keys.at(0).game_id == 341190 && keys.at(0).platforms.windows);
+    const Entry owned_entry = entry_from_owned(keys.at(0), none_integrated);
+    CHECK(owned_entry.game.itch_key_id == "35859665" && owned_entry.game.has_tag("owned"));
+    std::vector<OwnedKey> empty_keys;
+    CHECK(parse_owned_keys(R"({"page":9,"per_page":50,"owned_keys":[]})", empty_keys, error) && empty_keys.empty());
+
+    // data.json: id is dependable, everything else only when stated.
+    PageData data;
+    CHECK(parse_data_json(R"({"id":271234,"title":"My RPG","cover_image":"https://img.itch.zone/x.png","price":"$0.00",
+        "authors":[{"name":"Maker","url":"https://maker.itch.io"}],"tags":["RPG","Retro"],
+        "rating":{"count":12,"average":4.5}})", data, error));
+    CHECK(data.id == 271234 && data.authors == std::vector<std::string>({"Maker"}) && data.tags.size() == 2 &&
+          data.rating == 4.5 && data.rating_count == 12);
+    PageData minimal;
+    CHECK(parse_data_json(R"({"id":5})", minimal, error) && minimal.rating < 0 && minimal.authors.empty());
+    CHECK(!parse_data_json(R"({"errors":["restricted"]})", minimal, error) && error.find("restricted") != std::string::npos);
+
+    // Paging: pages load on demand, only a window stays in memory, the end is found.
+    PagedList list(36, 3);
+    CHECK(list.count() == 36 && list.wanted(0, 10) == 0 && !list.at(0));
+    list.loading(0);
+    CHECK(list.is_loading(0) && list.wanted(0, 10) == -1);
+    FeedPage p0, p1, p2, p3;
+    parse_feed(itch_feed_page(0, 36), false, "", p0, error);
+    list.put(0, p0.entries, p0.items);
+    CHECK(list.count() == 72 && list.at(5) && list.at(5)->game.title == "Game 5" && !list.end_reached());
+    CHECK(list.wanted(10, 10) == -1 && list.wanted(30, 10) == 1);
+    parse_feed(itch_feed_page(36, 36), false, "", p1, error);
+    list.put(1, p1.entries, p1.items);
+    // A game that moved down one page while the feed changed shows only once.
+    parse_feed(itch_feed_page(71, 36), false, "", p2, error);
+    list.put(2, p2.entries, p2.items);
+    CHECK(list.count() == 36 + 36 + 35 + 36 && list.at(72) && list.at(72)->game.title == "Game 72");
+    parse_feed(itch_feed_page(107, 10), false, "", p3, error);
+    list.put(3, p3.entries, p3.items);
+    CHECK(list.end_reached() && list.count() == 36 + 36 + 35 + 10 && list.wanted(116, 10) == -1);
+    list.evict(116); // a window of three pages: page 0 gives its entries back
+    CHECK(list.resident() == 3 && !list.at(0) && list.at(116) && list.count() == 117);
+    CHECK(list.wanted(3, 10) == 0); // scrolled back: the evicted page loads again
+    list.fail(0, "offline");
+    CHECK(list.error() == "offline" && list.wanted(3, 10) == -1);
+    list.reset(0);
+    CHECK(list.wanted(3, 10) == 0);
+    PagedList failing(36, 6);
+    failing.loading(0);
+    failing.fail(0, "HTTP 500");
+    CHECK(failing.count() == 0 && failing.error() == "HTTP 500");
+
+    // Rate gate: spacing, backoff on 429 (doubling, Retry-After, cap), reset on success.
+    RateGate gate(1500);
+    CHECK(gate.wait(10000) == 0);
+    gate.sent(10000);
+    CHECK(gate.wait(10500) == 1000 && gate.wait(11500) == 0);
+    gate.answered(429, 11500);
+    CHECK(gate.strikes() == 1 && gate.backoff() == 8000 && gate.wait(11500) == 8000);
+    gate.answered(429, 19500);
+    CHECK(gate.backoff() == 16000 && gate.blocked_until() == 35500);
+    gate.answered(429, 20000, "120");
+    CHECK(gate.backoff() == 120000);
+    for (int i = 0; i < 10; ++i)
+        gate.answered(503, 30000);
+    CHECK(gate.backoff() == 300000);
+    gate.answered(200, 400000);
+    CHECK(gate.strikes() == 0 && gate.backoff() == 0 && gate.blocked_until() == 0);
+
+    // Disk cache: expiry, stale fallback, keys checked, pruning.
+    const std::string dir = temp_dir("itch-cache");
+    DiskCache cache(dir);
+    CHECK(cache.put("https://itch.io/games.xml", "<rss/>", 1000));
+    CHECK(cache.get("https://itch.io/games.xml", 1500, 900).value_or("") == "<rss/>");
+    CHECK(!cache.get("https://itch.io/games.xml", 2000, 900));
+    bool stale = false;
+    CHECK(cache.get("https://itch.io/games.xml", 2000, 900, &stale).value_or("") == "<rss/>" && stale);
+    CHECK(!cache.get("https://itch.io/other.xml", 1500, 900));
+    cache.put("b", "2", 5000);
+    cache.put("c", std::string(100000, 'c'), 6000); // larger than the header read
+    CHECK(cache.prune(6000, 3000, 10) == 1 && !cache.get("https://itch.io/games.xml", 6000, 1 << 30));
+    CHECK(cache.prune(6000, 1 << 30, 1) == 1 && !cache.get("b", 6000, 1 << 30) && cache.get("c", 6000, 1 << 30));
+    fs::remove_tree(fs::parent(dir));
+}
+
+static void test_itch_install_resolve()
+{
+    using namespace akeno::itch;
+    auto transport = std::make_unique<FakeTransport>();
+    FakeTransport *fake = transport.get();
+    fake->bodies["https://maker.itch.io/old-tale/data.json"] = R"({"id":77})";
+    fake->bodies["https://api.itch.io/games/77"] = R"({"game":{"id":77,"title":"Old Tale","min_price":0}})";
+    fake->bodies["https://api.itch.io/games/77/uploads"] = R"({"uploads":[
+        {"id":701,"filename":"OldTale.zip","type":"default","size":4096,"traits":["p_windows"]},
+        {"id":702,"filename":"OldTale-web.zip","type":"html","size":2048}]})";
+    fake->redirects["https://api.itch.io/uploads/701/download"] = "https://files.itch.zone/signed/701";
+    net::Client client(std::move(transport));
+    ProviderContext context;
+    context.http = &client;
+    context.itch_key = "k123456789012345678901234567890";
+    Game game;
+    game.provider = "itch";
+    game.runtime = "akeno";
+    game.access = Access::Install;
+    game.free = true;
+    game.page_url = "https://maker.itch.io/old-tale";
+    game.target_runtime = "easyrpg";
+    std::string error;
+    CHECK(resolve_install(context, game, error));
+    CHECK(game.itch_game_id == "77" && game.upload_id == "701" && game.size == 4096 &&
+          game.artifact_url == "https://files.itch.zone/signed/701" && game.resolved && game.sha256.empty());
+    bool bearer = false, v2 = false;
+    for (const auto &[name, value] : fake->last_headers)
+    {
+        bearer |= name == "Authorization" && value == "Bearer " + context.itch_key;
+        v2 |= name == "Accept" && value == "application/vnd.itch.v2";
+    }
+    CHECK(bearer && v2);
+
+    // A paid game the player does not own: no download address is ever asked for.
+    fake->bodies["https://api.itch.io/games/88"] = R"({"game":{"id":88,"title":"Paid","min_price":500}})";
+    fake->bodies["https://api.itch.io/profile/owned-keys?game_ids=88"] = R"({"owned_keys":[]})";
+    fake->bodies["https://api.itch.io/games/88/uploads"] = R"({"uploads":[
+        {"id":801,"filename":"Paid.zip","type":"default","size":10,"traits":["p_windows"]}]})";
+    fake->redirects["https://api.itch.io/uploads/801/download"] = "https://files.itch.zone/signed/801";
+    Game paid = game;
+    paid.itch_game_id = "88";
+    paid.free = false;
+    paid.resolved = false;
+    paid.artifact_url.clear();
+    fake->urls.clear();
+    CHECK(!resolve_install(context, paid, error) && error.find("kostenpflichtig") != std::string::npos);
+    bool asked = false;
+    for (const std::string &url : fake->urls)
+        asked |= url.find("/download") != std::string::npos;
+    CHECK(!asked && paid.artifact_url.empty());
+    // Bought: the download key goes with the file list and the download.
+    fake->bodies["https://api.itch.io/profile/owned-keys?game_ids=88"] =
+        R"({"owned_keys":[{"id":9001,"game_id":88,"game":{"id":88}}]})";
+    fake->bodies["https://api.itch.io/games/88/uploads?download_key_id=9001"] =
+        fake->bodies["https://api.itch.io/games/88/uploads"];
+    fake->redirects["https://api.itch.io/uploads/801/download?download_key_id=9001"] =
+        "https://files.itch.zone/signed/801k";
+    CHECK(resolve_install(context, paid, error) && paid.itch_key_id == "9001" &&
+          paid.artifact_url == "https://files.itch.zone/signed/801k");
+    // No key: nothing is asked at all.
+    ProviderContext anonymous = context;
+    anonymous.itch_key.clear();
+    Game other = game;
+    CHECK(!resolve_install(anonymous, other, error) && error.find("itch.io-Konto") != std::string::npos);
+    // A refused key says so.
+    fake->statuses["https://api.itch.io/games/99/uploads"] = 401;
+    Game refused = game;
+    refused.itch_game_id = "99";
+    CHECK(!resolve_install(context, refused, error) && error.find("401") != std::string::npos);
+    // The POST helper sends a form body without following redirects.
+    fake->bodies["https://api.itch.io/oauth/token"] = R"({"access_token":"x"})";
+    const net::Response posted = client.post("https://api.itch.io/oauth/token", "grant_type=authorization_code");
+    CHECK(posted.ok() && fake->last_body == "grant_type=authorization_code");
+}
+
+static void test_itch_engine()
+{
+    using namespace akeno::itch;
+    const std::string dir = temp_dir("itch-engine");
+    auto transport = std::make_unique<FakeTransport>();
+    FakeTransport *fake = transport.get();
+    fake->bodies["https://itch.io/games/free.xml"] = itch_feed_page(0, 36);
+    fake->bodies["https://itch.io/games/free.xml?page=2"] = itch_feed_page(36, 12);
+    fake->bodies["https://itch.io/games/tag-horror.xml"] = itch_feed_page(500, 3);
+    fake->bodies["https://dev3.itch.io/game-3/data.json"] = R"({"id":3,"authors":[{"name":"Studio Three"}]})";
+    net::Client client(std::move(transport));
+    Store::Options options;
+    options.feed_spacing_ms = 0;
+    options.api_spacing_ms = 0;
+    {
+        Store store(client, dir, options);
+        ListSpec spec;
+        spec.query.price = "free";
+        const std::string key = store.open(spec);
+        CHECK(eventually([&] {
+            const ListView v = store.view(key, 0, 1);
+            return v.entries.size() == 1 && v.entries[0].has_value();
+        }));
+        ListView view = store.view(key, 0, 40);
+        CHECK(view.count == 72 && !view.end && view.entries.size() == 40 && view.entries[0] &&
+              view.entries[0]->game.title == "Game 0" && !view.entries[36]);
+        // Near the end of the first page the next one loads; it is short, so the list ends.
+        store.focus(key, 30, 10);
+        CHECK(eventually([&] { return store.view(key, 0, 0).end; }));
+        view = store.view(key, 40, 10);
+        CHECK(view.count == 48 && view.entries.size() == 8 && view.entries[0] &&
+              view.entries[0]->game.title == "Game 40");
+        // Search without an account: the closest tag feed, with a note that says so.
+        ListSpec search;
+        search.kind = ListSpec::Kind::Search;
+        search.text = "Horror";
+        const std::string found = store.open(search);
+        CHECK(eventually([&] { return store.view(found, 0, 0).end; }));
+        view = store.view(found, 0, 5);
+        CHECK(view.count == 3 && view.note.find("Tag") != std::string::npos);
+        // Details: data.json fills the developer; without a key no API call is made.
+        const ListView first = store.view(key, 3, 1);
+        CHECK(first.entries.size() == 1 && first.entries[0]);
+        if (first.entries.size() == 1 && first.entries[0])
+        {
+            const Entry entry = *first.entries[0];
+            store.want_details(entry);
+            CHECK(eventually([&] {
+                const auto d = store.details(entry.game.id);
+                return d && !d->loading;
+            }));
+            const auto details = store.details(entry.game.id);
+            CHECK(details && details->page_loaded && details->entry.game.developer == "Studio Three" &&
+                  details->entry.game.itch_game_id == "3" && !details->uploads_loaded);
+        }
+        for (const std::string &url : fake->urls)
+            CHECK(url.find("api.itch.io") == std::string::npos);
+        // The pages came from the network once; a second store reads them from the disk cache.
+        const int calls = fake->calls;
+        const std::size_t seen = fake->urls.size();
+        Store again(client, dir, options);
+        const std::string key2 = again.open(spec);
+        CHECK(eventually([&] {
+            const ListView v = again.view(key2, 0, 1);
+            return v.entries.size() == 1 && v.entries[0].has_value();
+        }));
+        CHECK(fake->calls == calls && again.status().find("1 aus dem Cache") != std::string::npos);
+        CHECK(fake->urls.size() == seen);
+    }
+    // HTTP 429: the page is tried again after the backoff instead of failing.
+    fake->statuses["https://itch.io/games/newest.xml"] = 429;
+    {
+        Store store(client, dir, options);
+        ListSpec spec;
+        spec.query.sort = "newest";
+        const std::string key = store.open(spec);
+        CHECK(eventually([&] { return store.view(key, 0, 0).error.find("429") != std::string::npos; }));
+        CHECK(store.view(key, 0, 0).count == 36 && store.status().find("gebremst") != std::string::npos);
+    }
+    fs::remove_tree(fs::parent(dir));
+}
+
 static void test_compat_db()
 {
     const std::string dir = temp_dir("compat");
@@ -866,6 +1314,9 @@ int main()
     test_akeno_catalog();
     test_library_install();
     test_itch_api();
+    test_itch_store();
+    test_itch_install_resolve();
+    test_itch_engine();
     test_components();
     test_compat_db();
     std::printf("%d checks, %d failures\n", checks, failures);

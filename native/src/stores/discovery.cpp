@@ -9,6 +9,7 @@
 // Nothing here launches another application or an executable from a download.
 #include "core/json.hpp"
 #include "core/util.hpp"
+#include "stores/itch_store.hpp"
 #include "stores/provider.hpp"
 
 #include <cctype>
@@ -456,59 +457,11 @@ class Itch final : public Provider
         return any;
     }
 
+    // Installs through the official API: purchase check with the player's owned keys, the
+    // upload that fits the target runtime, then the signed address (stores/itch_store.cpp).
     bool resolve(ProviderContext &context, Game &game, std::string &error) override
     {
-        if (game.runtime != "akeno")
-        {
-            error = "Dieses Spiel kann Akeno noch nicht selbst ausführen";
-            return false;
-        }
-        if (context.itch_key.empty())
-        {
-            error = "Für Downloads von itch.io braucht Akeno deinen itch.io-API-Schlüssel (Einstellungen → itch.io-Konto)";
-            return false;
-        }
-        const std::vector<std::pair<std::string, std::string>> auth = {{"Authorization", "Bearer " + context.itch_key},
-                                                                       {"Accept", "application/json"}};
-        const net::Response page = context.http->get(game.page_url + "/data.json", 1024 * 1024);
-        std::string game_id;
-        if (!page.ok() || !parse::itch_game_id(page.body, game_id, error))
-        {
-            if (error.empty())
-                error = page.error.empty() ? "itch.io antwortete mit HTTP " + std::to_string(page.status) : page.error;
-            return false;
-        }
-        const net::Response uploads =
-            context.http->get("https://api.itch.io/games/" + game_id + "/uploads", 4 * 1024 * 1024, nullptr, auth);
-        if (uploads.status == 401 || uploads.status == 403)
-        {
-            error = "itch.io lehnt den API-Schlüssel ab (HTTP " + std::to_string(uploads.status) + ")";
-            return false;
-        }
-        if (!uploads.ok() || !parse::itch_pick_upload(uploads.body, game, error))
-        {
-            if (error.empty())
-                error = uploads.error.empty() ? "itch.io antwortete mit HTTP " + std::to_string(uploads.status)
-                                              : uploads.error;
-            return false;
-        }
-        // The API answers with a redirect to a short-lived signed address on itch's storage; the
-        // key never leaves api.itch.io, the download itself needs none.
-        const net::Response link =
-            context.http->once("https://api.itch.io/uploads/" + game.upload_id + "/download", auth, 64 * 1024);
-        std::string location = link.header("location");
-        if (location.empty() && link.status == 200)
-            location = json::Document::parse(link.body).root().str("url");
-        if (!link.error.empty() || !is_https_url(location))
-        {
-            error = !link.error.empty() ? link.error
-                                        : "itch.io gab keine Download-Adresse heraus (HTTP " + std::to_string(link.status) + ")";
-            return false;
-        }
-        game.artifact_url = location;
-        game.sha256.clear(); // itch.io publishes none; the size is checked and the files are only interpreted
-        game.resolved = true;
-        return true;
+        return itch::resolve_install(context, game, error);
     }
 };
 
