@@ -116,7 +116,15 @@ build_ps5_ruby() {
     fi
     make -C "$out/ruby-build" -j"$jobs" libruby-static.a >"$out/ruby-make.log" 2>&1 ||
         { grep 'error:' "$out/ruby-make.log" | sort -u | head -20; exit 1; }
-    echo "Ruby (PS5): $out/ruby-build/libruby-static.a"
+    # libc gaps (ps5_ruby_shims.c) and a link + module check of an embedding test program.
+    local inc=(-I"$out/src/ruby/include" -I"$out/ruby-build/.ext/include/x86_64-freebsd13")
+    "$cc" -O2 -Wall -ffunction-sections -fdata-sections -c "$native/src/play/mkxpz/ps5_ruby_shims.c" -o "$out/ps5_ruby_shims.o"
+    rm -f "$out/libakeno-ruby-shims.a" && llvm-ar-18 rcs "$out/libakeno-ruby-shims.a" "$out/ps5_ruby_shims.o"
+    "$cc" -O2 "${inc[@]}" -c "$native/tests/mkxpz/ruby_ps5_link.c" -o "$out/ruby_ps5_link.o"
+    "$repo/ps5/tools/ps5-link" "$out/ruby_ps5_link.o" "$out/libakeno-ruby-shims.a" "$out/ruby-build/libruby-static.a" \
+        -o "$out/ruby_ps5_link.elf"
+    python3 -I "$repo/ps5/tools/check-module.py" "$out/ruby_ps5_link.elf"
+    echo "Ruby (PS5): $out/ruby-build/libruby-static.a (links: $out/ruby_ps5_link.elf)"
 }
 
 case ${1:-} in
