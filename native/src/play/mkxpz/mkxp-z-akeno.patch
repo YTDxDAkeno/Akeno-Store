@@ -1,0 +1,739 @@
+Akeno Gaming Hub - patch for mkxp-z 2.4.2 (290ffe11), applied by native/tools/mkxpz.sh ps5.
+SPDX-License-Identifier: GPL-2.0-or-later (as mkxp-z); the tsukuru-player parts are GPL-3.0-or-later.
+
+1. PS5 platform support and RGSS compatibility fixes taken from tsukuru-player
+   (https://github.com/tragicdiscordly-spec/tsukuru-player, patches/mkxp-z/0001-ps5-platform-support.patch,
+   GPL-3.0-or-later): __FreeBSD__ as a Linux-like platform, Ruby 1.8 behaviour for XP scripts
+   (String#[] gives bytes, byte regexps, superclass mismatch), DLL-loader scripts skipped, MKXP_* settings.
+2. Akeno embedding (AKENO_MKXPZ_EMBED): akeno_mkxpz_main instead of main, start-up stages and Debug()
+   lines into akeno.log, video and the GL context on the 64 MB RGSS thread (ps5gl serves one thread),
+   one fixed 1920x1080 window on the PS5, the return combination in the event loop, saves in the
+   profile's folder, errors handed to Akeno instead of message boxes.
+
+diff -ruN a/binding/binding-mri.cpp b/binding/binding-mri.cpp
+--- a/binding/binding-mri.cpp	2026-11-28 18:28:12.148957065 +0000
++++ b/binding/binding-mri.cpp	2026-11-29 13:53:53.480298028 +0000
+@@ -19,6 +19,9 @@
+  ** along with mkxp.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <map>
++#include <regex>
++#include <string>
+ #include "audio/audio.h"
+ #include "filesystem/filesystem.h"
+ #include "display/graphics.h"
+@@ -151,6 +154,25 @@
+ VALUE json2rb(json5pp::value const &v);
+ json5pp::value rb2json(VALUE v);
+ 
++#ifdef __FreeBSD__
++/* RPG Maker XP ran Ruby 1.8, where text[5] is the number of the byte at 5; newer Ruby returns a one-letter string.
++ * XP games read their binary data that way, so for XP games String#[] with one integer returns the byte. Everything
++ * else goes to the original method. This is written in C on purpose: a Ruby method in between would keep the match
++ * data ($~) of text[/regexp/] to itself, while C frames let it reach the game's code. */
++static VALUE rgss1StrAref(int argc, VALUE *argv, VALUE self) {
++    if (argc == 1 && FIXNUM_P(argv[0])) {
++        long i = FIX2LONG(argv[0]);
++        long len = RSTRING_LEN(self);
++        if (i < 0)
++            i += len;
++        if (i < 0 || i >= len)
++            return Qnil;
++        return INT2FIX((unsigned char)RSTRING_PTR(self)[i]);
++    }
++    return rb_funcallv(self, rb_intern("__rgss_index"), argc, argv);
++}
++#endif
++
+ static void mriBindingInit() {
+     tableBindingInit();
+     etcBindingInit();
+@@ -183,6 +205,13 @@
+ #endif
+     
+     httpBindingInit();
++
++#ifdef __FreeBSD__
++    if (rgssVer == 1) {
++        rb_define_alias(rb_cString, "__rgss_index", "[]");
++        rb_define_method(rb_cString, "[]", RUBY_METHOD_FUNC(rgss1StrAref), -1);
++    }
++#endif
+     
+     if (rgssVer >= 3) {
+         _rb_define_module_function(rb_mKernel, "rgss_main", mriRgssMain);
+@@ -847,6 +876,97 @@
+                newStringUTF8(filename.c_str(), filename.size()), NULL);
+ }
+ 
++#ifdef __FreeBSD__
++/* Scripts written for RPG Maker XP (Ruby 1.8) often have regular expressions made of raw bytes, such as
++ * FullWidthNumber = /(?:\xef\xbc[\x90-\x99])/ . Ruby 1.8 worked on bytes; newer Ruby refuses the literal as broken
++ * UTF-8 ("too short escaped multibyte character"). A script with such a line is run as a byte script (as in Ruby 1.8)
++ * by giving it a binary source encoding. */
++static std::string fixLegacyScript(const char *text, size_t len) {
++    static const std::regex literal(R"(^.*=\s*/.*\\x[89a-fA-F][0-9a-fA-F].*/\s*(#.*)?$)");
++    std::string src(text, len);
++    if (src.find("\\x") == std::string::npos)
++        return src;
++    size_t pos = 0;
++    while (pos < src.size()) {
++        size_t end = src.find('\n', pos);
++        std::string line = src.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
++        if (!line.empty() && line.back() == '\r')
++            line.pop_back();
++        if (line.find("\\x") != std::string::npos && std::regex_match(line, literal))
++            return "# coding: ascii-8bit\n" + src;
++        if (end == std::string::npos)
++            break;
++        pos = end + 1;
++    }
++    return src;
++}
++#endif
++
++#ifdef __FreeBSD__
++/* RPG Maker XP's Ruby accepts a later script that defines "class Foo < Bar" for a class that an earlier script already
++ * defined with another superclass (Pokemon Uranium does this for its bag window); newer Ruby raises "superclass
++ * mismatch". Such a later definition is turned into a plain "class Foo" (the class is reopened, it keeps its first
++ * superclass). Only top-level "class Name < Super" lines are looked at. */
++static std::string fixSuperclassMismatch(const std::string &src, std::map<std::string, std::string> &seen) {
++    static const std::regex classDef(R"(^class\s+([A-Z]\w*)\s*<\s*([A-Z][\w:]*)\s*(#.*)?$)");
++    if (src.find("class ") == std::string::npos)
++        return src;
++    std::string out;
++    out.reserve(src.size());
++    size_t pos = 0;
++    while (pos < src.size()) {
++        size_t end = src.find('\n', pos);
++        std::string line = src.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
++        bool cr = !line.empty() && line.back() == '\r';
++        if (cr)
++            line.pop_back();
++        if (line.compare(0, 6, "class ") == 0) {
++            std::smatch m;
++            if (std::regex_match(line, m, classDef)) {
++                std::string name = m[1].str(), super = m[2].str();
++                auto it = seen.find(name);
++                if (it == seen.end())
++                    seen[name] = super;
++                else if (it->second != super)
++                    line = "class " + name + (m[3].matched ? " " + m[3].str() : "");
++            }
++        }
++        out += line;
++        if (cr)
++            out += '\r';
++        if (end == std::string::npos)
++            break;
++        out += '\n';
++        pos = end + 1;
++    }
++    return out;
++}
++#endif
++
++#ifdef __FreeBSD__
++/* Community scripts that only exist to load native Windows DLLs (RGSS Linker, FmodEx audio). Without them the game
++ * uses the engine's own Audio. MKXP_SKIP_SCRIPTS=name:name adds more (script names, separated by ':'). */
++static bool shouldSkipScript(const char *name) {
++    static const char *const builtin[] = {"RGSS Linker", "F-mod main script"};
++    for (const char *b : builtin)
++        if (strcmp(name, b) == 0)
++            return true;
++    if (const char *env = getenv("MKXP_SKIP_SCRIPTS")) {
++        std::string list(env), wanted(name);
++        size_t start = 0;
++        while (start <= list.size()) {
++            size_t end = list.find(':', start);
++            if (end == std::string::npos)
++                end = list.size();
++            if (end > start && list.compare(start, end - start, wanted) == 0)
++                return true;
++            start = end + 1;
++        }
++    }
++    return false;
++}
++#endif
++
+ VALUE kernelLoadDataInt(const char *filename, bool rubyExc, bool raw);
+ 
+ struct BacktraceData {
+@@ -959,8 +1079,23 @@
+         for (long i = 0; i < scriptCount; ++i) {
+             VALUE script = rb_ary_entry(scriptArray, i);
+             VALUE scriptDecoded = rb_ary_entry(script, 3);
++#ifdef __FreeBSD__
++            if (shouldSkipScript(RSTRING_PTR(rb_ary_entry(script, 1))))
++                continue;
++            std::string fixedScript = fixLegacyScript(RSTRING_PTR(scriptDecoded), RSTRING_LEN(scriptDecoded));
++            {
++                static std::map<std::string, std::string> seenSuperclasses;
++                fixedScript = fixSuperclassMismatch(fixedScript, seenSuperclasses);
++            }
++            /* RPG Maker XP scripts were written for Ruby 1.8, where a string is a row of bytes. Running them as
++             * byte scripts keeps their regular expressions and their text handling working. */
++            if (conf.rgssVersion == 1 && fixedScript.compare(0, 8, "# coding") != 0)
++                fixedScript = "# coding: ascii-8bit\n" + fixedScript;
++            VALUE string = newStringUTF8(fixedScript.c_str(), fixedScript.size());
++#else
+             VALUE string =
+             newStringUTF8(RSTRING_PTR(scriptDecoded), RSTRING_LEN(scriptDecoded));
++#endif
+             
+             VALUE fname;
+             const char *scriptName = RSTRING_PTR(rb_ary_entry(script, 1));
+diff -ruN a/src/audio/fluid-fun.cpp b/src/audio/fluid-fun.cpp
+--- a/src/audio/fluid-fun.cpp	2026-11-28 18:28:12.278713796 +0000
++++ b/src/audio/fluid-fun.cpp	2026-11-29 13:53:53.480396201 +0000
+@@ -6,7 +6,7 @@
+ 
+ #include "debugwriter.h"
+ 
+-#if __LINUX__ || __ANDROID__
++#if __LINUX__ || __ANDROID__ || defined(__FreeBSD__)
+ #define FLUID_LIB "libfluidsynth.so.3"
+ #elif MKXPZ_BUILD_XCODE
+ #define FLUID_LIB "@rpath/libfluidsynth.dylib"
+diff -ruN a/src/config.cpp b/src/config.cpp
+--- a/src/config.cpp	2026-11-28 18:28:12.278713796 +0000
++++ b/src/config.cpp	2026-11-29 13:56:09.297037886 +0000
+@@ -131,7 +131,11 @@
+         {"debugMode", false},
+         {"printFPS", false},
+         {"winResizable", true},
++#ifdef __FreeBSD__
++        {"fullscreen", true},
++#else
+         {"fullscreen", false},
++#endif
+         {"fixedAspectRatio", true},
+         {"smoothScaling", false},
+         {"lanczos3Scaling", false},
+@@ -228,6 +232,11 @@
+     SET_STRINGOPT(dataPathApp, dataPathApp);
+     SET_STRINGOPT(iconPath, iconPath);
+     SET_STRINGOPT(execName, execName);
++#ifdef __FreeBSD__
++    /* Games whose program is not called Game.exe (Uranium.exe reads Uranium.ini and Uranium.rgssad). */
++    if (const char *envExec = getenv("MKXP_EXECNAME"))
++        execName = envExec;
++#endif
+     SET_OPT(allowSymlinks, boolean);
+     SET_OPT(pathCache, boolean);
+     SET_OPT_CUSTOMKEY(jit.enabled, JITEnable, boolean);
+@@ -278,6 +287,12 @@
+     SET_OPT(enableReset, boolean);
+     SET_OPT(enableSettings, boolean);
+     SET_STRINGOPT(midi.soundFont, midiSoundFont);
++#ifdef __FreeBSD__
++    if (midi.soundFont.empty()) {
++        if (const char *envSoundFont = getenv("MKXP_SOUNDFONT"))
++            midi.soundFont = envSoundFont;
++    }
++#endif
+     SET_OPT_CUSTOMKEY(midi.chorus, midiChorus, boolean);
+     SET_OPT_CUSTOMKEY(midi.reverb, midiReverb, boolean);
+     SET_OPT_CUSTOMKEY(SE.sourceCount, SESourceCount, integer);
+@@ -287,6 +302,34 @@
+     
+     fillStringVec(opts["preloadScript"], preloadScripts);
+     fillStringVec(opts["RTP"], rtps);
++#ifdef __FreeBSD__
++    if (const char *envPreload = getenv("MKXP_PRELOAD")) {
++        std::string list(envPreload);
++        size_t start = 0;
++        while (start <= list.size()) {
++            size_t end = list.find(':', start);
++            if (end == std::string::npos)
++                end = list.size();
++            if (end > start)
++                preloadScripts.push_back(list.substr(start, end - start));
++            start = end + 1;
++        }
++    }
++#endif
++#ifdef __FreeBSD__
++    if (const char *envRtp = getenv("MKXP_RTP")) {
++        std::string list(envRtp);
++        size_t start = 0;
++        while (start <= list.size()) {
++            size_t end = list.find(':', start);
++            if (end == std::string::npos)
++                end = list.size();
++            if (end > start)
++                rtps.push_back(list.substr(start, end - start));
++            start = end + 1;
++        }
++    }
++#endif
+     fillStringVec(opts["fontSub"], fontSubs);
+     fillStringVec(opts["rubyLoadpath"], rubyLoadpaths);
+     
+@@ -394,7 +437,13 @@
+         dataPathApp = game.title;
+     
+     customDataPath = mkxp_fs::normalizePath(prefPath(dataPathOrg.c_str(), dataPathApp.c_str()).c_str(), 0, 1);
+-    
++#ifdef AKENO_MKXPZ_EMBED
++    /* Akeno: System.data_directory (saves of mkxp-z games, key bindings) is the profile's saves folder. */
++    if (const char *akenoSaves = akeno_mkxpz_saves_dir())
++        if (*akenoSaves)
++            customDataPath = mkxp_fs::normalizePath(akenoSaves, 0, 1);
++#endif
++
+     if (rgssVersion == 0) {
+         /* Try to guess RGSS version based on Data/Scripts extension */
+         rgssVersion = 1;
+diff -ruN a/src/eventthread.cpp b/src/eventthread.cpp
+--- a/src/eventthread.cpp	2026-11-28 18:28:12.282964523 +0000
++++ b/src/eventthread.cpp	2026-11-29 13:56:24.517038430 +0000
+@@ -19,6 +19,7 @@
+  ** along with mkxp.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <stdio.h>
+ #include "eventthread.h"
+ 
+ #include <SDL_events.h>
+@@ -205,13 +206,32 @@
+     void *sMenu = 0;
+ #endif
+     
++#ifdef AKENO_MKXPZ_EMBED
++    bool akenoQuitSent = false;
++#endif
+     while (true)
+     {
++#ifdef AKENO_MKXPZ_EMBED
++        /* Akeno: wake up every 100 ms for the return combination (Touchpad + Options held), which
++         * ends the game like closing its window. */
++        if (!akenoQuitSent && akeno_mkxpz_should_quit())
++        {
++            akenoQuitSent = true;
++            Debug() << "Akeno: return to the hub requested";
++            SDL_Event quit;
++            SDL_zero(quit);
++            quit.type = SDL_QUIT;
++            SDL_PushEvent(&quit);
++        }
++        if (!SDL_WaitEventTimeout(&event, 100))
++            continue;
++#else
+         if (!SDL_WaitEvent(&event))
+         {
+             Debug() << "EventThread: Event error";
+             break;
+         }
++#endif
+ #ifndef MKXPZ_BUILD_XCODE
+         if (sMenu && sMenu->onEvent(event))
+         {
+@@ -764,6 +784,13 @@
+ 
+ void EventThread::showMessageBox(const char *body, int flags)
+ {
++#ifdef AKENO_MKXPZ_EMBED
++    /* Akeno: the console shows no message box; the text goes to akeno.log as well. */
++    akeno_mkxpz_message(body ? body : "");
++#elif defined(__FreeBSD__)
++    /* No message box can be seen on the console: the text goes to the log (MKXP_LOG) as well. */
++    fprintf(stderr, "[msgbox] %s\n", body ? body : "");
++#endif
+     msgBoxDone.clear();
+     
+     // mkxp has already been asked to quit.
+diff -ruN a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp	2026-11-28 18:28:12.284416757 +0000
++++ b/src/main.cpp	2026-11-29 13:58:17.837042483 +0000
+@@ -25,6 +25,10 @@
+ 
+ #include <alc.h>
+ 
++#ifdef __FreeBSD__
++#include <fcntl.h>
++#include <unistd.h>
++#endif
+ #include <SDL.h>
+ #include <SDL_image.h>
+ #include <SDL_sound.h>
+@@ -116,10 +120,90 @@
+ static SDL_GLContext initGL(SDL_Window *win, Config &conf,
+                             RGSSThreadData *threadData);
+ 
++#ifdef AKENO_MKXPZ_EMBED
++/* Akeno: ps5-opengl's SDL driver ("ps5gl") serves its one window and GL context only on the
++ * thread that started SDL video. RGSS renders on its own thread, so that thread starts SDL video,
++ * opens the window and the context, and tells the main thread (events) when it is done. At the
++ * end it waits until the main thread no longer pumps events, then closes video itself. */
++static SDL_sem *akenoWindowReady = 0;
++static SDL_atomic_t akenoEventsDone;
++
++static bool akenoOpenWindow(RGSSThreadData *threadData) {
++  Config &conf = threadData->config;
++  akeno_mkxpz_stage("SDL video on the RGSS thread");
++  if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
++    rgssThreadError(threadData, std::string("Error initializing SDL video: ") + SDL_GetError());
++    return false;
++  }
++  akeno_mkxpz_log((std::string("SDL video driver: ") + (SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?")).c_str());
++  int w = conf.defScreenW, h = conf.defScreenH;
++  Uint32 winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_ALLOW_HIGHDPI;
++#ifdef __PROSPERO__
++  /* ps5gl: exactly one fixed 1920x1080 window, not resizable; mkxp-z scales the game into it. */
++  w = 1920;
++  h = 1080;
++  winFlags = SDL_WINDOW_OPENGL;
++#else
++  if (conf.winResizable)
++    winFlags |= SDL_WINDOW_RESIZABLE;
++  if (conf.fullscreen)
++    winFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
++#endif
++  SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
++  SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
++  SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
++  SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
++  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++  akeno_mkxpz_stage("window");
++  SDL_Window *win = SDL_CreateWindow(conf.windowTitle.c_str(), SDL_WINDOWPOS_UNDEFINED,
++                                     SDL_WINDOWPOS_UNDEFINED, w, h, winFlags);
++  if (!win) {
++    rgssThreadError(threadData, std::string("Error creating window: ") + SDL_GetError());
++    SDL_QuitSubSystem(SDL_INIT_VIDEO);
++    return false;
++  }
++  threadData->window = win;
++  return true;
++}
++
++static void akenoCloseVideo(RGSSThreadData *threadData) {
++  if (!threadData->window)
++    return;
++  /* The main thread leaves EventThread::process() once termination was requested. */
++  for (int i = 0; i < 300 && !SDL_AtomicGet(&akenoEventsDone); ++i)
++    SDL_Delay(10);
++  if (threadData->glContext)
++    SDL_GL_DeleteContext(threadData->glContext);
++  threadData->glContext = 0;
++  SDL_DestroyWindow(threadData->window);
++  threadData->window = 0;
++  SDL_QuitSubSystem(SDL_INIT_VIDEO);
++  akeno_mkxpz_stage("video closed");
++}
++
++struct AkenoVideoGuard {
++  RGSSThreadData *threadData;
++  ~AkenoVideoGuard() { akenoCloseVideo(threadData); }
++};
++#endif
++
+ int rgssThreadFun(void *userdata) {
+   RGSSThreadData *threadData = static_cast<RGSSThreadData *>(userdata);
+ 
+-#ifdef MKXPZ_INIT_GL_LATER
++#ifdef AKENO_MKXPZ_EMBED
++  if (!akenoOpenWindow(threadData)) {
++    SDL_SemPost(akenoWindowReady);
++    return 0;
++  }
++  AkenoVideoGuard akenoVideo = {threadData};
++  akeno_mkxpz_stage("OpenGL context");
++  threadData->glContext =
++      initGL(threadData->window, threadData->config, threadData);
++  SDL_SemPost(akenoWindowReady);
++  if (!threadData->glContext)
++    return 0;
++  akeno_mkxpz_stage("OpenAL context");
++#elif defined(MKXPZ_INIT_GL_LATER)
+   threadData->glContext =
+       initGL(threadData->window, threadData->config, threadData);
+   if (!threadData->glContext)
+@@ -138,6 +222,9 @@
+ 
+   alcMakeContextCurrent(alcCtx);
+ 
++#ifdef AKENO_MKXPZ_EMBED
++  akeno_mkxpz_stage("engine state (graphics, audio, fonts, game archive)");
++#endif
+   try {
+     SharedState::initInstance(threadData);
+   } catch (const Exception &exc) {
+@@ -147,8 +234,14 @@
+     return 0;
+   }
+ 
++#ifdef AKENO_MKXPZ_EMBED
++  akeno_mkxpz_stage("Ruby and the game's scripts");
++#endif
+   /* Start script execution */
+   scriptBinding->execute();
++#ifdef AKENO_MKXPZ_EMBED
++  akeno_mkxpz_stage("scripts ended");
++#endif
+ 
+   threadData->rqTermAck.set();
+   threadData->ethread->requestTerminate();
+@@ -177,6 +270,10 @@
+ }
+ 
+ static void showInitError(const std::string &msg) {
++#ifdef AKENO_MKXPZ_EMBED
++  akeno_mkxpz_error(msg.c_str());
++  return;
++#endif
+   Debug() << msg;
+   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkxp-z", msg.c_str(), 0);
+ }
+@@ -201,7 +298,27 @@
+   }
+ }
+ 
++#ifdef AKENO_MKXPZ_EMBED
++/* Akeno: mkxp-z linked into the title; play mode calls this instead of main(). */
++extern "C" const char *akeno_mkxpz_version(void) { return MKXPZ_VERSION; }
++extern "C" int akeno_mkxpz_main(int argc, char *argv[]) {
++    akeno_mkxpz_stage("start (mkxp-z " MKXPZ_VERSION ")");
++#else
+ int main(int argc, char *argv[]) {
++#endif
++#if defined(__FreeBSD__) && !defined(AKENO_MKXPZ_EMBED)
++    /* The launcher asks for the output in a file (MKXP_LOG) so that it can tell the player why a game closed. */
++    if (const char *logPath = getenv("MKXP_LOG")) {
++        int fd = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0666);
++        if (fd >= 0) {
++            dup2(fd, STDOUT_FILENO);
++            dup2(fd, STDERR_FILENO);
++            close(fd);
++            setvbuf(stdout, NULL, _IOLBF, 0);
++            setvbuf(stderr, NULL, _IONBF, 0);
++        }
++    }
++#endif
+     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+ 
+@@ -210,7 +327,13 @@
+ #endif
+ 
+     /* initialize SDL first */
++#ifdef AKENO_MKXPZ_EMBED
++    /* Video starts on the RGSS thread (akenoOpenWindow). */
++    akeno_mkxpz_stage("SDL events and game controller");
++    if (SDL_Init(SDL_INIT_EVENTS | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER) < 0) {
++#else
+     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) < 0) {
++#endif
+       showInitError(std::string("Error initializing SDL: ") + SDL_GetError());
+       return 0;
+     }
+@@ -222,7 +345,7 @@
+ 
+ #ifndef WORKDIR_CURRENT
+     char dataDir[512]{};
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__FreeBSD__)
+     char *tmp{};
+     tmp = getenv("SRCDIR");
+     if (tmp) {
+@@ -237,7 +360,18 @@
+     
+     /* now we load the config */
+     Config conf;
++#ifdef AKENO_MKXPZ_EMBED
++    akeno_mkxpz_stage("configuration (mkxp.json, Game.ini)");
++    try {
++      conf.read(argc, argv);
++    } catch (const Exception &exc) {
++      showInitError(exc.msg);
++      SDL_Quit();
++      return 0;
++    }
++#else
+     conf.read(argc, argv);
++#endif
+ 
+ #if defined(__WIN32__)
+     // Create a debug console in debug mode
+@@ -268,6 +402,9 @@
+     assert(conf.rgssVersion >= 1 && conf.rgssVersion <= 3);
+     printRgssVersion(conf.rgssVersion);
+ 
++#ifdef AKENO_MKXPZ_EMBED
++    akeno_mkxpz_stage("SDL_image, SDL_ttf, SDL_sound");
++#endif
+     int imgFlags = IMG_INIT_PNG | IMG_INIT_JPG;
+     if (IMG_Init(imgFlags) != imgFlags) {
+       showInitError(std::string("Error initializing SDL_image: ") +
+@@ -318,6 +455,23 @@
+     }
+ #endif
+ 
++#ifdef AKENO_MKXPZ_EMBED
++    /* Window and GL context come from the RGSS thread (akenoOpenWindow); audio opens here. */
++    SDL_Window *win = NULL;
++    akeno_mkxpz_stage("audio device (OpenAL Soft over SDL audio)");
++    ALCdevice *alcDev = alcOpenDevice(0);
++    if (!alcDev) {
++      showInitError("Could not detect an available audio device.");
++      Sound_Quit();
++      TTF_Quit();
++      IMG_Quit();
++      SDL_Quit();
++      return 0;
++    }
++    SDL_DisplayMode mode;
++    SDL_zero(mode);
++    mode.refresh_rate = 60; /* the PS5 output (ps5gl) and the host test run at 60 Hz */
++#else
+     SDL_Window *win;
+     Uint32 winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_ALLOW_HIGHDPI;
+ 
+@@ -409,6 +563,7 @@
+ 
+     SDL_DisplayMode mode;
+     SDL_GetDisplayMode(0, 0, &mode);
++#endif
+ 
+     /* Can't sync to display refresh rate if its value is unknown */
+     if (!mode.refresh_rate)
+@@ -426,6 +581,45 @@
+                           mkxp_sys::getScalingFactor(), conf, glCtx);
+ 
+     int winW, winH, drwW, drwH;
++#ifdef AKENO_MKXPZ_EMBED
++    /* Load and post key bindings */
++    rtData.bindingUpdateMsg.post(loadBindings(conf));
++    /* The game's Ruby code runs on this thread, which also owns video (see akenoOpenWindow). Big
++     * games (Pokémon Essentials) need a large stack: 64 MB, as tsukuru-player gives it. */
++    akenoWindowReady = SDL_CreateSemaphore(0);
++    SDL_AtomicSet(&akenoEventsDone, 0);
++    akeno_mkxpz_stage("RGSS thread (64 MB stack)");
++    SDL_Thread *rgssThread = SDL_CreateThreadWithStackSize(rgssThreadFun, "rgss", 64 * 1024 * 1024, &rtData);
++    if (!rgssThread) {
++      showInitError(std::string("Error creating the RGSS thread: ") + SDL_GetError());
++      alcCloseDevice(alcDev);
++      Sound_Quit();
++      TTF_Quit();
++      IMG_Quit();
++      SDL_Quit();
++      return 0;
++    }
++    SDL_SemWait(akenoWindowReady);
++    win = rtData.window;
++    if (!win || !rtData.glContext) {
++      /* The RGSS thread failed to open video; it ends by itself. */
++      SDL_AtomicSet(&akenoEventsDone, 1);
++      SDL_WaitThread(rgssThread, 0);
++      showInitError(rtData.rgssErrorMsg.empty() ? std::string("Could not open the game window")
++                                                : rtData.rgssErrorMsg);
++      alcCloseDevice(alcDev);
++      Sound_Quit();
++      TTF_Quit();
++      IMG_Quit();
++      SDL_Quit();
++      return 0;
++    }
++    akeno_mkxpz_stage("window open, events running");
++    SDL_GetWindowSize(win, &winW, &winH);
++    rtData.windowSizeMsg.post(Vec2i(winW, winH));
++    SDL_GL_GetDrawableSize(win, &drwW, &drwH);
++    rtData.drawableSizeMsg.post(Vec2i(drwW, drwH));
++#else
+     SDL_GetWindowSize(win, &winW, &winH);
+     rtData.windowSizeMsg.post(Vec2i(winW, winH));
+     
+@@ -441,10 +635,21 @@
+ #endif
+ 
+     /* Start RGSS thread */
++#ifdef __FreeBSD__
++    /* The game's Ruby code runs on this thread. Threads on the PS5 get a small stack by default, and big games
++     * (Pokemon Essentials) run out of it ("stack level too deep", or a crash in C code). rgss thread stack: 64 MB. */
++    SDL_Thread *rgssThread = SDL_CreateThreadWithStackSize(rgssThreadFun, "rgss", 64 * 1024 * 1024, &rtData);
++#else
+     SDL_Thread *rgssThread = SDL_CreateThread(rgssThreadFun, "rgss", &rtData);
++#endif
++#endif /* AKENO_MKXPZ_EMBED */
+ 
+     /* Start event processing */
+     eventThread.process(rtData);
++#ifdef AKENO_MKXPZ_EMBED
++    akeno_mkxpz_stage("events ended");
++    SDL_AtomicSet(&akenoEventsDone, 1);
++#endif
+ 
+     /* Request RGSS thread to stop */
+     rtData.rqTerm.set();
+@@ -463,6 +668,17 @@
+ 
+     /* If RGSS thread ack'd request, wait for it to shutdown,
+      * otherwise abandon hope and just end the process as is. */
++#ifdef AKENO_MKXPZ_EMBED
++    /* Akeno restarts the hub after play mode: a stuck script is reported and left behind
++     * (nothing shared with it is torn down). Errors go to akeno.log and the hub. */
++    if (!rtData.rqTermAck) {
++      akeno_mkxpz_error(("The RGSS script seems to be stuck. " + conf.game.title + " was stopped.").c_str());
++      return 0;
++    }
++    SDL_WaitThread(rgssThread, 0);
++    if (!rtData.rgssErrorMsg.empty())
++      akeno_mkxpz_error(rtData.rgssErrorMsg.c_str());
++#else
+     if (rtData.rqTermAck)
+       SDL_WaitThread(rgssThread, 0);
+     else
+@@ -479,6 +695,7 @@
+ 
+     if (rtData.glContext)
+       SDL_GL_DeleteContext(rtData.glContext);
++#endif
+ 
+     /* Clean up any remainin events */
+     eventThread.cleanup();
+@@ -486,7 +703,9 @@
+     Debug() << "Shutting down.";
+ 
+     alcCloseDevice(alcDev);
++#ifndef AKENO_MKXPZ_EMBED
+     SDL_DestroyWindow(win);
++#endif
+ 
+ #if defined(__WIN32__)
+     if (wsadata.wVersion)
+diff -ruN a/src/system/system.h b/src/system/system.h
+--- a/src/system/system.h	2026-11-28 18:28:12.284733313 +0000
++++ b/src/system/system.h	2026-11-29 13:53:53.480623181 +0000
+@@ -18,7 +18,7 @@
+ #define MKXPZ_PLATFORM MKXPZ_PLATFORM_WINDOWS
+ #elif defined __APPLE__
+ #define MKXPZ_PLATFORM MKXPZ_PLATFORM_MACOS
+-#elif defined __linux__
++#elif defined __linux__ || defined __FreeBSD__
+ #define MKXPZ_PLATFORM MKXPZ_PLATFORM_LINUX
+ #else
+ #error "Can't identify platform."
+diff -ruN a/src/util/debugwriter.h b/src/util/debugwriter.h
+--- a/src/util/debugwriter.h	2026-11-28 18:28:12.286279042 +0000
++++ b/src/util/debugwriter.h	2026-11-29 13:54:13.957033761 +0000
+@@ -29,6 +29,9 @@
+ #ifdef __ANDROID__
+ #include <android/log.h>
+ #endif
++#ifdef AKENO_MKXPZ_EMBED
++#include "akeno_mkxpz.h" /* Akeno: Debug() lines go to akeno.log */
++#endif
+ 
+ 
+ /* A cheap replacement for qDebug() */
+@@ -63,6 +66,8 @@
+ 	{
+ #ifdef __ANDROID__
+ 		__android_log_write(ANDROID_LOG_DEBUG, "mkxp", buf.str().c_str());
++#elif defined(AKENO_MKXPZ_EMBED)
++		akeno_mkxpz_log(buf.str().c_str());
+ #else
+ 		std::cerr << buf.str() << std::endl;
+ #endif
