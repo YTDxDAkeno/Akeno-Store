@@ -1,6 +1,6 @@
 # GL-basierte Engines in Akeno: Machbarkeit und Reihenfolge
 
-Stand 28. November 2026. Nichts davon ist auf einer PS5 getestet. Stufen: **kompiliert**,
+Stand 29. November 2026 (Akeno 01.006.000). Nichts davon ist auf einer PS5 getestet. Stufen: **kompiliert**,
 **Host getestet** (Linux-PC), **PS5 ungetestet** / **PS5 geprüft**.
 
 Grundlage aller Einträge ist die GPU-Grafik aus [opengl.md](opengl.md): ps5-opengl liefert
@@ -13,12 +13,14 @@ Software-Renderer von SDL, den Akeno für den Hub nutzt.
 | --- | --- | --- | --- | --- | --- | --- |
 | GL-Grundlage (ps5-opengl) | Mesa 26.2.0, OpenGNM PSBC, AGC | GPL-3.0+ / MIT | siehe [opengl.md](opengl.md) | Konsolentest | – | 1 |
 | RPG Maker XP/VX/VX Ace (mkxp-z) | Ruby 3.1, SDL2, SDL_image/ttf/sound, OpenAL, PhysFS, Vorbis, Theora, pixman, uchardet, GL 3.3 | GPL-2.0+ | Host (Testweg), siehe [mkxp-z.md](mkxp-z.md) | Ruby + mkxp-z für die PS5 cross-bauen, SDL mit GL-Treiber | 2–4 Wochen | 2 |
-| Ren'Py 7/8 | CPython 2.7/3.9+, pygame_sdl2, SDL2, FFmpeg, GL ES 2 | MIT, PSF, zlib, LGPL | nichts | CPython-Cross-Build mit statischen Erweiterungen, FFmpeg | 4–8 Wochen | 3 |
-| Godot 3 (GLES2/GLES3) | eigener Plattform-Port, GL 3.3/ES 3 | MIT | nichts | Plattformschicht `platform/ps5` | 4–6 Wochen | 4 |
-| Godot 4 (Compatibility) | Plattform-Port, GL 3.3 | MIT | nichts | wie Godot 3, plus Vulkan nicht verfügbar | 6–10 Wochen | 5 |
-| Unity | – (proprietäre Laufzeit) | proprietär | – | kein Port möglich | – | über Windows-/Linux-Runtime |
-| SDL2/SDL3-Spiele (nativ) | SDL mit GL-Treiber | zlib | – | Quellcode nötig, sonst Linux-Runtime | je Spiel | über Linux-Runtime |
-| .NET/Mono (FNA, MonoGame) | Mono, FNA3D (GL), SDL2, FAudio | MIT | nichts | Mono-AOT/Interpreter für den Titel | 6+ Wochen | 6 |
+| LÖVE 11.5 (Lua) – [love.md](love.md) | LuaJIT 2.1 (ohne JIT), SDL2, OpenAL Soft, FreeType, GL 2.1/3.3 | zlib, MIT | Host getestet (Ordner, `.love`, fused `.exe` über `akeno --play`); LuaJIT für PS5 kompiliert | LÖVE-Abhängigkeiten cross-bauen, SDL-GL | 1–2 Wochen | 2 (größter Nutzen für itch.io) |
+| Ren'Py 8 – [renpy.md](renpy.md) | CPython 3.12, renpy.pygame, SDL2, FFmpeg, GL 2 | MIT, PSF, zlib, LGPL | Host getestet („The Question“ über `akeno --play`); CPython für PS5 kompiliert | Stdlib-Erweiterungen statisch, 54 Ren'Py-Module + FFmpeg cross | 3–5 Wochen | 3 |
+| Ren'Py 6/7 | CPython 2.7 | MIT, PSF | erkannt, als nicht spielbar gemeldet | zweite Laufzeit mit Python 2.7 | wie Ren'Py 8 | später |
+| Godot 3.6 (GLES3) – [godot.md](godot.md) | eigene Plattformschicht, GL 3.3 | MIT | Erkennung mit Version aus dem PCK-Kopf | `platform/ps5` (Vorlage: Homebrodot Switch, MIT) | 3–4 Wochen | 4 |
+| Godot 4 (Compatibility) | Plattform-Port, GL 3.3 | MIT | Erkennung | wie Godot 3, plus Vulkan nicht verfügbar | 6–10 Wochen | 5 |
+| Unity – [dotnet-unity.md](dotnet-unity.md) | – (proprietäre Laufzeit) | proprietär | Erkennung Mono/IL2CPP | kein Port möglich; DXVK im Wine-Präfix | – | über Windows-/Linux-Runtime |
+| SDL2/SDL3-Spiele (nativ) | SDL mit GL-Treiber | zlib | – | Quellcode nötig, sonst Linux-Runtime; SDL3: [sdl3.md](sdl3.md) | je Spiel | über Linux-Runtime |
+| .NET/Mono (FNA, MonoGame) – [dotnet-unity.md](dotnet-unity.md) | Mono (Interpreter), FNA3D (GL), SDL2, FAudio | MIT, Ms-PL, zlib | Erkennung (Windows-Builds → Windows-Runtime) | Mono für den Titel selbst bauen | 6+ Wochen | 6 |
 
 ## Ren'Py und Python
 
@@ -89,13 +91,19 @@ Windows-Builds über die Windows-Runtime.
 
 ## Empfohlene Reihenfolge
 
-1. GL-Grundlage auf der Konsole prüfen (`OpenGL-Test` unter Diagnose).
-2. SDL mit GL-Treiber für Akeno (zweiter Videotreiber neben VideoOut).
-3. mkxp-z für die PS5 (Ruby 3.1 statisch, dann mkxp-z) – großer Nutzen durch
-   Pokémon-Essentials-Spiele.
-4. Ren'Py 8 (CPython 3 statisch).
+Stand `01.006.000` (Agent 7): Reihenfolge nach „die meisten echten itch.io-Spiele zuerst“.
+
+1. GL-Grundlage auf der Konsole prüfen (`OpenGL-Test` unter Diagnose) und den SDL-Treiber „ps5gl“.
+2. **LÖVE** für die PS5 (LuaJIT liegt schon vor): kleinste Abhängigkeitsliste, viele Jam-Spiele,
+   fused Windows-Builds laufen damit ohne Wine.
+3. mkxp-z für die PS5 (Ruby 3.1 statisch, dann mkxp-z) – Pokémon-Essentials-Spiele.
+4. **Ren'Py 8** (CPython 3.12 liegt schon vor; danach Stdlib-Module, Ren'Py-Module, FFmpeg).
 5. Godot 3.6, danach Godot 4 Compatibility.
 6. Mono/FNA.
+
+SDL3: Laufzeiten dieser Datei nutzen SDL2 (LÖVE 11, Ren'Py, Godot-Schicht über die Host-Schicht).
+LÖVE 12 wird SDL3 verlangen; dann gilt die Empfehlung aus [sdl3.md](sdl3.md) (schmale SDL3-Fassade
+über Akenos SDL2), nicht ein zweites SDL im Titel.
 
 Quellen: [Pokémon-Essentials-Releases (mkxp-z ab v20)](https://github.com/Maruno17/pokemon-essentials/releases),
 [ps5-opengl](https://github.com/darkxex/ps5-opengl), [mkxp-z](https://github.com/mkxp-z/mkxp-z).

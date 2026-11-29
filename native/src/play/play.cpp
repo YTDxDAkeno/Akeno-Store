@@ -26,6 +26,10 @@ int run_java(const GameProfile &profile, std::string &error);
 // --- html5 --- Implemented in html5/html5_backend.cpp when the HTML5 runtime is compiled in.
 int run_html5(const GameProfile &profile, std::string &error);
 // --- end html5 ---
+// --- LÖVE / Ren'Py: love_backend.cpp, renpy_backend.cpp (AKENO_WITH_LOVE / AKENO_WITH_RENPY) ---
+int run_love(const GameProfile &profile, std::string &error);
+int run_renpy(const GameProfile &profile, std::string &error);
+// --- end LÖVE / Ren'Py ---
 
 bool runtime_built(const std::string &runtime)
 {
@@ -55,6 +59,16 @@ bool runtime_built(const std::string &runtime)
         return true;
 #endif
     // --- end html5 ---
+    // --- LÖVE / Ren'Py ---
+#ifdef AKENO_WITH_LOVE
+    if (runtime == "love")
+        return true;
+#endif
+#ifdef AKENO_WITH_RENPY
+    if (runtime == "renpy")
+        return true;
+#endif
+    // --- end LÖVE / Ren'Py ---
     (void)runtime;
     return false;
 }
@@ -123,6 +137,16 @@ int run(const std::string &id, std::string &error)
         return run_html5(*profile, error);
 #endif
     // --- end html5 ---
+    // --- LÖVE / Ren'Py ---
+#ifdef AKENO_WITH_LOVE
+    if (profile->runtime == "love")
+        return run_love(*profile, error);
+#endif
+#ifdef AKENO_WITH_RENPY
+    if (profile->runtime == "renpy")
+        return run_renpy(*profile, error);
+#endif
+    // --- end LÖVE / Ren'Py ---
     error = "Die Akeno-Runtime \"" + profile->runtime + "\" ist in diesem Build nicht enthalten";
     return -1;
 }

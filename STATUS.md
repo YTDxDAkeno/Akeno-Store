@@ -40,7 +40,9 @@ Dateien) · **PS5-verifiziert** (auf der Konsole bestätigt). Nichts in dieser T
 | RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | ⬜ | ✅ (Testspiel) | ⬜ | PS5-Build von Ruby/mkxp-z, SDL-GL |
 | Java (JVM im Akeno-Prozess, Komponente aus ProsperoCraft) | teilweise (ohne HotSpot) | ✅ (15/15 mit JDK 21) | ⬜ | HotSpot in Akenos eboot linken, java.home-Patch, Arc/LWJGL-Natives |
 | HTML5 (lokaler Offline-Spielserver) | ⬜ | ✅ (Server, Erkennung) | ⬜ | eigener WebKit-Build und Kiosk-Fenster |
-| Ren'Py, Godot, Unity, .NET, GameMaker | ⬜ | ⬜ | ⬜ | nur Recherche ([docs/runtimes/gl-engines.md](docs/runtimes/gl-engines.md)) |
+| LÖVE 11.5 (Lua; `.love`, Ordner, fused Windows-Builds) | ⬜ (nur `LOVE=1` Host) | ✅ (Testspiel über `akeno --play`, 3 Formen) | ⬜ | LÖVE für PS5 bauen (LuaJIT ist für PS5 kompiliert), SDL-GL ([docs/runtimes/love.md](docs/runtimes/love.md)) |
+| Ren'Py 8.5 (CPython 3.12) | ⬜ (nur `RENPY=1` Host) | ✅ („The Question“, Ren'Py-Testlauf `bad_end`) | ⬜ | Stdlib-Module, Ren'Py-Module, FFmpeg für PS5 (CPython ist für PS5 kompiliert) ([docs/runtimes/renpy.md](docs/runtimes/renpy.md)) |
+| Godot, Unity, .NET, GameMaker | ⬜ | ⬜ (Erkennung mit Version) | ⬜ | Godot: Plattformschicht; Unity/.NET über Windows-Runtime ([godot.md](docs/runtimes/godot.md), [dotnet-unity.md](docs/runtimes/dotnet-unity.md)) |
 
 Der itch.io-Store (alle Feeds seitenweise, 20 Rubriken, Filter, Kompatibilitätsstufen, Kopplung per
 Handy) ist kompiliert und gegen die echten itch.io-Feeds auf dem Host getestet, nicht auf der PS5
