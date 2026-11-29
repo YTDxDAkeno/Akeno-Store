@@ -353,7 +353,10 @@ Befehle dieses Stands (Linux-Container, 2026-11-29):
   Präfix aus den echten Modulen in 0,6 s (Kopien) bzw. 0,3 s (Platzhalter) auf dem Host.
 - `make -C native wine-check`: 27 Prüfungen, 0 Fehler.
 - `make -C native app`: baut ohne Warnungen.
-- `bash ps5/build.sh` und `AKENO_WINE=0 bash ps5/build.sh`: siehe Abschlussbericht/Abschnitt unten.
+- `bash ps5/build.sh` (mit Wine): signiertes `eboot.bin`, `integrity: valid`, `check-module.py`
+  ohne Befund, `PPSA90410.zip` 5 090 727 Bytes; `assets/wine/wine.inf` liegt im Titel.
+- `AKENO_WINE=0 bash ps5/build.sh`: ebenso, 5 007 445 Bytes (ohne Wine, Basis 0 – der Build, der
+  laut Nutzer auf der PS5 startet).
 
 ### 8.1 Adresslayout und Konverter
 
