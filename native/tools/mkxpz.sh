@@ -82,9 +82,47 @@ build_host() {
     echo "mkxp-z: $prefix/bin/mkxp-z"
 }
 
+# ---- PS5 stage 1: Ruby 3.1.3 as a static library for x86_64-sie-ps5 (libruby-static.a).
+# The PS5 libc is FreeBSD's, so configure runs as --host=x86_64-pc-freebsd13 with Akeno's
+# ps5-cc. No fork/daemon/dlopen on the console; extensions statically linked, the ones needing
+# sockets, terminals or dlopen left out. Answers configure cannot test when cross-compiling, or
+# where the payload SDK's headers differ from what links, are given as cache variables.
+build_ps5_ruby() {
+    # Not under $root: that may be a shared, read-only cache (symlink).
+    local out="$native/build/mkxpz-ps5" repo cc
+    repo=$(cd "$native/.." && pwd)
+    cc="$repo/ps5/tools/ps5-cc"
+    [[ -x $cc ]] || { echo "ps5/tools/ps5-cc missing" >&2; exit 1; }
+    command -v ruby >/dev/null || { echo "a host ruby (baseruby) is needed" >&2; exit 1; }
+    # Out-of-tree; the shared source may hold a configured host build, so use a clean copy.
+    if [[ ! -f $out/src/ruby/.akeno-clean ]]; then
+        rm -rf "$out/src/ruby" && mkdir -p "$out/src"
+        cp -a "$src/ruby" "$out/src/ruby"
+        (cd "$out/src/ruby" && { make distclean >/dev/null 2>&1 || true; })
+        touch "$out/src/ruby/.akeno-clean"
+    fi
+    mkdir -p "$out/ruby-build"
+    if [[ ! -f $out/ruby-build/Makefile ]]; then
+        (cd "$out/ruby-build" && CC="$cc" CXX="$repo/ps5/tools/ps5-c++" AR=llvm-ar-18 RANLIB=llvm-ranlib-18 \
+            CFLAGS="-O2 -ffunction-sections -fdata-sections" \
+            ac_cv_func_fork=no ac_cv_func_vfork=no ac_cv_func_daemon=no ac_cv_func_qsort_s=no \
+            ac_cv_func_crypt=yes ac_cv_func_crypt_r=no ac_cv_func_dladdr=no rb_cv_binary_elf=no \
+            ac_cv_func_dlopen=no ac_cv_lib_dl_dlopen=no \
+            "$out/src/ruby/configure" -q --host=x86_64-pc-freebsd13 --build=x86_64-pc-linux-gnu \
+            --prefix="$out/prefix" --disable-shared --enable-static --disable-install-doc --disable-rubygems \
+            --disable-jit-support --disable-dln --with-static-linked-ext --without-gmp --with-baseruby="$(command -v ruby)" \
+            --with-out-ext=openssl,readline,dbm,gdbm,fiddle,pty,syslog,etc,socket,io/console,win32ole,nkf,psych,ripper,objspace,-test- \
+            >"$out/ruby-configure.log" 2>&1) || { tail -30 "$out/ruby-configure.log"; exit 1; }
+    fi
+    make -C "$out/ruby-build" -j"$jobs" libruby-static.a >"$out/ruby-make.log" 2>&1 ||
+        { grep 'error:' "$out/ruby-make.log" | sort -u | head -20; exit 1; }
+    echo "Ruby (PS5): $out/ruby-build/libruby-static.a"
+}
+
 case ${1:-} in
 fetch) fetch ;;
 host) fetch; build_host ;;
+ps5-ruby) fetch; build_ps5_ruby ;;
 test) bash "$native/tests/mkxpz/run.sh" "$native/build/host/akeno" ;;
-*) echo "usage: $0 fetch|host|test" >&2; exit 2 ;;
+*) echo "usage: $0 fetch|host|ps5-ruby|test" >&2; exit 2 ;;
 esac
