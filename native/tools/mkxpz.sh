@@ -278,7 +278,7 @@ EOF
             -DALSOFT_BACKEND_SDL2=ON -DALSOFT_REQUIRE_SDL2=ON -DALSOFT_BACKEND_PIPEWIRE=OFF -DALSOFT_BACKEND_PULSEAUDIO=OFF \
             -DALSOFT_BACKEND_ALSA=OFF -DALSOFT_BACKEND_OSS=OFF -DALSOFT_BACKEND_SOLARIS=OFF -DALSOFT_BACKEND_SNDIO=OFF \
             -DALSOFT_BACKEND_JACK=OFF -DALSOFT_BACKEND_PORTAUDIO=OFF -DALSOFT_BACKEND_WAVE=OFF -DALSOFT_RTKIT=OFF \
-            -DCMAKE_C_FLAGS="-D_THREAD_SAFE" -DCMAKE_CXX_FLAGS="-D_THREAD_SAFE" \
+            -DCMAKE_C_FLAGS="-D_THREAD_SAFE" -DCMAKE_CXX_FLAGS="-D_THREAD_SAFE -fexceptions -frtti" \
             >"$out/openal.log" 2>&1 || { tail -30 "$out/openal.log"; exit 1; }
         ninja -C "$out/build-openal" -j"$jobs" install >>"$out/openal.log" 2>&1 || { grep -B2 -A6 'error' "$out/openal.log" | head -40; exit 1; }
     fi
@@ -378,8 +378,9 @@ EOF
     local mdefs=(-DMKXPZ_BUILD_MESON '-DMKXPZ_VERSION="2.4.2"' -DHAVE_NANOSLEEP -DMKXPZ_INIT_GL_LATER -DMKXPZ_ALCDEVICE=ALCdevice
         -DAL_LIBTYPE_STATIC -DWORKDIR_CURRENT -DAKENO_MKXPZ_EMBED=1 -fdeclspec)
     list=()
-    while read -r f; do list+=("$m/$f"); done < <(sed -n "s/^ *'\([a-z/_A-Z-]*\.cpp\)',\?$/src\/\1/p" "$m/src/meson.build"
-        sed -n "s/^ *'\([a-z_-]*\.cpp\)',\?$/binding\/\1/p" "$m/binding/meson.build")
+    # (src/meson.build has CRLF line ends)
+    while read -r f; do list+=("$m/$f"); done < <(tr -d "\r" <"$m/src/meson.build" | sed -n "s/^ *'\([a-z/_A-Z-]*\.cpp\)',\?$/src\/\1/p"
+        tr -d "\r" <"$m/binding/meson.build" | sed -n "s/^ *'\([a-z_-]*\.cpp\)',\?$/binding\/\1/p")
     ps5_compile "$cxx" "${common[@]}" -std=c++17 -fexceptions -frtti "${mdefs[@]}" "${minc[@]}" -- "${list[@]}"
     ps5_compile "$cc" "${common[@]}" "${mdefs[@]}" "${minc[@]}" -- "$m/src/theoraplay/theoraplay.c" \
         "$m/src/display/libnsgif/libnsgif.c" "$m/src/display/libnsgif/lzw.c"
