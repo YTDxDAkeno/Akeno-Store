@@ -9,6 +9,7 @@
 #ifdef AKENO_WITH_LOVE
 #include "core/fs.hpp"
 #include "platform/platform.hpp"
+#include "play/host/akeno_host.h"
 #include "play/library.hpp"
 
 #include <cstdlib>
@@ -64,11 +65,21 @@ int run_love(const GameProfile &profile, std::string &error)
     waitpid(pid, &status, 0);
     const int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #else
+    // Console: LÖVE runs in this process on Akeno's SDL; the host layer selects the "ps5gl" video
+    // driver (GL builds) before LÖVE opens its GL window, and owns the saves folder.
+    const AkenoHostGame session{"love", profile.id.c_str(), profile.title.c_str(), profile.folder.c_str(),
+                                profile.saves.c_str()};
+    if (akeno_host_begin(&session) != 0)
+    {
+        error = akeno_host_error();
+        return -1;
+    }
     ::setenv("XDG_DATA_HOME", profile.saves.c_str(), 1);
     char name[] = "love";
     std::string path = game;
     char *argv[] = {name, path.data(), nullptr};
     const int code = akeno_love_main(2, argv);
+    akeno_host_end();
 #endif
     platform::log("[play] LÖVE ended with %d", code);
     if (code != 0)

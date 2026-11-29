@@ -48,6 +48,18 @@ ifeq ($(MKXPZ),1)
 RUNTIME_FLAGS += -DAKENO_WITH_MKXPZ=1 -DAKENO_MKXPZ_BIN='"$(CURDIR)/build/mkxpz/host/bin/mkxp-z"'
 endif
 # ---- end GL / mkxp-z
+# ---- LÖVE (tools/love.sh) and Ren'Py (tools/renpy.sh): host test paths, as MKXPZ=1. LOVE=1 plays LÖVE games with
+# the host LÖVE 11.5 build, RENPY=1 Ren'Py 8 games with the pinned Ren'Py 8.5 and CPython 3.12.12.
+LOVE ?= 0
+ifeq ($(LOVE),1)
+RUNTIME_FLAGS += -DAKENO_WITH_LOVE=1 -DAKENO_LOVE_BIN='"$(CURDIR)/build/love/host/bin/love"'
+endif
+RENPY ?= 0
+ifeq ($(RENPY),1)
+RUNTIME_FLAGS += -DAKENO_WITH_RENPY=1 -DAKENO_RENPY_PYTHON='"$(CURDIR)/build/renpy/host/venv/bin/python"' \
+	-DAKENO_RENPY_MAIN='"$(CURDIR)/build/renpy/src/renpy/renpy.py"'
+endif
+# ---- end LÖVE / Ren'Py
 # ---- Java runtime (src/play/java_backend.cpp). JAVA=1: host test path, the JDK of this PC through
 # dlopen(libjvm.so); `make java-test` builds it into build/host-java and plays test JARs.
 JAVA ?= 0
@@ -67,7 +79,7 @@ CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/ins
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
 	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
-	src/play/java_backend.cpp src/play/host/host_sdl.cpp
+	src/play/java_backend.cpp src/play/host/host_sdl.cpp src/play/love_backend.cpp src/play/renpy_backend.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c

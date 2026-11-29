@@ -49,12 +49,24 @@ fetch() {
 }
 
 build_host() {
-    local venv="$root/host/venv" tree="$src/renpy"
-    command -v python3.12 >/dev/null || { echo "python3.12 missing (Ren'Py 8.5 needs >=3.12.8,<3.13)" >&2; exit 1; }
+    local venv="$root/host/venv" tree="$src/renpy" python="$root/host/python"
     for module in libavformat libavcodec libswresample libswscale harfbuzz freetype2 fribidi sdl2 SDL2_image assimp; do
         pkg-config --exists "$module" || { echo "missing host package for $module (see docs/runtimes/renpy.md)" >&2; exit 1; }
     done
-    [[ -x $venv/bin/python ]] || python3.12 -m venv "$venv"
+    # Ren'Py 8.5 needs Python >=3.12.8 (reprlib.Repr._lookup and more); distributions often carry an older
+    # 3.12, so the host gets the pinned CPython 3.12.12 - the same version the PS5 build uses.
+    if [[ ! -x $python/bin/python3.12 ]]; then
+        mkdir -p "$root/build-cpython-host"
+        (cd "$root/build-cpython-host" && "$src/cpython/configure" -q --prefix="$python" --without-ensurepip \
+            >"$root/cpython-host.log" 2>&1 && make -j"$jobs" >>"$root/cpython-host.log" 2>&1 &&
+            make install >>"$root/cpython-host.log" 2>&1) || { tail -30 "$root/cpython-host.log"; exit 1; }
+    fi
+    [[ -x $venv/bin/python ]] && [[ $("$venv/bin/python" -c 'import sys; print(sys.version_info[:3] >= (3, 12, 8))') == True ]] ||
+        { rm -rf "$venv"; "$python/bin/python3.12" -m venv "$venv"; } # pip from CPython's bundled wheel
+    # Modules built against Ubuntu's Python are of no use with the pinned one.
+    [[ -f $root/host/.python-$("$venv/bin/python" -c 'import platform; print(platform.python_version())') ]] || {
+        rm -rf "$tree/tmp/build" && find "$tree/renpy" -name '*.cpython-*.so' -delete
+        touch "$root/host/.python-$("$venv/bin/python" -c 'import platform; print(platform.python_version())')"; }
     "$venv/bin/pip" install -q future six pefile requests ecdsa rsa setuptools "cython>=3.0,<3.2" >"$root/host-pip.log" 2>&1 ||
         { tail -20 "$root/host-pip.log"; exit 1; }
     # Ren'Py's own run.sh build: modules in place, vc_version.py generated.
