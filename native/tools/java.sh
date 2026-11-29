@@ -114,8 +114,7 @@ archive() {
     [[ -s $work/jvm.rsp ]] || { echo "no HotSpot objects; run build" >&2; exit 1; }
     $lld -r @"$work/jvm.rsp" -o "$work/embedded-jvm.o"
     stage jvm "$work/embedded-jvm.o"
-    llvm-ar-18 rcs "$out/lib/libakeno-jvm.a" "$work/embedded-jvm.o"
-    local libs=() name
+    local libs=() groups=(jvm="$work/embedded-jvm.o") name s
     for name in java zip jimage net nio verify; do
         find "$b/support/native/java.base/lib$name" -maxdepth 1 -name '*.o' | sort >"$work/$name.rsp"
         [[ -s $work/$name.rsp ]] || { echo "no objects for lib$name" >&2; exit 1; }
@@ -130,8 +129,19 @@ archive() {
         ((${#renames[@]} == 0)) || $objcopy "${renames[@]}" "$work/embedded-$name.o"
         stage "$name" "$work/embedded-$name.o"
         libs+=("$work/embedded-$name.o")
+        groups+=("$name=$work/embedded-$name.o")
     done
-    llvm-ar-18 rcs "$out/lib/libakeno-jdk.a" "${libs[@]}"
+    # The JVM's dlopen family goes to the generated table; the rest of the eboot keeps libc's.
+    local dl=()
+    for s in dlopen dlsym dlclose dlerror dladdr; do dl+=(--redefine-sym "$s=akeno_jvm_$s"); done
+    for s in "$work/embedded-jvm.o" "${libs[@]}"; do $objcopy "${dl[@]}" "$s"; done
+    python3 -I "$here/java-lookup.py" "$work/lookup.cpp" llvm-nm-18 "${groups[@]}"
+    "$repo/ps5/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -c "$work/lookup.cpp" -o "$work/lookup.o"
+    rm -f "$out/lib/libakeno-jvm.a" "$out/lib/libakeno-jdk.a"
+    llvm-ar-18 rcs "$out/lib/libakeno-jvm.a" "$work/embedded-jvm.o"
+    llvm-ar-18 rcs "$out/lib/libakeno-jdk.a" "${libs[@]}" "$work/lookup.o"
+    mkdir -p "$out/include"
+    cp "$b/support/modules_include/java.base/jni.h" "$b/support/modules_include/java.base/freebsd/jni_md.h" "$out/include/"
     cp "$port/Development/java25/EMBEDDED-RUNTIME-NOTICES.md" "$jdk/LICENSE" "$jdk/ASSEMBLY_EXCEPTION" \
         "$jdk/ADDITIONAL_LICENSE_INFO" "$out/" 2>/dev/null || true
     printf 'port %s\nopenjdk %s\n' "$port_commit" "$jdk_commit" >"$out/SOURCES"
