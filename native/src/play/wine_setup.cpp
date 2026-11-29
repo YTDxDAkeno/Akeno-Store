@@ -146,7 +146,7 @@ bool looks_like_setup_name(const std::string &file_name)
     return ends_with(n, ".msi") || n.find("setup") != std::string::npos || n.find("install") != std::string::npos;
 }
 
-SetupInfo detect_setup(const std::string &path, const std::string &folder)
+SetupInfo detect_setup(const std::string &path, const std::string &target, const std::string &dos_file)
 {
     SetupInfo info;
     std::FILE *f = std::fopen(path.c_str(), "rb");
@@ -155,12 +155,11 @@ SetupInfo detect_setup(const std::string &path, const std::string &folder)
     std::string head(16u * 1024 * 1024, '\0');
     head.resize(std::fread(head.data(), 1, head.size(), f));
     std::fclose(f);
-    const std::string target = "C:\\Games\\" + folder;
     if (head.compare(0, 8, std::string("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8)) == 0 && ends_with(lower(path), ".msi"))
     {
         info.kind = SetupKind::Msi;
         info.name = "MSI";
-        info.arguments = "/i \"" + path + "\" /qn TARGETDIR=\"" + target + "\"";
+        info.arguments = "/i \"" + (dos_file.empty() ? path : dos_file) + "\" /qn TARGETDIR=\"" + target + "\"";
         info.runs_in_process = true; // msiexec runs the package in-process; custom actions do not
         info.note = "Windows-Installer-Paket: msiexec installiert es im Präfix. Pakete mit eigenen Aktionen "
                     "(Custom Actions) brauchen einen zweiten Prozess und scheitern auf der PS5.";

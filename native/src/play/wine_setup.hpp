@@ -59,8 +59,10 @@ struct SetupInfo
     std::string note;      // German, for the user
 };
 
-// Reads the file's head; `folder` names C:\Games\<folder> for the target directory.
-SetupInfo detect_setup(const std::string &path, const std::string &folder = "Game");
+// Reads the file's head. `target` is the DOS folder to install into, `dos_file` the
+// package as Wine sees it (MSI only: msiexec's /i argument).
+SetupInfo detect_setup(const std::string &path, const std::string &target = "C:\\Games\\Game",
+                       const std::string &dos_file = {});
 bool looks_like_setup_name(const std::string &file_name);
 
 // ---- dependencies -------------------------------------------------------------------------

@@ -7,6 +7,13 @@
 #include "platform/platform.hpp"
 #include "play/components.hpp"
 #include "runtime/runtimes.hpp"
+#include "core/hash.hpp"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <sys/stat.h>
+#include <thread>
 
 namespace akeno::play
 {
@@ -110,21 +117,119 @@ bool wine_prefix_ready(const std::string &prefix)
 std::string wine_profile_text(const GameProfile &profile, const std::string &program, const std::string &workdir,
                               bool x64)
 {
+    return wine_profile_text(profile, program, workdir, x64, wine::GameSettings{}, trim(profile.arguments));
+}
+
+std::string wine_profile_text(const GameProfile &profile, const std::string &program, const std::string &workdir,
+                              bool x64, const wine::GameSettings &settings, const std::string &arguments)
+{
     // Prospero Win's [application] needs exactly these keys (unknown or missing ones are
-    // refused). Graphics stay Wine's choice (auto): DXVK or Zink come from the prefix.
+    // refused). Graphics stay Wine's choice (auto) unless wine.json picks one.
     std::string text = "; Akeno: " + ini_value(profile.title, kNameMax) + "\n[application]\nid = " + profile.id +
                        "\nname = " + ini_value(profile.title, kNameMax) + "\nexecutable = " + program +
                        "\nworking_directory = " + workdir + "\n";
-    if (!trim(profile.arguments).empty())
-        text += "arguments = " + trim(profile.arguments) + "\n";
+    if (!trim(arguments).empty())
+        text += "arguments = " + trim(arguments) + "\n";
     text += "prefix = default\nruntime = wine-wow64\narchitecture = " + std::string(x64 ? "pe64" : "pe32") +
-            "\ngraphics = auto\n\n[display]\ndesktop = 1920x1080\nscaling = fit\nshow_fps = false\n\n"
-            "[input]\nmode = xinput\n";
+            "\ngraphics = " + (settings.graphics.empty() ? std::string("auto") : settings.graphics) + "\n";
+    if (!settings.dll_overrides.empty())
+        text += "dll_overrides = " + settings.dll_overrides + "\n";
+    const std::string desktop = settings.width ? std::to_string(settings.width) + "x" + std::to_string(settings.height)
+                                               : std::string("1920x1080");
+    text += "\n[display]\ndesktop = " + desktop + "\n";
+    if (!settings.view.empty())
+        text += "view = " + settings.view + "\n";
+    text += "scaling = fit\nshow_fps = false\n\n[input]\nmode = xinput\n";
     return text;
 }
 
-bool prepare_wine_launch(const GameProfile &profile, WineLaunch &out, std::string &error, bool console)
+std::string wine_inf_path()
 {
+#ifdef AKENO_HOST
+    if (const char *forced = std::getenv("AKENO_ASSETS"); forced && *forced)
+        return fs::join(forced, "wine/wine.inf");
+#endif
+#ifdef AKENO_ASSET_DIR
+    return fs::join(AKENO_ASSET_DIR, "wine/wine.inf");
+#else
+    return "/app0/assets/wine/wine.inf";
+#endif
+}
+
+std::string sandbox_wine_prefix() { return "/download0/akeno/wine-prefix"; }
+
+bool lstat_refused(const std::string &path)
+{
+    struct stat st;
+    return ::lstat(path.c_str(), &st) != 0 && errno == EPERM;
+}
+
+bool ensure_wine_prefix(const std::string &prefix, const std::string &runtime, bool placeholders,
+                        const wine::PrefixProgress &progress, std::string &error)
+{
+    if (wine_prefix_ready(prefix))
+        return true;
+    wine::PrefixOptions options;
+    options.runtime = runtime;
+    options.inf = wine_inf_path();
+    options.prefix = prefix;
+    options.placeholders = placeholders;
+    options.cpus = std::max(1u, std::min(13u, std::thread::hardware_concurrency()));
+    wine::PrefixReport report;
+    platform::log("[wine] making prefix %s (%s)", prefix.c_str(), placeholders ? "placeholders" : "copies");
+    if (!wine::build_prefix(options, progress, error, &report))
+    {
+        platform::log("[wine] prefix failed: %s", error.c_str());
+        return false;
+    }
+    platform::log("[wine] prefix ready: %zu modules, %zu registered, %zu manifests, %zu keys, %llu bytes, %zu notes",
+                  report.modules, report.registered, report.manifests, report.keys,
+                  static_cast<unsigned long long>(report.bytes), report.notes.size());
+    for (const std::string &note : report.notes)
+        platform::log("[wine]   %s", note.c_str());
+    return true;
+}
+
+std::string wine_dependency_file(const wine::Dependency &dependency)
+{
+    return fs::join(fs::join(components_root(), "wine-deps"), dependency.file);
+}
+
+std::string find_windows_setup(const std::string &folder)
+{
+    std::string best;
+    std::uint64_t best_size = 0;
+    for (const fs::Entry &entry : fs::list(folder))
+    {
+        if (entry.directory || !wine::looks_like_setup_name(entry.name))
+            continue;
+        const std::string path = fs::join(folder, entry.name);
+        const std::uint64_t size = fs::file_size(path).value_or(0);
+        if (wine::detect_setup(path).kind != wine::SetupKind::None && size > best_size)
+        {
+            best = path;
+            best_size = size;
+        }
+    }
+    return best;
+}
+
+namespace
+{
+
+constexpr const char *kInstalledDir = "_installed"; // where a silent installer puts the game
+
+// <prefix>/akeno-deps/<id>: a dependency's installer has been started in this prefix.
+std::string dependency_marker(const std::string &prefix, const std::string &id)
+{
+    return fs::join(fs::join(prefix, "akeno-deps"), id);
+}
+
+} // namespace
+
+bool prepare_wine_launch(const GameProfile &profile_in, WineLaunch &out, std::string &error, bool console)
+{
+    GameProfile profile = profile_in;
     WineLaunch launch;
     // The console runs Wine's PS5 side from the shared component.
     const auto component = console ? installed_component("wine") : std::nullopt;
@@ -144,58 +249,159 @@ bool prepare_wine_launch(const GameProfile &profile, WineLaunch &out, std::strin
             return false;
         }
     }
-    // The program: the profile's, else the folder's main program (profiles from older builds).
+    wine::GameSettings settings;
+    if (!wine::read_game_settings(profile.id, settings, error))
+        return false;
+    // The program: the profile's, else the folder's main program (profiles from older builds),
+    // else what a silent installer put into <game>/_installed.
     std::string program = profile.program;
+    const std::string installed = fs::join(profile.folder, kInstalledDir);
     if (program.empty())
-        if (const WindowsProgram found = find_windows_program(profile.folder); !found.path.empty())
-            program = found.path.substr(profile.folder.size() + 1);
-    launch.program_host = program.empty() ? std::string() : fs::join(profile.folder, program);
+        for (const std::string &where : {profile.folder, installed})
+            if (const WindowsProgram found = find_windows_program(where); !found.path.empty())
+            {
+                program = found.path.substr(profile.folder.size() + 1);
+                if (where == installed)
+                {
+                    // remember it, so the installer is not offered again
+                    profile.program = program;
+                    write_profile(profile);
+                    platform::log("[wine] %s: installed program %s", profile.id.c_str(), program.c_str());
+                }
+                break;
+            }
+    std::string setup_path;
+    if (program.empty())
+        setup_path = find_windows_setup(profile.folder);
+    launch.program_host = !program.empty() ? fs::join(profile.folder, program) : setup_path;
     const Detection detection = launch.program_host.empty() ? Detection{} : detect_game(launch.program_host);
-    if (detection.runtime != "windows")
+    if (detection.runtime != "windows" && setup_path.empty())
     {
         error = "Im Spielordner wurde kein Windows-Programm gefunden: " + profile.folder;
         return false;
     }
     // Prospero Win's profile parser takes only .exe programs (pw_app_profile.c at v0.3.0).
-    if (!ends_with(lower(launch.program_host), ".exe"))
+    if (setup_path.empty() && !ends_with(lower(launch.program_host), ".exe"))
     {
         error = "Nur .exe-Programme lassen sich starten: " + fs::leaf(launch.program_host);
         return false;
     }
     launch.x64 = detection.engine == "windows-x64";
-    launch.workdir = profile.workdir.empty() ? fs::parent(launch.program_host) : fs::join(profile.folder, profile.workdir);
+    launch.workdir = profile.workdir.empty() || !setup_path.empty() ? fs::parent(launch.program_host)
+                                                                    : fs::join(profile.folder, profile.workdir);
     launch.program = wine_dos_path(launch.program_host);
-    const std::string workdir = wine_dos_path(launch.workdir);
+    std::string workdir = wine_dos_path(launch.workdir);
     if (launch.program.empty() || workdir.empty())
     {
         error = "Der Pfad des Programms ist für Windows zu lang oder enthält ungültige Zeichen: " + launch.program_host;
         return false;
     }
-    if (!split_wine_arguments(profile.arguments, launch.arguments))
+    std::string arguments = trim(profile.arguments);
+    if (!trim(settings.arguments).empty())
+        arguments += (arguments.empty() ? "" : " ") + trim(settings.arguments);
+
+    // The prefix: wine.json "own" -> the game's (placeholders: a few MB), else an existing own
+    // prefix (made on a PC), else the shared one. Akeno makes a missing one itself.
+    launch.prefix = game_wine_prefix(profile.id);
+    bool own = settings.own_prefix || wine_prefix_ready(launch.prefix);
+    if (!own)
+        launch.prefix = shared_wine_prefix();
+    if (console)
+    {
+        // /data visible without lstat() rights (see windows.md 2.): the prefix, and with it
+        // wineserver's socket folder, goes to the title's own /download0, which a title may
+        // always use. 512 MiB there: placeholders only.
+        bool placeholders = own;
+        if (lstat_refused(components_root()) || lstat_refused(fs::parent(launch.prefix)))
+        {
+            launch.prefix = own ? sandbox_wine_prefix() + "-" + profile.id : sandbox_wine_prefix();
+            launch.sandbox_prefix = true;
+            placeholders = true;
+            platform::log("[wine] lstat on /data refused (EPERM): prefix in %s", launch.prefix.c_str());
+        }
+        if (!ensure_wine_prefix(launch.prefix, launch.runtime, placeholders, {}, error))
+        {
+            error = "Das Wine-Präfix konnte nicht angelegt werden: " + error;
+            return false;
+        }
+        if (lstat_refused(profile.folder))
+            platform::log("[wine] warning: lstat on the game folder is refused (EPERM); Wine may not open its files");
+    }
+    // Per-program Windows version (HKCU\Software\Wine\AppDefaults\<exe>).
+    if (wine_prefix_ready(launch.prefix) && setup_path.empty())
+    {
+        std::string version_error;
+        if (!wine::set_app_windows_version(launch.prefix, fs::leaf(launch.program_host), settings.windows_version,
+                                           version_error))
+            platform::log("[wine] windows version not set: %s", version_error.c_str());
+    }
+
+    // A dependency from wine.json whose package is downloaded but not installed in this
+    // prefix runs first (msiexec in-process); the game starts on the next start.
+    if (setup_path.empty() && wine_prefix_ready(launch.prefix))
+        for (const std::string &id : settings.dependencies)
+        {
+            const wine::Dependency *dep = wine::dependency(id);
+            if (!dep || fs::exists(dependency_marker(launch.prefix, id)))
+                continue;
+            const std::string file = wine_dependency_file(*dep);
+            if (!fs::is_file(file))
+            {
+                platform::log("[wine] dependency %s not downloaded yet (%s)", id.c_str(), file.c_str());
+                continue;
+            }
+            const auto data = fs::read_file(file, 512u * 1024 * 1024);
+            if (!data || sha256_hex(*data) != dep->sha256)
+            {
+                error = std::string(dep->name) + ": Die Datei stimmt nicht mit der Prüfsumme von Wine überein";
+                fs::remove_tree(file);
+                return false;
+            }
+            fs::make_dirs(fs::join(launch.prefix, "akeno-deps"));
+            fs::write_atomic(dependency_marker(launch.prefix, id), std::string(dep->sha256) + "\n");
+            launch.setup = true;
+            launch.setup_note = std::string(dep->name) + " wird im Präfix installiert; danach startet das Spiel.";
+            launch.x64 = true;
+            launch.program = "C:\\windows\\system32\\msiexec.exe";
+            workdir = "C:\\windows\\system32";
+            arguments = "/i \"" + wine_dos_path(file) + "\" /qn";
+            break;
+        }
+    if (!setup_path.empty())
+    {
+        const std::string target = wine_dos_path(installed);
+        const wine::SetupInfo info = wine::detect_setup(setup_path, target, launch.program);
+        if (!info.runs_in_process)
+        {
+            error = fs::leaf(setup_path) + ": " + info.note;
+            return false;
+        }
+        fs::make_dirs(installed);
+        launch.setup = true;
+        launch.setup_note = info.name + "-Installer wird still ausgeführt (" + fs::leaf(setup_path) +
+                            "); danach startet das Spiel beim nächsten Mal direkt.";
+        arguments = info.arguments;
+        if (info.kind == wine::SetupKind::Msi)
+        {
+            launch.x64 = true;
+            launch.program = "C:\\windows\\system32\\msiexec.exe";
+        }
+    }
+    if (!split_wine_arguments(arguments, launch.arguments))
     {
         error = "Die Startparameter des Spiels sind ungültig (Anführungszeichen, höchstens 32 Wörter und 512 Zeichen)";
         return false;
     }
-    // The prefix: the game's own, else the shared one. Wine on the console cannot make one.
-    launch.prefix = game_wine_prefix(profile.id);
-    if (!wine_prefix_ready(launch.prefix))
-        launch.prefix = shared_wine_prefix();
-    if (console && !wine_prefix_ready(launch.prefix))
-    {
-        error = "Es gibt noch kein Wine-Präfix. Auf der PS5 kann Wine keines anlegen (wineboot läuft dort nicht). "
-                "Lege es auf dem PC mit den Werkzeugen von Prospero Win 0.3.0 an (tools/pw_install.py) und kopiere "
-                "es nach " + shared_wine_prefix() + " (oder ein vorhandenes /data/prospero-win/prefix dorthin).";
-        return false;
-    }
     // A Prospero Win profile beside the game replaces the generated one (prospero-win-profiles).
     const std::string custom = fs::join(library_dir(profile.id), "wine.profile");
-    if (const auto text = fs::is_file(custom) ? fs::read_file(custom, kProfileMax) : std::nullopt)
+    if (const auto text = !launch.setup && fs::is_file(custom) ? fs::read_file(custom, kProfileMax) : std::nullopt)
     {
         launch.profile_text = *text;
         launch.custom_profile = true;
     }
     else
-        launch.profile_text = wine_profile_text(profile, launch.program, workdir, launch.x64);
+        launch.profile_text = wine_profile_text(profile, launch.program, workdir, launch.x64,
+                                                launch.setup ? wine::GameSettings{} : settings, arguments);
     launch.logs = fs::join(library_dir(profile.id), "logs");
     launch.cache = fs::join(components_root(), "wine-cache");
     out = std::move(launch);
