@@ -13,7 +13,7 @@ mit seiner eigenen LÖVE-Laufzeit, ein Windows-Build braucht dafür kein Wine.
 | Erkennung: Ordner mit `main.lua`, `.love`, Windows-Build mit `love.dll` + `lua51.dll` (ZIP am Programmende), Version aus `conf.lua` | Implementiert · Unter Linux getestet | `make -C native engines-unit` (66 Prüfungen für alle Engines dieser Datei) |
 | Spielmodus-Backend (`native/src/play/love_backend.cpp`, Schalter `LOVE=1` / `AKENO_WITH_LOVE`) | Implementiert · Unter Linux getestet | `make -C native love-test`: eigenes Testspiel als Ordner, `.love` und fused `.exe` über `akeno --play`, Bild zurückgelesen (Pixel geprüft), Ergebnis über `love.filesystem.write` im Spielstandordner des Profils – alle drei **bestanden** (LÖVE 11.5, LuaJIT 2.1, llvmpipe) |
 | LuaJIT 2.1 für die PS5 (nur Interpreter) | **Für PS5 kompiliert** (statische Bibliothek, Test-ELF gelinkt, `check-module.py` ohne Befund) | `native/tools/love.sh ps5-luajit` |
-| LÖVE selbst für die PS5 | nicht begonnen | Abhängigkeiten fehlen noch (siehe unten) |
+| LÖVE selbst für die PS5 | Probe-Übersetzung: **304 von 328** C++-Dateien von LÖVE 11.5 übersetzen mit `ps5-c++` (`-fexceptions -frtti`, wie EasyRPG) gegen Akenos PS5-SDL2 und das PS5-LuaJIT; die 24 übrigen scheitern nur an fehlenden Headern der Abhängigkeiten (OpenAL 7, Ogg 4, zlib 3, FreeType 3, modplug 2, Vorbis 1, mpg123 1, enet-Include-Pfad 1) und 2 reinen Windows-Dateien. Nicht gelinkt | Probe am 29.11. (nicht als Skript eingecheckt) |
 | Auf PS5 gestartet / Gameplay verifiziert | – | – |
 
 Standard-Build: `LOVE=0` (Host) bzw. nicht im PS5-Build. Die Runtime erscheint als „Geplant“, bis
