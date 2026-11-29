@@ -487,6 +487,16 @@ static void test_runtime_detection()
     }
     fs::write_atomic(fs::join(dir, "rgss-rpgmakerxp/mkxp.json"), "{}");
     CHECK(detect_game(fs::join(dir, "rgss-rpgmakerxp")).engine_name == "RPG Maker XP (mkxp-z)");
+    // --- mkxp-z: a fan game's download ZIP holds the game folder (with Game.exe) one level down ---
+    {
+        const std::string zip = fs::join(dir, "fusion-download"), game = fs::join(zip, "InfiniteFusion");
+        fs::make_dirs(fs::join(game, "Data"));
+        fs::write_atomic(fs::join(game, "Game.exe"), std::string("MZ") + std::string(200, '\0'));
+        fs::write_atomic(fs::join(game, "Data/Scripts.rxdata"), "x");
+        fs::write_atomic(fs::join(game, "mkxp.json"), "{}");
+        const Detection d = detect_game(zip);
+        CHECK(d.runtime == "mkxpz" && d.root == game && d.engine_name == "RPG Maker XP (mkxp-z)");
+    }
     const Detection nes = detect_game(write("game.nes", std::string("NES\x1a", 4) + std::string(100, 0)));
     CHECK(nes.engine == "rom" && nes.runtime == "retro" && !nes.playable && !nes.advice.empty());
     CHECK(detect_game(write("mario.z64", std::string("\x80\x37\x12\x40", 4) + std::string(100, 0))).format ==

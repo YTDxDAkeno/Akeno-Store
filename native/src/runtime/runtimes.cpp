@@ -325,6 +325,24 @@ std::string rpgmaker_root(const std::string &path, int depth = 0)
     return {};
 }
 
+// --- RPG Maker XP/VX/VX Ace (mkxp-z): the folder with Game.rgss*a or Data/Scripts.r*data, up to three levels down ---
+std::string rgss_root(const std::string &path, int depth = 0)
+{
+    for (const char *name : {"Game.rgss3a", "Data/Scripts.rvdata2", "Game.rgss2a", "Data/Scripts.rvdata", "Game.rgssad",
+                             "Data/Scripts.rxdata"})
+        if (fs::is_file(fs::join(path, name)))
+            return path;
+    if (depth >= 3)
+        return {};
+    for (const fs::Entry &entry : fs::list(path))
+        if (entry.directory && entry.name[0] != '.' && entry.name != "__MACOSX" && entry.name != "Data" &&
+            entry.name != "Graphics" && entry.name != "Audio")
+            if (std::string found = rgss_root(fs::join(path, entry.name), depth + 1); !found.empty())
+                return found;
+    return {};
+}
+// --- end RPG Maker XP/VX/VX Ace
+
 Detection detect_file(const std::string &path)
 {
     const std::string name = lower(fs::leaf(path));
@@ -618,9 +636,11 @@ Detection detect_game(const std::string &path)
         d.root = root;
         return d;
     }
-    // RPG Maker XP / VX / VX Ace (RGSS 1-3): encrypted archive or Data/Scripts, next to Game.ini.
+    // RPG Maker XP / VX / VX Ace (RGSS 1-3): encrypted archive or Data/Scripts, next to Game.ini;
+    // also one to three levels down (download ZIPs of Pokémon fan games hold a game folder).
+    if (const std::string root = rgss_root(path); !root.empty())
     {
-        const auto has = [&](const char *name) { return fs::is_file(fs::join(path, name)); };
+        const auto has = [&](const char *name) { return fs::is_file(fs::join(root, name)); };
         const bool mkxpz = has("mkxp.json");
         const char *engine = nullptr, *name = nullptr, *evidence = nullptr;
         if (has("Game.rgss3a") || has("Data/Scripts.rvdata2"))
@@ -633,7 +653,7 @@ Detection detect_game(const std::string &path)
         {
             Detection d = match(engine, "mkxpz", (std::string(name) + "-Spiel").c_str(), evidence,
                                 mkxpz ? (std::string(name) + " (mkxp-z)").c_str() : name);
-            d.root = path;
+            d.root = root;
             return d;
         }
     }

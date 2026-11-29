@@ -384,9 +384,9 @@ EOF
     ps5_compile "$cxx" "${common[@]}" -std=c++17 -fexceptions -frtti "${mdefs[@]}" "${minc[@]}" -- "${list[@]}"
     ps5_compile "$cc" "${common[@]}" "${mdefs[@]}" "${minc[@]}" -- "$m/src/theoraplay/theoraplay.c" \
         "$m/src/display/libnsgif/libnsgif.c" "$m/src/display/libnsgif/lzw.c"
-    # Akeno's side inside the object: the libc redirects and the text-encoding stand-ins (uchardet/iconv)
+    # Akeno's side inside the object: text-encoding stand-ins (uchardet/iconv), name resolution stubs
     ps5_compile "$cc" -O2 -Wall -ffunction-sections -fdata-sections -I"$native/src/play/mkxpz/include" -- \
-        "$native/src/play/mkxpz/akeno_mkxpz_text.c"
+        "$native/src/play/mkxpz/akeno_mkxpz_text.c" "$native/src/play/mkxpz/akeno_mkxpz_net.c" "$native/src/play/mkxpz/akeno_mkxpz_tls.c"
 
     # -- one object: the compiled pieces, OpenAL, Ruby (+extensions), zlib; only the entry stays global
     local merged="$out/mkxpz-merged.o" lib="$out/libakeno-mkxpz.a"
