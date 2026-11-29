@@ -171,7 +171,6 @@ std::u16string unescape(const std::string &text, std::size_t &pos, char end)
             {
                 --pos;
                 const std::uint32_t cp = next_codepoint(text, pos);
-                out += to_u16(std::string(text, pos - 1, 0)); // keeps the API simple below
                 std::string tmp;
                 append_utf8(tmp, cp);
                 out += to_u16(tmp);

@@ -62,7 +62,7 @@ ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_C
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
-	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp \
+	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp src/play/wine_prefix.cpp \
 	src/play/rpgmaker.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
