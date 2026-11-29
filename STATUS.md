@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 28. November 2026, Version `01.004.000` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.005.000` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
@@ -18,6 +18,26 @@ im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an 
    erschienen (Foto des Nutzers). **Jede Installation scheiterte** mit `sceHttp 0x80431073` (Antwort-Header
    zu groß – GitHub-Weiterleitungen tragen lange Header). Behoben in `01.003.000`, auf der Konsole noch
    nicht bestätigt.
+
+## Stufen der Runtimes in `01.005.000`
+
+Stufen: **kompiliert** (Teil des PS5-Builds) · **Linux-getestet** (läuft auf dem Host mit echten
+Dateien) · **PS5-verifiziert** (auf der Konsole bestätigt). Nichts in dieser Tabelle ist PS5-verifiziert.
+
+| Runtime | Kompiliert (Standard-Build) | Linux-getestet | PS5-verifiziert | Fehlt bis spielbar |
+| --- | --- | --- | --- | --- |
+| RPG Maker 2000/2003 (EasyRPG 0.8.1.1) mit OGG/MP3, CJK-Codepages, RTP-Erkennung, DualSense, Speicherverwaltung | ✅ | ✅ | ⬜ | Konsolentest |
+| Windows x86/x64 (Wine aus Prospero Win v0.3.0, Komponente ~171 MB einmalig) | ✅ | ✅ (wine-check, Ladepfad) | ⬜ | Konsolentest; Prefix muss am PC erzeugt werden |
+| Linux-ELF (Loader + Linux-ABI aus PokeMMO Prospero), PokeMMO-Modul | ✅ | ✅ | ⬜ | Konsolentest; OpenGL für grafische Programme |
+| OpenGL (ps5-opengl v1.0.2 / Mesa 26.2) | nur `AKENO_GL=1` | ✅ (`--gl-test`) | ⬜ | Konsolentest, SDL-GL-Fenster |
+| RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | ⬜ | ✅ (Testspiel) | ⬜ | PS5-Build von Ruby/mkxp-z, SDL-GL |
+| Java (JVM im Akeno-Prozess, Komponente aus ProsperoCraft) | teilweise (ohne HotSpot) | ✅ (15/15 mit JDK 21) | ⬜ | HotSpot in Akenos eboot linken, java.home-Patch, Arc/LWJGL-Natives |
+| HTML5 (lokaler Offline-Spielserver) | ⬜ | ✅ (Server, Erkennung) | ⬜ | eigener WebKit-Build und Kiosk-Fenster |
+| Ren'Py, Godot, Unity, .NET, GameMaker | ⬜ | ⬜ | ⬜ | nur Recherche ([docs/runtimes/gl-engines.md](docs/runtimes/gl-engines.md)) |
+
+Der itch.io-Store (alle Feeds seitenweise, 20 Rubriken, Filter, Kompatibilitätsstufen, Kopplung per
+Handy) ist kompiliert und gegen die echten itch.io-Feeds auf dem Host getestet, nicht auf der PS5
+([docs/stores/itch.md](docs/stores/itch.md)).
 
 ## Native PS5-App (`native/`, `ps5/`)
 

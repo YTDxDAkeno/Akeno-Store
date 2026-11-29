@@ -1,16 +1,22 @@
 # Bekannte Einschränkungen
 
-- **Konsolentest von `01.004.000` offen.** Akeno startet auf der PS5 und lädt die Kataloge. Downloads,
-  der Spielmodus (Neustart mit `--play`), die eingebaute RPG-Maker-Runtime und die Kacheln pro Spiel
-  sind auf der Konsole unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
-- **Nur eine eingebaute Runtime.** Gespielt werden können native PS5-Titel und RPG-Maker-2000/2003-Spiele.
-  Windows, Linux, Java, HTML5, Godot, Unity, Ren'Py, .NET und ROMs sind geplant
-  ([docs/RUNTIME_RESEARCH.md](docs/RUNTIME_RESEARCH.md)) und werden bis dahin als „Nicht kompatibel"
-  angezeigt.
-- **RPG-Maker-Runtime:** Musik in MP3 und OGG wird noch nicht abgespielt (WAV und MIDI schon); Texte
-  werden nur als Windows-1252 gelesen (japanische Originale zeigen falsche Zeichen); RTP-abhängige Spiele
-  brauchen eine eigene RTP-Kopie in `/data/akeno/rtp`. Der Software-Renderer skaliert das
-  320×240-Bild hoch.
+- **Konsolentest von `01.005.000` offen.** Akeno startet auf der PS5 und lädt die Kataloge (bestätigt
+  mit `01.003.000`). Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
+  unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
+- **Windows-Runtime:** Das eboot liegt mit eingebautem Wine oberhalb von 4 GiB; ob der Hub so startet,
+  ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Der Wine-Prefix muss am PC erzeugt
+  werden (`wineboot` läuft nicht auf der Konsole). Prospero Wins Rechte-Helfer fehlt; Wine kann an den
+  Rechten unter `/data` scheitern.
+- **Spielbar sind nur** native PS5-Titel, RPG Maker 2000/2003 und – sobald auf der Konsole bestätigt –
+  Windows- und Linux-Programme ohne OpenGL. Java, HTML5, RPG Maker XP/VX/Ace, Godot, Unity, Ren'Py und
+  .NET sind „Geplant" (siehe [STATUS.md](STATUS.md)).
+- **RPG-Maker-Runtime:** Die Zeichensatz-Erkennung ist heuristisch (`[EasyRPG] Encoding=932` in
+  `RPG_RT.ini` erzwingt sie); die RTP muss selbst nach `/data/akeno/rtp/2000` bzw. `/2003` kopiert werden.
+- **itch.io-Store:** Keine offizielle Schnittstelle liefert den kompletten Katalog; Akeno blättert die
+  Feeds seitenweise. Ohne Konto keine echte Suche (Tag-Feeds als Ersatz). Bewertungen, Screenshots und
+  lange Beschreibungen liefert die API nicht. Größen/Versionen nur mit Konto. Preise ohne Währung. Nur
+  ZIP-Dateien installierbar. Die QR-Anmeldung (OAuth) braucht eine bei itch.io registrierte und
+  freigegebene Akeno-App und ist bis dahin aus; die Kopplung per Handy funktioniert ohne.
 - **itch.io:** Downloads brauchen den eigenen API-Schlüssel; mit einem echten Schlüssel ist der Ablauf
   noch nicht getestet. itch.io veröffentlicht keine SHA-256-Werte; geprüft wird die von itch.io genannte
   Größe.
@@ -21,8 +27,8 @@
   `sceAppInstUtilAppUnInstall` aus einem Loader-Worker auf; Akeno entfernt nur den Ordner. Die Kachel
   verschwindet, wenn ShadowMountPlus neu scannt.
 
-- **Start aus einer Kachel, während Akeno läuft:** Das System holt dann vermutlich nur Akeno in den
-  Vordergrund, statt das Spiel zu starten (nicht geprüft).
+- **Start aus einer Kachel, während Akeno läuft:** Der Payload beendet Akeno jetzt zuerst und übergibt
+  die Spiel-ID per Datei; auf der Konsole nicht geprüft.
 - **GOG, Epic** sind Entdecken-Einträge: ihre Spiele brauchen Akenos Windows-Runtime und ein Konto.
 - **Downloads** laufen nacheinander; Pausieren gibt es nicht (Abbrechen und erneut starten setzt nicht
   fort, nur ein unterbrochener Versuch innerhalb desselben Auftrags).

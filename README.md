@@ -28,7 +28,7 @@ Status nach Stufen: [STATUS.md](STATUS.md). Kurz: Akeno **startet auf der PS5** 
 unbestätigt. Was aus dem Master-Prompt umgesetzt ist und was fehlt:
 [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
-Neu in `01.004.000`: Spielmodus und die erste eingebaute Runtime (RPG Maker 2000/2003), itch.io-Downloads
+Neu in `01.005.000`: Windows- und Linux-Runtime, kompletter itch.io-Store, bessere RPG-Maker-Runtime (siehe [CHANGELOG.md](CHANGELOG.md)). Neu in `01.004.000`: Spielmodus und die erste eingebaute Runtime (RPG Maker 2000/2003), itch.io-Downloads
 über die offizielle API, Kacheln pro Spiel, keine Weiterleitungen an andere Apps.
 
 ## Schnellstart

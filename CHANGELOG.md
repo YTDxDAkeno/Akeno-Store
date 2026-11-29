@@ -1,5 +1,30 @@
 # Änderungen
 
+## 01.005.000 – Universal-Runtime-Update
+
+Alle Teile sind kompiliert und unter Linux getestet; **nichts davon ist auf der PS5 bestätigt.**
+
+- **Windows-Runtime:** Wine aus Prospero Win v0.3.0 läuft im Akeno-Titel selbst (kein MihawkOS, keine
+  fremde Oberfläche). Die rund 171 MB große Komponente wird beim ersten Windows-Spiel einmalig aus dem
+  signierten ProsperoStore-Eintrag geladen (SHA-256 geprüft) und von allen Spielen geteilt. Windows-Spiele
+  lassen sich importieren; Akeno wählt das Hauptprogramm (Unity, GameMaker, …) selbst.
+- **Linux-Runtime:** ELF-Loader und Linux-ABI aus PokeMMO Prospero; Akeno prüft Format und benötigte
+  Bibliotheken vor Installation und Start. PokeMMO-Modul: offizieller Client, Prüfung der eigenen ROMs.
+- **itch.io-Store:** kompletter Store im Store-Tab – Beliebt, Neu, Top, Kostenlos, Bezahlt, Angebote,
+  Genres, Dating-Sims, Visual Novels, Fan-Projekte, „Meine Spiele", 18+ nur mit Jugendschutz-Einstellung;
+  Filter nach Plattform, Engine, Preis und Akeno-Kompatibilität; Seiten werden beim Blättern nachgeladen,
+  Antworten zwischengespeichert, Limits (HTTP 429) mit Wartezeit beachtet. Kaufprüfung über die eigenen
+  Schlüssel. Kopplung per Handy (QR-Code + PIN im Heimnetz) ohne manuell erzeugten API-Schlüssel.
+- **RPG Maker 2000/2003:** OGG- und MP3-Musik mit Resampler, japanische/koreanische/chinesische und
+  weitere Codepages, RTP-Erkennung (`/data/akeno/rtp/2000`, `/2003`), DualSense-Belegung,
+  Spielstände sichern/löschen, ganzzahlige Skalierung.
+- **Hauptmenü-Kacheln:** läuft Akeno bereits, beendet der Start-Payload es zuerst und übergibt die
+  Spiel-ID zusätzlich über `/data/akeno/launch/next.txt`.
+- **Eigene ROMs/ISOs:** Akeno liest Header (N64, GBA, NDS, GameCube/Wii, PS1/PS2-Seriennummer) und
+  schlägt passende native Ports oder Recompilations vor.
+- **Grundlagen, noch nicht im Standard-Build:** OpenGL (ps5-opengl, `AKENO_GL=1`), mkxp-z für RPG Maker
+  XP/VX/Ace (Host), Java-JVM im Akeno-Prozess (Host), HTML5-Offline-Spielserver (Host).
+
 ## 01.004.000 – Architekturkorrektur: Spiele laufen in Akeno selbst
 
 - **Keine Weiterleitungen mehr:** Spielen über Parallax Browser, ProsperoWeb, MihawkOS, RetroArch oder
