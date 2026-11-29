@@ -660,6 +660,12 @@ void App::play(const GameProfile &profile)
         toast("Nicht spielbar", "Die Akeno-Runtime " + runtime_name(profile.runtime) + " fehlt in diesem Build", true);
         return;
     }
+    if (!runtime_switch_state(profile.runtime).empty()) // --- runtime guard: switched off under Runtimes
+    {
+        toast("Runtime ausgeschaltet", runtime_name(profile.runtime) + ": " + runtime_switch_state(profile.runtime) +
+                                           " – unter Runtimes wieder einschalten", true);
+        return;
+    }
     if (!ensure_components(profile.runtime))
         return; // the runtime's files are being installed; Play works once they are
     // Akeno restarts its own title in play mode; the game runs inside Akeno, full screen.
