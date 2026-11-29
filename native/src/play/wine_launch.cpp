@@ -139,7 +139,10 @@ std::string wine_profile_text(const GameProfile &profile, const std::string &pro
     text += "\n[display]\ndesktop = " + desktop + "\n";
     if (!settings.view.empty())
         text += "view = " + settings.view + "\n";
-    text += "scaling = fit\nshow_fps = false\n\n[input]\nmode = xinput\n";
+    text += "scaling = fit\nshow_fps = false\n\n[input]\nmode = " +
+            (settings.input.empty() ? std::string("xinput") : settings.input) + "\n";
+    if (!settings.input_preset.empty())
+        text += "preset = " + settings.input_preset + "\n";
     return text;
 }
 

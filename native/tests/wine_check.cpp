@@ -83,6 +83,10 @@ int main()
     CHECK(std::strcmp(game.app.dll_overrides, "d3d9=n,b;dinput8=b") == 0 && game.app.graphics == PW_APP_GRAPHICS_ZINK);
     CHECK(game.display.width == 1280 && game.display.height == 720 && game.display.view == PW_GAME_VIEW_DESKTOP);
     CHECK(std::strcmp(game.app.arguments, "-windowed -lang de") == 0);
+    settings.input = "keyboard";
+    settings.input_preset = "dinput-pad";
+    CHECK(parse(play::wine_profile_text(profile, exe, dir, true, settings, ""), game));
+    CHECK(game.input.mode == PW_GAME_INPUT_KEYBOARD && std::strcmp(game.input.preset, "dinput-pad") == 0);
     for (const char *graphics : {"dxvk", "gdi"})
     {
         settings.graphics = graphics;

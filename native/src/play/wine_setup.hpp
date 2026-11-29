@@ -30,6 +30,11 @@ struct GameSettings
     std::string arguments;          // extra command line, after the profile's own arguments
     std::string graphics;           // "" = auto
     std::string view;               // "" = window
+    // "xinput" (default: DualSense as XInput controller 0) or "keyboard" (buttons as keys, for
+    // DirectInput-only games: Wine's dinput sees no pad on the console), with an optional
+    // preset from <data>/runtimes/wine-input/<preset>.input.
+    std::string input;
+    std::string input_preset;
     std::vector<std::string> dependencies;
 };
 

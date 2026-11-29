@@ -89,6 +89,20 @@ bool parse_game_settings(const std::string &text, GameSettings &out, std::string
         error = "wine.json: \"view\" ist window oder desktop";
         return false;
     }
+    s.input = root.str("input");
+    if (!s.input.empty() && s.input != "xinput" && s.input != "keyboard")
+    {
+        error = "wine.json: \"input\" ist xinput oder keyboard";
+        return false;
+    }
+    s.input_preset = root.str("input_preset");
+    if (s.input_preset.size() > 40 || !std::all_of(s.input_preset.begin(), s.input_preset.end(), [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        }))
+    {
+        error = "wine.json: \"input_preset\" nur a-z, 0-9, - und _";
+        return false;
+    }
     bool deps_ok = true;
     root["dependencies"].each([&](const json::Value &v) {
         const std::string id = v.str();
@@ -116,7 +130,8 @@ std::string game_settings_json(const GameSettings &s)
            ",\n  \"dll_overrides\": " + json::quote(s.dll_overrides) + ",\n  \"resolution\": " +
            json::quote(s.width ? std::to_string(s.width) + "x" + std::to_string(s.height) : "") +
            ",\n  \"arguments\": " + json::quote(s.arguments) + ",\n  \"graphics\": " + json::quote(s.graphics) +
-           ",\n  \"view\": " + json::quote(s.view) + ",\n  \"dependencies\": [" + deps + "]\n}\n";
+           ",\n  \"view\": " + json::quote(s.view) + ",\n  \"input\": " + json::quote(s.input) +
+           ",\n  \"input_preset\": " + json::quote(s.input_preset) + ",\n  \"dependencies\": [" + deps + "]\n}\n";
 }
 
 bool read_game_settings(const std::string &id, GameSettings &out, std::string &error)
