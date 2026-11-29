@@ -122,13 +122,25 @@ build_ps5_ruby() {
     fi
     # Extensions linked into the interpreter (no dlopen on the console): what RGSS scripts and
     # Pokémon Essentials use, the list tsukuru-player's build-ruby.sh (GPL-3.0-or-later) links.
-    local exts=zlib,stringio,strscan,date,json,monitor,digest,digest/md5,digest/sha1,digest/sha2,pathname,cgi/escape,rbconfig/sizeof,fcntl,etc
+    local exts=zlib,stringio,strscan,date,json,json/parser,json/generator,monitor,digest,digest/md5,digest/sha1,digest/sha2,pathname,cgi/escape,rbconfig/sizeof,fcntl,etc
+    # libc gaps (ps5_ruby_shims.c), also in LIBS: mkmf's link checks and the
+    # ruby program build-ext links at its end take libruby-static.a, which needs them.
+    "$cc" -O2 -Wall -ffunction-sections -fdata-sections -c "$native/src/play/mkxpz/ps5_ruby_shims.c" -o "$out/ps5_ruby_shims.o"
+    rm -f "$out/libakeno-ruby-shims.a" && llvm-ar-18 rcs "$out/libakeno-ruby-shims.a" "$out/ps5_ruby_shims.o"
+    # mkmf takes a link check as passed only when the output is executable; ps5-link writes the
+    # module without the x bit, so the compiler Ruby sees marks it.
+    cat >"$out/ps5-cc-x" <<EOF2
+#!/bin/sh
+"$cc" "\$@" || exit
+next=; for arg; do [ -n "\$next" ] && { [ -f "\$arg" ] && chmod +x "\$arg"; next=; }; [ "\$arg" = -o ] && next=1; done; exit 0
+EOF2
+    chmod +x "$out/ps5-cc-x"
     local b="$out/ruby-build" stamp
-    stamp="2 $exts $baseruby"
+    stamp="4 $exts $baseruby"
     [[ $(cat "$b/.akeno-config" 2>/dev/null) == "$stamp" ]] || rm -rf "$b"
     mkdir -p "$b"
     if [[ ! -f $b/Makefile ]]; then
-        (cd "$b" && CC="$cc" CXX="$repo/ps5/tools/ps5-c++" AR=llvm-ar-18 RANLIB=llvm-ranlib-18 \
+        (cd "$b" && CC="$out/ps5-cc-x" CXX="$repo/ps5/tools/ps5-c++" AR=llvm-ar-18 RANLIB=llvm-ranlib-18 \
             CFLAGS="-O2 -ffunction-sections -fdata-sections" \
             ac_cv_func_fork=no ac_cv_func_vfork=no ac_cv_func_daemon=no ac_cv_func_qsort_s=no \
             ac_cv_func_crypt=yes ac_cv_func_crypt_r=no ac_cv_func_dladdr=no rb_cv_binary_elf=no \
@@ -136,7 +148,7 @@ build_ps5_ruby() {
             "$out/src/ruby/configure" -q --host=x86_64-pc-freebsd13 --build=x86_64-pc-linux-gnu \
             --prefix="$out/prefix" --disable-shared --enable-static --disable-install-doc --disable-rubygems \
             --disable-jit-support --disable-dln --with-static-linked-ext --without-gmp --with-baseruby="$baseruby" \
-            --with-ext="$exts" --with-zlib-dir="$out/zlib" \
+            --with-ext="$exts" --with-zlib-dir="$out/zlib" LIBS="$out/libakeno-ruby-shims.a" \
             >"$out/ruby-configure.log" 2>&1) || { tail -30 "$out/ruby-configure.log"; exit 1; }
         echo "$stamp" >"$b/.akeno-config"
     fi
@@ -166,14 +178,12 @@ build_ps5_ruby() {
     llvm-ar-18 q "$full" "$b/ext/extinit.o"
     if [[ -f $b/enc/encinit.o ]]; then llvm-ar-18 q "$full" "$b/enc/encinit.o"; fi
     llvm-ar-18 s "$full"
-    # libc gaps (ps5_ruby_shims.c) and a link + module check of an embedding test program.
-    "$cc" -O2 -Wall -ffunction-sections -fdata-sections -c "$native/src/play/mkxpz/ps5_ruby_shims.c" -o "$out/ps5_ruby_shims.o"
-    rm -f "$out/libakeno-ruby-shims.a" && llvm-ar-18 rcs "$out/libakeno-ruby-shims.a" "$out/ps5_ruby_shims.o"
+    # Link + module check of an embedding test program.
     "$cc" -O2 "${inc[@]}" -c "$native/tests/mkxpz/ruby_ps5_link.c" -o "$out/ruby_ps5_link.o"
     "$repo/ps5/tools/ps5-link" "$out/ruby_ps5_link.o" "$out/libakeno-ruby-shims.a" "$full" "$out/zlib/lib/libz.a" \
         -o "$out/ruby_ps5_link.elf"
     python3 -I "$repo/ps5/tools/check-module.py" "$out/ruby_ps5_link.elf"
-    echo "Ruby (PS5): $full ($(llvm-ar-18 t "$full" | wc -l) objects, extensions: $(cd "$b/ext" && ls -d */ | tr -d / | tr '\n' ' '))"
+    echo "Ruby (PS5): $full ($(llvm-ar-18 t "$full" | wc -l) objects, extensions: $(cd "$b/ext" && find . -name "*.a" | sed "s,^./,,; s,/[^/]*$,," | sort | tr "\n" " "))"
 }
 
 case ${1:-} in
