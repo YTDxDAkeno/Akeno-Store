@@ -34,6 +34,7 @@ if [[ -f $prefix/lib/libSDL2.a && -f $stamp ]]; then
     exit 0
 fi
 source="$deps/src/SDL-$commit$variant"
+[[ -z $variant ]] || gl_flags+=" -I$source/src" # SDL_ps5g19.c includes "SDL_internal.h", "video/..."
 rm -rf "$source"
 if [[ -f $archive ]] && echo "$hash  $archive" | sha256sum --check --quiet 2>/dev/null ||
     { curl -fsSL -o "$archive.part" "https://github.com/ps5-payload-dev/SDL/archive/$commit.tar.gz" 2>/dev/null &&
