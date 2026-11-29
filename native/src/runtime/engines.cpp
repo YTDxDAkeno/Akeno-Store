@@ -410,6 +410,11 @@ std::string renpy_line(const RenpyVersion &version)
     return version.major >= 7 ? "renpy7" : "renpy6";
 }
 
+std::string renpy_engine(const RenpyVersion &version)
+{
+    return renpy_line(version) == "renpy8" ? "renpy8" : "renpy7";
+}
+
 // ---- Godot -------------------------------------------------------------------------------------
 
 std::optional<GodotPack> godot_pack(const std::string &file)

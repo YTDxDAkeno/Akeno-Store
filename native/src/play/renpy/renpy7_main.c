@@ -161,12 +161,21 @@ static void *watch_return(void *unused)
     return NULL;
 }
 
+static void absolute(const char *path, char *out, size_t size)
+{
+    char here[1024];
+    if (path[0] == '/' || !getcwd(here, sizeof(here)))
+        snprintf(out, size, "%s", path);
+    else
+        snprintf(out, size, "%s/%s", here, path);
+}
+
 int akeno_renpy7_main(const char *engine, const char *game, const char *saves, AkenoRenpy7Return should_return,
                       AkenoRenpy7Log log_fn)
 {
-    snprintf(engine_dir, sizeof(engine_dir), "%s", engine);
-    snprintf(game_dir, sizeof(game_dir), "%s", game);
-    snprintf(saves_dir, sizeof(saves_dir), "%s", saves);
+    absolute(engine, engine_dir, sizeof(engine_dir)); /* Ren'Py's thread changes into the game's folder */
+    absolute(game, game_dir, sizeof(game_dir));
+    absolute(saves, saves_dir, sizeof(saves_dir));
     want_return = should_return;
     log_line = log_fn;
     exit_status = 1;

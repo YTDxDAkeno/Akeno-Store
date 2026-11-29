@@ -119,7 +119,14 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
          RuntimeState::Planned},
         {"renpy", "Ren'Py / Python", "Visual Novels mit Ren'Py 8 (Python 3); Ren'Py 6/7 (Python 2.7) gesondert",
          "Ren'Py 8.5 (MIT) mit CPython 3.12 (PSF) und renpy.pygame (zlib/LGPL); braucht OpenGL über ps5-opengl",
-#ifdef AKENO_WITH_RENPY
+#if defined(AKENO_WITH_RENPY7) && defined(AKENO_HOST) && !defined(AKENO_WITH_RENPY)
+         "Ren'Py 7.8.7 (Python 2.7) für Ren'Py-6.99/7-Spiele: Testweg auf dem Linux-Host; Ren'Py 8 nicht in diesem Build",
+         RuntimeState::Integrated
+#elif defined(AKENO_WITH_RENPY7) && !defined(AKENO_WITH_RENPY)
+         "Ren'Py 7.8.7 (Python 2.7) für Ren'Py-6.99/7-Spiele, auf der PS5 noch nicht gestartet (braucht den GL-Build); "
+         "Ren'Py-8-Spiele noch nicht",
+         RuntimeState::Integrated
+#elif defined(AKENO_WITH_RENPY)
          "Nur auf dem Linux-Host (Testweg mit Ren'Pys Beispielspiel „The Question“); PS5: CPython und Ren'Py-Module "
          "noch nicht für die Konsole gebaut",
          RuntimeState::Integrated
@@ -284,12 +291,26 @@ Detection renpy_game(const std::string &folder)
         d.engine_name = d.engine_version.empty() ? "Ren'Py " + std::to_string(version->major)
                                                  : "Ren'Py " + d.engine_version;
         d.evidence = "game/*.rpa, " + version->evidence;
-        if (engines::renpy_line(*version) != "renpy8")
+        // --- Ren'Py 7 runtime: 6.99/7.x play with Ren'Py 7.8 (Python 2.7), 8.x with Ren'Py 8.5 ---
+        if (engines::renpy_engine(*version) == "renpy7")
         {
+#ifdef AKENO_WITH_RENPY7
+            d.note = d.engine_name + " läuft mit Python 2.7: Akeno spielt es mit Ren'Py 7.8.7 (CPython 2.7.18)";
+#else
             d.playable = false;
             d.advice = d.engine_name +
-                       " läuft mit Python 2.7; Akenos Ren'Py-Runtime ist Ren'Py 8 (Python 3). Eine Ren'Py-7-Laufzeit ist geplant";
+                       " läuft mit Python 2.7; die Ren'Py-7-Laufzeit (Ren'Py 7.8 mit CPython 2.7) ist in diesem Build "
+                       "nicht enthalten";
+#endif
         }
+#if defined(AKENO_WITH_RENPY7) && !defined(AKENO_WITH_RENPY)
+        else
+        {
+            d.playable = false;
+            d.advice = d.engine_name + " braucht Ren'Py 8 (Python 3); dieser Build enthält nur Ren'Py 7 (Python 2.7)";
+        }
+#endif
+        // --- end Ren'Py 7 runtime ---
     }
     return d;
 }

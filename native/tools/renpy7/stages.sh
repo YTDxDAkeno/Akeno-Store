@@ -204,7 +204,7 @@ build_host_binary() {
     log "host test binary"
     local l="$host/logs/binary.log" pylibs
     pylibs=$("$hostpy" -c "import sysconfig; v = sysconfig.get_config_var; print(' '.join([v('LOCALMODLIBS') or '', v('LIBS') or '', v('SYSLIBS') or '']))")
-    clang-18 -O1 -g -Wall -Wextra -isystem "$host/python/include/python2.7" -DAKENO_RENPY7_TEST_MAIN \
+    clang-18 -O1 -g -Wall -Wextra -isystem "$host/python/include/python2.7" $(pkg-config --cflags sdl2) -DAKENO_RENPY7_TEST_MAIN \
         "$native/src/play/renpy/renpy7_main.c" "$host/gen/inittab.c" "$host/libakeno-renpy7-modules.a" \
         "$host/python/lib/libpython2.7.a" $pylibs $(pkg-config --libs libffi) \
         $(pkg-config --libs $host_pc libavformat libavcodec libswscale libswresample libavutil) -lGL -lpthread -lm -ldl \

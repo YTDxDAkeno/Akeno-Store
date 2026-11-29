@@ -95,7 +95,7 @@ os.environ["HOME"] = saves  # MultiPersistent data (~/.renpy) stays with the sav
 # of old 6.99 games may name.
 os.environ.setdefault("RENPY_RENDERER", "gl2")
 # AKENO_RENPY_COMMAND: a Ren'Py command instead of the game (e.g. "compile" or "test <case>" for the host checks)
-sys.argv = [os.path.join(engine, "renpy.py"), game, "--savedir", saves] + \
+sys.argv = [os.path.join(engine, "renpy.py"), "--savedir", saves, game] + \
     os.environ.get("AKENO_RENPY_COMMAND", "").split()
 print("Ren'Py 7 starting: engine %s, game %s, saves %s" % (engine, game, saves))
 status = 0

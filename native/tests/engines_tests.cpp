@@ -145,8 +145,12 @@ static void renpy_tests()
     put(fs::join(r7, "renpy/__init__.py"), "import sys\nversion_tuple = (7, 3, 5, vc_version)\n");
     put(fs::join(r7, "lib/linux-x86_64/python"), "");
     d = detect_game(r7);
-    CHECK(d.engine == "renpy" && d.engine_version == "7.3.5" && !d.playable);
-    CHECK(d.advice.find("Python 2.7") != std::string::npos);
+    CHECK(d.engine == "renpy" && d.engine_version == "7.3.5");
+#ifndef AKENO_WITH_RENPY7
+    CHECK(!d.playable && d.advice.find("Python 2.7") != std::string::npos);
+#else
+    CHECK(d.playable && d.note.find("Python 2.7") != std::string::npos);
+#endif
     v = engines::renpy_version(r7);
     CHECK(v && !v->python3 && engines::renpy_line(*v) == "renpy7");
 
@@ -165,6 +169,30 @@ static void renpy_tests()
     put(fs::join(r6, "renpy/__init__.py"), "version_tuple = (6, 99, 14, vc_version)\n");
     v = engines::renpy_version(r6);
     CHECK(v && v->major == 6 && v->minor == 99 && engines::renpy_line(*v) == "renpy6");
+
+    // --- Ren'Py 7 runtime: version selection (6.99/7.x -> Ren'Py 7 on Python 2.7, 8.x -> Ren'Py 8) ---
+    CHECK(engines::renpy_engine(*v) == "renpy7");
+    CHECK(engines::renpy_engine(*engines::renpy_version(r7)) == "renpy7");
+    CHECK(engines::renpy_engine(*engines::renpy_version(r8)) == "renpy8");
+    CHECK(engines::renpy_engine(*engines::renpy_version(rlib)) == "renpy8");
+    // The layout of Doki Doki Literature Club 1.1.1 (Ren'Py 6.99.12): vc_version.py holds only a number.
+    const std::string ddlc = make_dir("renpy-ddlc");
+    put(fs::join(ddlc, "game/scripts.rpa"), "RPA-3.0 ");
+    put(fs::join(ddlc, "renpy/vc_version.py"), "vc_version = 4372\n");
+    put(fs::join(ddlc, "renpy/__init__.py"), "import sys\nversion_tuple = (6, 99, 12, vc_version)\n");
+    put(fs::join(ddlc, "lib/linux-x86_64/python"), "");
+    put(fs::join(ddlc, "lib/windows-i686/python.exe"), "");
+    v = engines::renpy_version(ddlc);
+    CHECK(v && v->major == 6 && v->minor == 99 && v->patch == 12 && !v->python3);
+    CHECK(v && engines::renpy_engine(*v) == "renpy7");
+    d = detect_game(ddlc);
+    CHECK(d.engine == "renpy" && d.engine_version == "6.99.12");
+#ifdef AKENO_WITH_RENPY7
+    CHECK(d.playable);
+#else
+    CHECK(!d.playable && d.advice.find("Python 2.7") != std::string::npos);
+#endif
+    // --- end Ren'Py 7 runtime ---
 }
 
 static void godot_tests()

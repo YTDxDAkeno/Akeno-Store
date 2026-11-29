@@ -48,6 +48,9 @@ struct RenpyVersion
 std::optional<RenpyVersion> renpy_version(const std::string &folder);
 // "renpy8" (Python 3), "renpy7" (Python 2.7) or "renpy6": the runtime line a game needs.
 std::string renpy_line(const RenpyVersion &version);
+// The engine Akeno plays the game with: "renpy8" (Ren'Py 8.5 on CPython 3.12) for Ren'Py 8, "renpy7" (Ren'Py 7.8 on
+// CPython 2.7) for Ren'Py 6 and 7 (Ren'Py 7 keeps 6.99 scripts working through config.script_version).
+std::string renpy_engine(const RenpyVersion &version);
 
 // ---- Godot -----------------------------------------------------------------------------------
 struct GodotPack
