@@ -63,10 +63,23 @@ if [[ $gl == 1 ]]; then
     wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
 fi
 # ---- end GL foundation
+# ---- Java (native/tools/java.sh): AKENO_JAVA=1 links HotSpot and the core JDK natives of the
+# OpenJDK 25 PS5 port (GPL-2.0 with Classpath Exception) into the eboot. Off by default: linked,
+# but never started on a console. The class library is the "jvm" component.
+java=${AKENO_JAVA:-0}
+java_flags=()
+java_link=0
+if [[ $java == 1 ]]; then
+    [[ -f $src/build/java/ps5/lib/libakeno-jvm.a ]] || bash "$src/tools/java.sh" all | sed 's/^/    /'
+    runtime_libs+=("$src/build/java/ps5/lib/libakeno-jvm.a" "$src/build/java/ps5/lib/libakeno-jdk.a")
+    java_flags=(-DAKENO_WITH_JAVA=1 -DAKENO_JAVA_EMBEDDED=1 -I"$src/build/java/ps5/include")
+    java_link=1
+fi
+# ---- end Java
 
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine gl=$gl"
+stamp="wine=$wine gl=$gl java=$java"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -85,7 +98,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} ${java_flags[@]+"${java_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -106,7 +119,7 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 
 echo "==> [4/6] Linking and signing eboot.bin"
 # With Wine the image goes above 4 GiB, as Prospero Win's title does (32-bit programs load low).
-PS5_LINK_HIGH=$wine PS5_LINK_STUBS="$wine_stubs" \
+PS5_LINK_HIGH=$wine PS5_LINK_JVM=$java_link PS5_LINK_STUBS="$wine_stubs" \
     "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "$prefix/lib/libSDL2.a" -o "$build/eboot.elf"
 mkdir -p "$build/tile"
 "$root/tools/ps5-cc" -std=gnu11 -O2 -c "$root/tile/main.c" -o "$build/tile/main.o"
@@ -165,6 +178,14 @@ if [[ $wine == 1 ]]; then
     cp "$src/build/wine/src/prospero-win/LICENSE" "$app/licenses/Prospero-Win-LGPL-2.1.txt"
     cp "$src/build/wine/src/prospero-win/LICENSING.md" "$app/licenses/Prospero-Win-LICENSING.md"
 fi
+# --- Java --- GPL-2.0 with Classpath Exception: licence texts plus the source pins (written offer:
+# the patched source is the pinned FreeBSD OpenJDK + the port's and Akeno's patches, java.sh).
+if [[ $java == 1 ]]; then
+    mkdir -p "$app/licenses/openjdk"
+    cp "$src/build/java/ps5/"{LICENSE,ASSEMBLY_EXCEPTION,ADDITIONAL_LICENSE_INFO,EMBEDDED-RUNTIME-NOTICES.md,SOURCES} \
+        "$app/licenses/openjdk/"
+fi
+# --- end Java ---
 chmod -R 0777 "$app"
 "$tool" self --inspect --file "$app/eboot.bin" | sed 's/^/    /'
 "$tool" self --inspect --file "$app/sce_module/libc.prx" | grep -E "integrity" | sed 's/^/    libc.prx /'

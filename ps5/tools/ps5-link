@@ -76,6 +76,25 @@ if [[ ${PS5_LINK_HIGH:-0} == 1 ]]; then
     layout="$work/ps5-high.ld"
     layout_dirs=(-L "$work")
 fi
+# --- Java ---
+# PS5_LINK_JVM=1 (ps5/build.sh AKENO_JAVA=1): the embedded JVM's staged constructors
+# (.data.rel.ro.jvm_init_array.*, native/tools/java.sh) between __jvm_init_array_start/_end,
+# as ps5-java25-homebrew's package_java_lts_probe.py lays them out; Akeno runs them on demand.
+if [[ ${PS5_LINK_JVM:-0} == 1 ]]; then
+    pie="$native/tooling/native/ps5-pie.ld"
+    [[ ${PS5_LINK_HIGH:-0} != 1 ]] || pie="$work/ps5-pie-high.ld"
+    awk '/^        \*\(\.data\.rel\.ro \.data\.rel\.ro\.\*\)$/ && !done {
+        print "        PROVIDE_HIDDEN(__jvm_init_array_start = .);"
+        print "        KEEP(*(SORT_BY_INIT_PRIORITY(.data.rel.ro.jvm_init_array.*)))"
+        print "        KEEP(*(.data.rel.ro.jvm_init_array))"
+        print "        PROVIDE_HIDDEN(__jvm_init_array_end = .);"
+        done = 1 } { print }' "$pie" >"$work/ps5-pie-jvm.ld"
+    grep -q __jvm_init_array_end "$work/ps5-pie-jvm.ld" || { echo "ps5-link: no JVM constructor layout" >&2; exit 1; }
+    sed "s/ps5-pie[-a-z]*\\.ld/ps5-pie-jvm.ld/" "$layout" >"$work/ps5-jvm.ld"
+    layout="$work/ps5-jvm.ld"
+    layout_dirs=(-L "$work")
+fi
+# --- end Java ---
 
 for source in ${sources[@]+"${sources[@]}"}; do
     object="$work/${#objects[@]}.o"

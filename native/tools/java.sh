@@ -143,7 +143,7 @@ archive() {
     mkdir -p "$out/include"
     cp "$b/support/modules_include/java.base/jni.h" "$b/support/modules_include/java.base/freebsd/jni_md.h" "$out/include/"
     cp "$port/Development/java25/EMBEDDED-RUNTIME-NOTICES.md" "$jdk/LICENSE" "$jdk/ASSEMBLY_EXCEPTION" \
-        "$jdk/ADDITIONAL_LICENSE_INFO" "$out/" 2>/dev/null || true
+        "$jdk/ADDITIONAL_LICENSE_INFO" "$out/"
     printf 'port %s\nopenjdk %s\n' "$port_commit" "$jdk_commit" >"$out/SOURCES"
     ls -l "$out/lib"
 }
