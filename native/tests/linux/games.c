@@ -35,7 +35,7 @@ int main(void) {
     check(fabs(strtod("3.25e2", NULL) - 325.0) < 1e-9 && strncasecmp("SuperTux", "supertuxkart", 8) == 0 && strcasestr("OpenTTD", "ttd"),
           "strtod, strncasecmp, strcasestr");
     char word[6];
-    check(strlcpy(word, "Neverball", sizeof word) == 9 && !strcmp(word, "Neve"), "strlcpy truncates");
+    check(strlcpy(word, "Neverball", sizeof word) == 9 && !strcmp(word, "Never"), "strlcpy truncates");
     wchar_t wide[16];
     check(mbstowcs(wide, "Akeno", 16) == 5 && wcsncmp(wide, L"Akeno", 5) == 0 && wcsstr(wide, L"ken"), "mbstowcs, wcsncmp, wcsstr");
 
