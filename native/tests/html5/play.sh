@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-akeno=$1
+akeno=$(readlink -f "$1")
 work=$2
 rm -rf "$work"
 mkdir -p "$work/data/library/breakout"
@@ -17,6 +17,6 @@ EOF
 cd "$work"
 AKENO_DATA_DIR="$work/data" AKENO_HTML5_FRAMES=${FRAMES:-90} AKENO_HTML5_SHOT="$work/shot.png" \
     AKENO_HTML5_KEYS="40:ArrowRight+,70:ArrowRight-" SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy} \
-    timeout 60 xvfb-run -a -s "-screen 0 1280x720x24" "$akeno" --play=breakout 2>&1 | grep -E "\[html5\]|\[play\]" || true
+    timeout 60 xvfb-run -a -s "-screen 0 1280x720x24" "$akeno" --play=breakout 2>&1 | tail -20 || true
 test -s "$work/shot.png"
 echo "screenshot: $work/shot.png"
