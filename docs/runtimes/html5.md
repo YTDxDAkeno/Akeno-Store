@@ -177,8 +177,9 @@ oder das Akeno-Menü, danach zurück in den Hub wie bei den anderen Runtimes.
   gedrückt, Bildschirmfoto nach 90 Bildern: Ziegel, Text „Score: 0 / Lives: 3“ in Inter, Ball, der
   Schläger ist an den rechten Rand gefahren, grauer Canvas-Hintergrund (#eee aus dem CSS).
 - PS5: QuickJS und alle Dateien unter `native/src/play/html5/` mit `ps5/tools/ps5-cc`/`ps5-c++`
-  übersetzt; ganzer Titel mit `AKENO_HTML5=1 bash ps5/build.sh` siehe Abschlussbericht des Agenten
-  bzw. STATUS.md.
+  übersetzt; ganzer Titel mit `AKENO_HTML5=1 bash ps5/build.sh` gebaut, gelinkt, signiert,
+  `check-module.py` ohne Befund (ZIP 5 597 229 Bytes, Lizenz `licenses/QuickJS-ng-MIT.txt`).
+  Nicht auf einer Konsole gestartet.
 
 ## 6. Nächste Stufen
 
