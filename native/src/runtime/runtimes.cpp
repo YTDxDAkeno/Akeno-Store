@@ -36,9 +36,12 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
         // ---- RPG Maker XP/VX/VX Ace (mkxp-z, native/tools/mkxpz.sh)
         {"mkxpz", "RPG Maker XP/VX/VX Ace", "Spiele aus RPG Maker XP, VX und VX Ace (RGSS 1–3), Pokémon-Essentials-Spiele",
          "mkxp-z 2.4.2 (GPL-2.0-or-later) mit Ruby 3.1.3 (BSD-2-Clause/Ruby), braucht OpenGL über ps5-opengl",
-#ifdef AKENO_WITH_MKXPZ
-         "Nur auf dem Linux-Host (Testweg, kompiliert und mit eigenem Testspiel geprüft); PS5: OpenGL-Grundlage "
-         "kompiliert, mkxp-z für die Konsole noch nicht gebaut. Das RTP als eigene Kopie nach <Daten>/rtp/xp, vx, vxace",
+#if defined(AKENO_WITH_MKXPZ) && defined(AKENO_HOST)
+         "Linux-Host (Testweg, mit eigenem Testspiel geprüft). Das RTP als eigene Kopie nach <Daten>/rtp/xp, vx, vxace",
+         RuntimeState::Integrated
+#elif defined(AKENO_WITH_MKXPZ)
+         "In Akeno eingebaut, auf der PS5 ungetestet: mkxp-z mit Ruby 3.1 über ps5-opengl. Jeder Startschritt steht "
+         "in akeno.log ([mkxp-z] stage). Das RTP als eigene Kopie nach /data/akeno/rtp/xp, vx, vxace",
          RuntimeState::Integrated
 #else
          "Geplant: PS5-Build von Ruby und mkxp-z auf der OpenGL-Grundlage (ps5-opengl) steht aus",
