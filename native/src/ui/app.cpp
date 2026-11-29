@@ -8,6 +8,7 @@
 #include "platform/platform.hpp"
 #include "play/components.hpp"
 #include "play/play.hpp"
+#include "play/tiles.hpp" // --- tiles
 #include "runtime/launch.hpp"
 
 #include "qrcodegen.h"
@@ -242,6 +243,7 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
     itch_init(); // itch.io store (ui/store_itch.cpp)
     catalog_->refresh();
     sync_data();
+    guard_startup(); // --- runtime guard (app_tiles.cpp): notice after a crashed play session
 }
 
 App::~App()
@@ -696,10 +698,19 @@ void App::add_shortcut(const GameProfile &profile)
     spec.name = profile.title;
     spec.target = kAkenoTitleId;
     spec.arguments = {"--play=" + profile.id};
-    const std::string cover = images_->cached_file(profile.cover);
-    if (!cover.empty())
-        if (const auto data = fs::read_file(cover, 16 * 1024 * 1024))
-            decode_image(*data, 1024, 1024, spec.icon);
+    // --- tiles: one tile per game; its icon is the game's store cover (app_tiles.cpp)
+    {
+        std::vector<std::string> paths;
+        for (const auto &root : roots_)
+            paths.push_back(root.path);
+        if (const auto existing = tiles::tiles_for_game(paths, profile.id); !existing.empty())
+        {
+            toast("Kachel gibt es schon", profile.title + " hat die Kachel " + fs::leaf(existing.front()));
+            return;
+        }
+    }
+    shortcut_icon(profile, spec.icon);
+    // --- end tiles
     if (spec.icon.width == 0)
         if (const auto data = fs::read_file(platform::is_console() ? "/app0/sce_sys/icon0.png"
                                                                     : fs::join(asset_dir_, "../../ps5/sce_sys/icon0.png"),
@@ -1103,29 +1114,7 @@ void App::local_menu(const LocalGame &game)
         // An own dump: offer the native port or recompilation that takes this original.
         if (!d.game_title.empty() || !d.game_id.empty())
             text += "\nIm Header: " + d.game_title + (d.game_id.empty() ? "" : " (" + d.game_id + ")");
-        std::vector<std::size_t> candidates;
-        std::vector<std::string> texts;
-        for (std::size_t i = 0; i < games_.size(); ++i)
-        {
-            const Game &g = games_[i];
-            if (g.access != Access::Install || g.runtime != "native")
-                continue;
-            candidates.push_back(i);
-            texts.push_back(lower(g.title + " " + g.needs + " " + g.description));
-        }
-        const auto ports = match_ports(d, texts);
-        for (std::size_t k = 0; k < ports.size() && k < 3; ++k)
-        {
-            const int index = static_cast<int>(candidates[ports[k].index]);
-            const Game &port = games_[static_cast<std::size_t>(index)];
-            text += "\nPassender PS5-Port: " + port.title + (port.needs.empty() ? "" : " – benötigt: " + port.needs);
-            items.push_back({(installed_for(port) ? "Port öffnen: " : "Port ansehen: ") + port.title,
-                             [this, index] { open_detail(index); }});
-        }
-        if (ports.empty())
-            text += "\nKein passender Port im Katalog. " + d.advice;
-        else
-            text += "\nDer Port liest dein Original selbst ein; wohin es gehört, steht in seiner Beschreibung.";
+        dump_port_items(game, text, items); // --- recomp (app_tiles.cpp): SHA-1/disc ID, import profile
     }
     else
         text += "\n" + (d.advice.empty() ? std::string("Für dieses Format ist keine Akeno-Runtime vorgesehen.") : d.advice);
@@ -1421,10 +1410,7 @@ void App::press_runtimes(Button button)
         in_tabs_ = true;
     else if (button == Button::Cross)
     {
-        const RuntimeInfo &info = akeno_runtimes()[static_cast<std::size_t>(runtime_focus_)];
-        open_menu(info.name,
-                  std::string(info.engines) + "\n\nGrundlage: " + info.basis + "\n\nStand: " + info.detail,
-                  {{"Schließen", [] {}}});
+        runtime_menu(akeno_runtimes()[static_cast<std::size_t>(runtime_focus_)]); // --- runtime guard
     }
 }
 
@@ -1458,7 +1444,7 @@ void App::press_downloads(Button button)
 void App::press_settings(Button button)
 {
     const int provider_rows = static_cast<int>(providers_.size());
-    const int count = 7 + provider_rows;
+    const int count = 8 + provider_rows; // --- tiles: row 7 is the automatic home-screen tile
     if (button == Button::Up)
     {
         if (settings_focus_ == 0)
@@ -1505,9 +1491,16 @@ void App::press_settings(Button button)
     }
     else if (settings_focus_ == 6)
         itch_menu();
+    else if (settings_focus_ == 7) // --- tiles
+    {
+        const bool on = !tiles::auto_tile();
+        tiles::set_auto_tile(on);
+        toast("Hauptmenü-Kacheln", on ? "Jedes neu installierte Bibliotheksspiel bekommt eine eigene Kachel"
+                                      : "Kacheln nur noch auf Wunsch (Spiel-Menü)");
+    }
     else
     {
-        ProviderStatus &p = providers_[static_cast<std::size_t>(settings_focus_ - 7)];
+        ProviderStatus &p = providers_[static_cast<std::size_t>(settings_focus_ - 8)];
         p.enabled = !p.enabled;
         catalog_->set_enabled(p.id, p.enabled);
         auto &disabled = settings_.disabled_providers;
@@ -1763,6 +1756,7 @@ void App::update(float dt)
             if (job.state == JobState::Done && job.library && job.kind == JobKind::Install)
                 if (const auto profile = read_profile(job.profile))
                     ensure_components(profile->runtime, true);
+            tiles_job_done(job); // --- tiles/recomp: automatic tile, pending own-dump import
             if (job.state == JobState::Done)
                 toast(job.kind == JobKind::Install ? "Installiert" : "Entfernt",
                       job.title + (job.kind != JobKind::Install ? ""
@@ -2348,8 +2342,9 @@ void App::draw_runtimes()
         gfx_.text(std::string(info.engines) + "  ·  " + info.detail, r.x + 32, r.y + 50, 18, theme::dim,
                   Weight::Regular, Align::Left, 1380);
         const bool built = info.state == RuntimeState::Integrated;
-        const std::string status = built ? "Eingebaut" : "Geplant";
-        const Color color = built ? theme::ok : theme::muted;
+        const std::string off = runtime_switch_state(info.id); // --- runtime guard: switched off?
+        const std::string status = !off.empty() ? off : built ? "Eingebaut" : "Geplant";
+        const Color color = !off.empty() ? theme::warn : built ? theme::ok : theme::muted;
         draw_badge(status, r.x + r.w - 40 - gfx_.measure(status, 17, Weight::Bold) - 22, r.y + 30,
                    color.with_alpha(0.9f), {8, 8, 20});
     }
@@ -2452,6 +2447,8 @@ void App::draw_settings()
           "Neuere Katalogversionen aller von Akeno installierten Titel", updates ? theme::warn : theme::ok);
     entry("itch.io-Konto", itch_key_.empty() ? "Nicht verbunden" : "Verbunden",
           "Eigener API-Schlüssel für Downloads über die offizielle itch.io-API", itch_key_.empty() ? theme::dim : theme::ok);
+    entry("Hauptmenü-Kachel nach jeder Installation", tiles::auto_tile() ? "An" : "Aus", // --- tiles
+          "Eigene Kachel mit dem Store-Cover für jedes installierte Bibliotheksspiel", theme::dim);
     for (const ProviderStatus &p : providers_)
     {
         std::string value = !p.enabled ? "Aus"
@@ -2763,6 +2760,7 @@ std::vector<std::string> App::diagnose_lines() const
                         (installed ? "installiert, Version " + installed->version + " in " + installed->path
                                    : std::string("nicht installiert (wird bei Bedarf automatisch geladen)")));
     }
+    guard_diagnose(lines); // --- runtime guard (app_tiles.cpp)
     lines.push_back("Bibliothek: " + std::to_string(profiles_.size()) + " Spiele in " + library_root());
     lines.push_back(std::string("itch.io-Konto: ") + (itch_key_.empty() ? "nicht verbunden" : "verbunden"));
     lines.push_back("itch.io-Store: " + itch_store_->status());
