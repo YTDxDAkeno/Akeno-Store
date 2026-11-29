@@ -16,6 +16,7 @@
 #include "core/zip.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/wine_launch.hpp" // --- Windows runtime: shared prefix after the component
 #include "play/library.hpp"
 #include "play/tiles.hpp"
 #include "runtime/runtimes.hpp"
@@ -636,6 +637,29 @@ bool Installer::finish_component(Entry &entry, const std::string &archive, const
         if (old.directory && fs::join(dir, old.name) != destination)
             fs::remove_tree(fs::join(dir, old.name));
     update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · von allen Spielen geteilt"; });
+    // --- Windows runtime: the shared Wine prefix, made by Akeno (no PC, no wineboot) ---
+    if (std::string(spec->id) == "wine" && !play::wine_prefix_ready(play::shared_wine_prefix()))
+    {
+        update(id, [](Job &job) {
+            job.state = JobState::Finishing;
+            job.note = "Wine-Präfix wird angelegt (einmalig)";
+            job.done = 0;
+        });
+        std::string prefix_error;
+        if (!play::ensure_wine_prefix(play::shared_wine_prefix(), destination, false,
+                                      [&](std::uint64_t done, std::uint64_t total) {
+                                          update(id, [&](Job &job) {
+                                              job.done = done;
+                                              job.total = total;
+                                          });
+                                          return !entry.cancel->requested.load();
+                                      },
+                                      prefix_error))
+            // The runtime stays installed; the play mode tries again before the first start.
+            platform::log("[install] wine prefix: %s", prefix_error.c_str());
+        update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · Präfix bereit"; });
+    }
+    // --- end Windows runtime ---
     return true;
 }
 
@@ -647,6 +671,22 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
 {
     const int id = entry.job.id;
     const Game &game = entry.game;
+    const std::string unpacked = fs::join(job_dir, "game");
+    // --- Windows runtime: one Windows program or installer (an itch.io "setup.exe") is the game
+    // folder's only file; the play mode runs an installer silently (play/wine_launch.cpp).
+    if (game.format == "exe")
+    {
+        std::string name = fs::leaf(game.asset_name);
+        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ".exe") || name.find('\\') != std::string::npos)
+            name = "setup.exe";
+        if (!fs::make_dirs(unpacked) || !fs::rename(archive, fs::join(unpacked, name)))
+        {
+            error = "Das Programm kann nicht in den Spielordner gelegt werden";
+            return false;
+        }
+    }
+    else // --- end Windows runtime
+    {
     std::string zip_error;
     // --- itch: .tar / .tar.gz uploads besides ZIP (core/tar.hpp) ---
     const tar::Format tar_format = tar::sniff(archive);
@@ -677,7 +717,6 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
         job.done = 0;
         job.total = contents->bytes;
     });
-    const std::string unpacked = fs::join(job_dir, "game");
     const zip::Progress unpack_progress = [&](std::uint64_t done, std::uint64_t total) {
         update(id, [&](Job &job) {
             job.done = done;
@@ -689,6 +728,7 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
                          : !tar::extract(tar_file, contents->prefix, unpacked, unpack_progress, error))
         return false;
     fs::remove_tree(tar_file.empty() ? archive : tar_file);
+    }
 
     // Engine, architecture and runtime come from the files themselves, not from the store.
     update(id, [](Job &job) {

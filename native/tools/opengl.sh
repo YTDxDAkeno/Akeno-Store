@@ -75,6 +75,22 @@ PY
     fi
 }
 
+# A finished SDK is reused without touching its tree (Mesa takes ~1.5 h, and ninja may start over
+# when the build tree is reached through another path, e.g. a symlinked shared cache). The shims
+# archive records the hash of runtime_shims.c it was built from (mtimes change on checkout).
+# AKENO_GL_REBUILD=1 forces the full build.
+cached_ps5() {
+    local out="$root/ps5" want have=
+    [[ ${AKENO_GL_REBUILD:-0} != 1 && -f $out/sdk/manifest.sha256 && -f $out/stubs/libSceAgc.so &&
+        -f $out/libakeno-gl-shims.a ]] || return 1
+    want=$(sha256sum "$native/src/play/gl/runtime_shims.c" | cut -c1-64)
+    [[ -f $out/.shims-sha ]] && have=$(cat "$out/.shims-sha")
+    # Caches from before this marker: accepted, the archive came from the same pinned file.
+    [[ -z $have || $have == "$want" ]] || return 1
+    (cd "$out/sdk" && sha256sum --check --strict --quiet manifest.sha256) || return 1
+    echo "ps5-opengl SDK: $out/sdk (cached)"
+}
+
 build_ps5() {
     [[ -x $sdk/bin/prospero-clang ]] || { echo "payload SDK missing: run ps5/tools/fetch-toolchain.sh" >&2; exit 1; }
     export PATH="$root/venv/bin:$PATH" PS5_PAYLOAD_SDK="$sdk" PSBC_JOBS=$jobs MAKEFLAGS=-j$jobs
@@ -106,6 +122,7 @@ build_ps5() {
     "$repo/ps5/tools/ps5-cc" -std=gnu11 -O2 -Wall -ffunction-sections -fdata-sections \
         -c "$native/src/play/gl/runtime_shims.c" -o "$out/runtime_shims.o"
     rm -f "$out/libakeno-gl-shims.a" && llvm-ar-18 rcs "$out/libakeno-gl-shims.a" "$out/runtime_shims.o"
+    sha256sum "$native/src/play/gl/runtime_shims.c" | cut -c1-64 >"$out/.shims-sha"
     echo "ps5-opengl SDK: $out/sdk ($(du -sh "$out/sdk/lib/libPS5OpenGL.a" | cut -f1) libPS5OpenGL.a)"
 }
 
@@ -131,7 +148,7 @@ merge_stubs() {
 
 case ${1:-} in
 fetch) fetch ;;
-ps5) fetch; build_ps5 ;;
+ps5) cached_ps5 || { fetch; build_ps5; } ;;
 stubs) shift; merge_stubs "$@" ;;
 *) echo "usage: $0 fetch|ps5|stubs <out> [stub.so...]" >&2; exit 2 ;;
 esac
