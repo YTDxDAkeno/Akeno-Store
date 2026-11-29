@@ -1,0 +1,6 @@
+MDN "2D breakout game using pure JavaScript", lesson 10 (the finished game), unchanged.
+Source: https://github.com/end3r/Gamedev-Canvas-workshop, commit 5199692d8acb9770dc5c16b5b18afbadd95fa497,
+file lesson10.html.
+Licence (from the repository's LICENSE): "Any copyright to code samples and snippets is dedicated to
+the Public Domain (http://creativecommons.org/publicdomain/zero/1.0/)." (CC0 1.0)
+Authors: Andrzej Mazur and Mozilla Contributors.

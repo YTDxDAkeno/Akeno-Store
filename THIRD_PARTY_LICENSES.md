@@ -16,6 +16,9 @@ Startcode), deshalb wird er als Ganzes unter der GPL-3.0 verbreitet.
 | [miniz](https://github.com/richgel999/miniz) | `293d4db` | ZIP | MIT |
 | [PicoSHA2](https://github.com/okdshin/PicoSHA2) | `161cb3f` | SHA-256 | MIT |
 | [stb](https://github.com/nothings/stb) | `2c980bb` | Bilder, TrueType, PNG | MIT / Public Domain |
+| <!-- html5 --> [stb_vorbis](https://github.com/nothings/stb) | `6b5799b` | Ogg-Vorbis-Ton der HTML5-Runtime (`native/third_party/stb/stb_vorbis.c`) | MIT / Public Domain |
+| <!-- html5 --> [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | v0.10.1 (`3c9afc9`) | JavaScript der HTML5-Runtime (nur mit `AKENO_HTML5=1`; `native/tools/quickjs.sh`) | MIT |
+| <!-- html5 --> [MDN Breakout](https://github.com/end3r/Gamedev-Canvas-workshop) | `5199692` | Testspiel `native/tests/fixtures/html5/breakout` (nicht im Titel) | Code CC0 1.0 |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) | v1.8.0 | QR-Codes | MIT |
 | [Inter](https://github.com/rsms/inter) | 4.x | Schrift | SIL OFL 1.1 (`native/assets/fonts/Inter-LICENSE.txt`) |
 | [EasyRPG Player](https://github.com/EasyRPG/Player) | 0.8.1.1 (`78328fa`) | Eingebaute RPG-Maker-2000/2003-Runtime | GPL-3.0-or-later |

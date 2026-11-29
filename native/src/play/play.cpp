@@ -23,6 +23,9 @@ int run_linux(const GameProfile &profile, std::string &error);
 int run_mkxpz(const GameProfile &profile, std::string &error);
 // Implemented in java_backend.cpp when the Java runtime is compiled in.
 int run_java(const GameProfile &profile, std::string &error);
+// --- html5 --- Implemented in html5/html5_backend.cpp when the HTML5 runtime is compiled in.
+int run_html5(const GameProfile &profile, std::string &error);
+// --- end html5 ---
 
 bool runtime_built(const std::string &runtime)
 {
@@ -46,6 +49,12 @@ bool runtime_built(const std::string &runtime)
     if (runtime == "java")
         return true;
 #endif
+    // --- html5 ---
+#ifdef AKENO_WITH_HTML5
+    if (runtime == "html5")
+        return true;
+#endif
+    // --- end html5 ---
     (void)runtime;
     return false;
 }
@@ -108,6 +117,12 @@ int run(const std::string &id, std::string &error)
     if (profile->runtime == "java")
         return run_java(*profile, error);
 #endif
+    // --- html5 ---
+#ifdef AKENO_WITH_HTML5
+    if (profile->runtime == "html5")
+        return run_html5(*profile, error);
+#endif
+    // --- end html5 ---
     error = "Die Akeno-Runtime \"" + profile->runtime + "\" ist in diesem Build nicht enthalten";
     return -1;
 }

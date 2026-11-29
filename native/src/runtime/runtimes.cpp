@@ -87,9 +87,19 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
          "/app0/assets/java25); die Klassenbibliothek kommt als Komponente „jvm“ aus ProsperoCraft",
          RuntimeState::Planned, "jvm"},
 #endif
+        // --- html5 ---
         {"html5", "HTML5 / JavaScript / WebAssembly", "Heruntergeladene Web-Spiele, RPG Maker MV/MZ, Web-Exporte",
-         "WebKit-Engine ohne Browser-Oberfläche, wie in ProsperoWeb und Parallax Browser (LGPL/BSD, GPL-3.0)",
-         "Geplant: die Engine muss für Akenos Spielmodus gebaut werden", RuntimeState::Planned},
+         "Akenos eigene Spiel-Runtime: QuickJS-ng (MIT, Interpreter ohne JIT) mit Canvas 2D, Web Audio, Gamepad API "
+         "und localStorage auf SDL – kein Browser",
+#ifdef AKENO_WITH_HTML5
+         "In Akeno eingebaut, auf der PS5 ungetestet. Stufe 1: Canvas-2D-Spiele; WebGL, WebAssembly, IndexedDB und "
+         "WebSockets fehlen noch",
+         RuntimeState::Integrated},
+#else
+         "Geplant: Stufe 1 (Canvas 2D) ist gebaut, in diesem Build aber abgeschaltet (AKENO_HTML5=0)",
+         RuntimeState::Planned},
+#endif
+        // --- end html5 ---
         {"godot", "Godot", "Godot-Spiele (.pck)", "Godot-Engine (MIT) mit OpenGL ES über ps5-opengl",
          "Geplant", RuntimeState::Planned},
         {"renpy", "Ren'Py / Python", "Visual Novels mit Ren'Py, Python-Spiele",
