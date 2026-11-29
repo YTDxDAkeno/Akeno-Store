@@ -235,6 +235,7 @@ if [[ $mkxpz == 1 ]]; then
     cp "$mk_src/freetype/docs/FTL.TXT" "$app/licenses/mkxp-z/FreeType-FTL.txt"
     cp "$mk_src/theora/COPYING" "$app/licenses/mkxp-z/Theora-BSD-3-Clause.txt"
     cp "$src/assets/mkxpz/rgss_compat.rb" "$app/assets/mkxpz/rgss_compat.rb"
+    cp -r "$src/build/mkxpz-ps5/rubylib" "$app/assets/mkxpz/ruby" # Ruby's .rb standard library parts
 fi
 # ---- end RPG Maker XP/VX/VX Ace
 if [[ $linux == 1 ]]; then

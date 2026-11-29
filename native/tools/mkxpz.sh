@@ -388,6 +388,19 @@ EOF
     ps5_compile "$cc" -O2 -Wall -ffunction-sections -fdata-sections -I"$native/src/play/mkxpz/include" -- \
         "$native/src/play/mkxpz/akeno_mkxpz_text.c" "$native/src/play/mkxpz/akeno_mkxpz_net.c" "$native/src/play/mkxpz/akeno_mkxpz_tls.c"
 
+    # -- the Ruby parts of the standard library RGSS games and the built-in extensions use (.rb files,
+    # Ruby licence/BSD-2-Clause), for assets/mkxpz/ruby (mkxp.json "rubyLoadpath")
+    local rl="$out/rubylib" rs="$out/src/ruby"
+    rm -rf "$rl" && mkdir -p "$rl"
+    for f in set ostruct fileutils pp prettyprint tsort observer singleton forwardable delegate time base64 abbrev \
+        English benchmark timeout shellwords find securerandom erb weakref; do
+        [[ -f $rs/lib/$f.rb ]] && cp "$rs/lib/$f.rb" "$rl/"
+    done
+    for d in forwardable random erb; do [[ -d $rs/lib/$d ]] && cp -r "$rs/lib/$d" "$rl/"; done
+    find "$rl" -name '*.gemspec' -delete
+    for d in json date digest monitor pathname; do cp -r "$rs/ext/$d/lib/." "$rl/"; done
+    cp "$rs/BSDL" "$rs/COPYING" "$rl/"
+
     # -- one object: the compiled pieces, OpenAL, Ruby (+extensions), zlib; only the entry stays global
     local merged="$out/mkxpz-merged.o" lib="$out/libakeno-mkxpz.a"
     ld.lld-18 -r -o "$out/mkxpz-pre.o" $(cat "$objlist") --whole-archive "$p/lib/libopenal.a" "$out/libruby-full.a" \

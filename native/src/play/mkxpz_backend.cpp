@@ -62,7 +62,8 @@ std::string rtp_name(const std::string &game)
 }
 
 // The game's mkxp.json (comments and trailing commas allowed, as mkxp-z accepts) with Akeno's keys.
-std::string make_config(const GameProfile &profile, const std::string &rtp, const std::string &compat)
+std::string make_config(const GameProfile &profile, const std::string &rtp, const std::string &compat,
+                        const std::string &rubylib)
 {
     yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = nullptr;
@@ -106,6 +107,27 @@ std::string make_config(const GameProfile &profile, const std::string &rtp, cons
         }
     }
     set("preloadScript", preload);
+    // The .rb parts of Ruby's standard library (console: assets/mkxpz/ruby). With rubyLoadpath set,
+    // mkxp-z no longer adds the game folder itself, so it comes first.
+    if (!rubylib.empty())
+    {
+        yyjson_mut_val *paths = yyjson_mut_arr(doc);
+        yyjson_mut_arr_add_strcpy(doc, paths, profile.folder.c_str());
+        if (yyjson_mut_val *own = yyjson_mut_obj_get(root, "rubyLoadpath"))
+        {
+            if (yyjson_mut_is_str(own))
+                yyjson_mut_arr_add_strcpy(doc, paths, yyjson_mut_get_str(own));
+            else if (yyjson_mut_is_arr(own))
+            {
+                size_t index, count;
+                yyjson_mut_val *item;
+                yyjson_mut_arr_foreach(own, index, count, item) if (yyjson_mut_is_str(item))
+                    yyjson_mut_arr_add_strcpy(doc, paths, yyjson_mut_get_str(item));
+            }
+        }
+        yyjson_mut_arr_add_strcpy(doc, paths, rubylib.c_str());
+        set("rubyLoadpath", paths);
+    }
     char *json = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, nullptr);
     std::string out = json ? json : "{}";
     std::free(json);
@@ -133,7 +155,10 @@ int run_mkxpz(const GameProfile &profile, std::string &error)
     std::string compat = fs::join(AKENO_ASSET_DIR, "mkxpz/rgss_compat.rb");
     if (!fs::is_file(compat))
         compat.clear();
-    if (!fs::write_atomic(fs::join(config, "mkxp.json"), make_config(profile, rtp, compat)))
+    std::string rubylib = fs::join(AKENO_ASSET_DIR, "mkxpz/ruby"); // console only (ps5/build.sh)
+    if (!fs::is_dir(rubylib))
+        rubylib.clear();
+    if (!fs::write_atomic(fs::join(config, "mkxp.json"), make_config(profile, rtp, compat, rubylib)))
     {
         error = "Die mkxp-z-Konfiguration ist nicht beschreibbar: " + config;
         return -1;

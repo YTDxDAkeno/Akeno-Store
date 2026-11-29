@@ -347,7 +347,7 @@ diff -ruN a/src/eventthread.cpp b/src/eventthread.cpp
      // mkxp has already been asked to quit.
 diff -ruN a/src/main.cpp b/src/main.cpp
 --- a/src/main.cpp	2026-11-28 18:28:12.284416757 +0000
-+++ b/src/main.cpp	2026-11-29 13:58:17.837042483 +0000
++++ b/src/main.cpp	2026-11-29 18:03:44.102407458 +0000
 @@ -25,6 +25,10 @@
  
  #include <alc.h>
@@ -703,6 +703,23 @@ diff -ruN a/src/main.cpp b/src/main.cpp
  
  #if defined(__WIN32__)
      if (wsadata.wVersion)
+@@ -511,10 +730,16 @@
+   /* Setup GL context. Must be done in main thread since macOS 10.15 */
+   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+     
++#ifndef __PROSPERO__ /* ps5gl accepts only contexts with default flags */
+   if (conf.debugMode)
+     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
++#endif
+ 
+   glCtx = SDL_GL_CreateContext(win);
++#ifdef AKENO_MKXPZ_EMBED
++  if (glCtx)
++    akeno_mkxpz_stage("OpenGL context created, loading GL functions");
++#endif
+ 
+   if (!glCtx) {
+     GLINIT_SHOWERROR(std::string("Could not create OpenGL context: ") + SDL_GetError());
 diff -ruN a/src/system/system.h b/src/system/system.h
 --- a/src/system/system.h	2026-11-28 18:28:12.284733313 +0000
 +++ b/src/system/system.h	2026-11-29 13:53:53.480623181 +0000
