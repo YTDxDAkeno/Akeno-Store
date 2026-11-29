@@ -1,0 +1,65 @@
+--- a/src/system.h
++++ b/src/system.h
+@@ -91,6 +91,17 @@
+ #  define SUPPORT_MOUSE
+ #  define SUPPORT_JOYSTICK
+ #  define SUPPORT_JOYSTICK_AXIS
++#elif defined(__PROSPERO__)
++// Akeno (AKENO_PS5_PLATFORM): the PS5 title is not a desktop. The desktop branch below looked
++// up $HOME for the XDG RTP folders and the Wine registry; a PS5 title has no HOME, and
++// std::string(getenv("HOME")) crashed the player right after the game folder was accepted
++// (console test 29.11.2026). Same as the desktop list otherwise, without registry, XDG RTP,
++// file browser and the desktop log/config folders.
++#  define SUPPORT_ZOOM
++#  define SUPPORT_MOUSE
++#  define SUPPORT_TOUCH
++#  define SUPPORT_JOYSTICK
++#  define SUPPORT_JOYSTICK_AXIS
+ #else // Everything not catched above, e.g. Linux/*BSD/macOS
+ #  define USE_WINE_REGISTRY
+ #  define USE_XDG_RTP
+--- a/src/platform.cpp
++++ b/src/platform.cpp
+@@ -94,6 +94,12 @@
+ 	// no symlink support (FAT)
+ 	(void)follow_symlinks;
+ 	auto fn = ::stat;
++#  elif defined(__PROSPERO__)
++	// Akeno (AKENO_PS5_PLATFORM): a PS5 title started by sceSystemServiceLoadExec gets EPERM
++	// from lstat() under /data, so every IsFile()/IsDirectory(false) answered "unknown" and
++	// MakeDirectory() failed for existing folders. stat() works there.
++	(void)follow_symlinks;
++	auto fn = ::stat;
+ #  else
+ 	auto fn = follow_symlinks ? ::stat : ::lstat;
+ #  endif
+--- a/src/filefinder_rtp.cpp
++++ b/src/filefinder_rtp.cpp
+@@ -153,10 +153,11 @@
+ 	std::string xdg_rtp;
+ 
+ 	// Search in the local data directory
++	// Akeno (AKENO_PS5_PLATFORM): no HOME (a console title, a service) must not crash here.
+ 	xdg_rtp = getenv("XDG_DATA_HOME") ? std::string(getenv("XDG_DATA_HOME")) :
+-			  std::string(getenv("HOME")) + "/.local/share";
++			  getenv("HOME") ? std::string(getenv("HOME")) + "/.local/share" : std::string();
+ 	xdg_rtp += "/rtp/" + version_str;
+-	if (FileFinder::Root().Exists(xdg_rtp)) {
++	if (xdg_rtp[0] == '/' && FileFinder::Root().Exists(xdg_rtp)) {
+ 		env_paths.push_back(xdg_rtp);
+ 	}
+ 
+--- a/src/output.cpp
++++ b/src/output.cpp
+@@ -283,7 +283,10 @@
+ 	} else {
+ 		// Fallback to Console if the display is not ready yet
+ 		std::cout << error << std::endl;
+-#if defined (PLAYER_NINTENDO) || defined(__vita__)
++#if defined(__PROSPERO__)
++		// Akeno (AKENO_PS5_PLATFORM): a PS5 title has no stdin; waiting for a key never ends.
++		std::this_thread::sleep_for(5s);
++#elif defined (PLAYER_NINTENDO) || defined(__vita__)
+ 		// stdin is non-blocking
+ 		Game_Clock::SleepFor(5s);
+ #elif defined (EMSCRIPTEN)

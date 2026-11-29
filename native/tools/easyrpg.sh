@@ -15,7 +15,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 native=$(cd "$here/.." && pwd)
 root="$native/build/easyrpg"
 src="$root/src"
-build_revision=3 # 2: OGG Vorbis, MP3, speexdsp; 3: code pages
+build_revision=4 # 2: OGG Vorbis, MP3, speexdsp; 3: code pages; 4: PS5 platform patch (system.h)
 jobs=${BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}
 
 # name url commit (annotated tags resolve to these commits)
@@ -87,6 +87,12 @@ fetch() {
     if [[ -f $native/src/play/easyrpg/player-ps5-exists.patch ]] && ! grep -q "__PROSPERO__" "$src/player/src/platform.cpp"; then
         patch -d "$src/player" -p1 -N -s <"$native/src/play/easyrpg/player-ps5-exists.patch"
         echo "  player: Exists() through stat() on the PS5 (player-ps5-exists.patch)"
+    fi
+    # The PS5 is no desktop: no $HOME lookups (XDG RTP, Wine registry), stat() instead of lstat(),
+    # no "press any key" on stdin. After player-ps5-exists.patch (same file, later lines).
+    if [[ -f $native/src/play/easyrpg/player-ps5-platform.patch ]] && ! grep -q "AKENO_PS5_PLATFORM" "$src/player/src/system.h"; then
+        patch -d "$src/player" -p1 -N -s <"$native/src/play/easyrpg/player-ps5-platform.patch"
+        echo "  player: PS5 platform without HOME, lstat and stdin (player-ps5-platform.patch)"
     fi
 }
 

@@ -29,6 +29,10 @@ void on_frame(const void *pixels, int width, int height, int pitch)
         platform::first_frame_shown(); // again, harmless: the splash must be gone once a game draws
     if (n != 1 && n % 30 != 0)
         return;
+    if (!pixels || width <= 0 || height <= 0 || pitch < width * 4)
+        return; // an empty or unexpected surface: (width - 1) would read before the pixels
+    if (n == 1)
+        platform::log("[play] first SDL frame %dx%d", width, height); // the runtime reached the screen
     // ABGR8888; sample a 16x9 grid.
     const auto *base = static_cast<const std::uint8_t *>(pixels);
     unsigned long sum = 0, count = 0;

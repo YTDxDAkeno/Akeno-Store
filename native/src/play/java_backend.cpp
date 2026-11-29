@@ -168,6 +168,7 @@ Pump pump;
 std::mutex vm_text_mutex;
 std::string vm_text; // HotSpot prints in pieces; complete lines are emitted
 void (*exit_handler)(int) = nullptr;
+void (*abort_handler)() = nullptr; // --- stability: the VM's abort() hook, see finish_abort
 bool vm_created = false;
 
 jint JNICALL vm_vfprintf(FILE *, const char *format, va_list args)
@@ -213,6 +214,8 @@ void JNICALL vm_abort()
     pump.emit("jvm", "abort()");
     pump.stop();
     platform::log("[java] the VM aborted");
+    if (abort_handler)
+        abort_handler(); // the console: back to the hub with a message instead of a crashed title
 }
 
 // ---- the VM thread -------------------------------------------------------------------------------
@@ -442,6 +445,20 @@ void finish_play(int code)
     platform::quit();
 }
 
+// --- stability: HotSpot calls the "abort" hook right before abort(), which on the PS5 leaves a
+// crashed title (no message, black screen). On the console Akeno says why and returns to the hub.
+void finish_abort()
+{
+    if (!platform::is_console())
+        return;
+    fs::make_dirs(fs::join(platform::data_dir(), "launch"));
+    fs::write_atomic(fs::join(platform::data_dir(), "launch/play-error.txt"),
+                     game_id + "\nDie Java-VM ist abgestürzt (abort, Details in java.log)\n");
+    platform::restart({"--return=" + game_id});
+    platform::quit();
+}
+// --- end stability ---
+
 } // namespace
 
 int run_java(const GameProfile &profile, std::string &error)
@@ -483,6 +500,7 @@ int run_java(const GameProfile &profile, std::string &error)
     game_id = profile.id;
     to_hub = current_request().from_hub;
     set_java_exit_handler(&finish_play);
+    abort_handler = &finish_abort; // --- stability
     const int code = run_jvm(plan, libjvm, error);
     platform::log("[play] Java ended with %d", code);
     return code;

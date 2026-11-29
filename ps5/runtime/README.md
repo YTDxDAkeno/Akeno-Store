@@ -13,6 +13,7 @@ linked C/C++ program behave inside a PS5 native title, as measured on the consol
 | `libc.c` | locale `*_l` functions, `mkstemp`, `strcasestr`, `isatty`, `exit` through `sceSystemServiceLoadExec` |
 | `log.c` | stdout/stderr to the kernel log |
 | `thread.c` | at least 2 MiB of stack per thread |
+| `sandbox.c` | **Akeno's own addition:** `lstat`/`access` fall back to `stat` when the sandbox refuses them (EPERM in play mode under `/data`); `tools/ps5-link` wraps both |
 | `ps5.ld` | the boilerplate's PIE layout plus the `.eh_frame` bounds libunwind needs |
 | `stubs/*.txt` | functions of system modules the payload SDK has no stubs for |
 

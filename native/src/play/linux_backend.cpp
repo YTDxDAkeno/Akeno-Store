@@ -59,8 +59,21 @@ int audio_open(unsigned frames)
 int audio_write(int, const int16_t *frames)
 {
     const Uint32 bytes = audio_frames * 4;
-    while (SDL_GetQueuedAudioSize(audio_device) > bytes * 3) // keeps about three blocks queued: paces the mixer
+    // Keeps about three blocks queued: paces the mixer. An output that stopped taking data (the
+    // console's audio port gone) must not hang the game: after about a second the block is dropped.
+    static bool stalled = false;
+    for (int waited = 0; SDL_GetQueuedAudioSize(audio_device) > bytes * 3; ++waited)
+    {
+        if (stalled || waited >= 500)
+        {
+            if (!stalled)
+                platform::log("[linux] audio: the output takes no data, blocks are dropped");
+            stalled = true;
+            return 0;
+        }
         SDL_Delay(2);
+    }
+    stalled = false;
     return SDL_QueueAudio(audio_device, frames, bytes) == 0 ? 0 : -1;
 }
 void audio_close(int)

@@ -240,11 +240,17 @@ int run_html5(const GameProfile &profile, std::string &error)
                       "vermutlich nicht");
 
     SDL_SetMainReady();
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0)
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0)
     {
         error = std::string("SDL konnte nicht starten: ") + SDL_GetError();
         return -1;
     }
+    // --- stability: audio is optional; a console whose audio output does not start still plays ---
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
+        platform::log("[html5] kein Ton (SDL-Audio): %s", SDL_GetError());
+    platform::log("[html5] stage: SDL ready (video %s, audio %s)", SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "-",
+                  SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "none");
+    // --- end stability ---
     const bool console = platform::is_console();
     if (console)
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"); // the PS5 SDL has only the software renderer
