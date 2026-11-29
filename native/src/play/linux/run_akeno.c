@@ -6,6 +6,7 @@
 #include "game.h"
 #include "linux_audio.h"
 #include "linux_openal.h"
+#include "linux_sdl2.h"
 #include <stdio.h>
 #include <string.h>
 #ifdef AKENO_LINUX_GL
@@ -28,6 +29,7 @@ int akenoLinuxRun(const AkenoLinuxRun *request, char *failure, size_t failure_si
         libraries[count++] = linuxOpenAlLibrary;
         linuxAudioOutAttach();  // the mixer's output: platformAudio* → Akeno's SDL2 audio (hooks)
     }
+    if (request->sdl2 && !request->pokemmo_adapters) libraries[count++] = akenoLinuxSdl2Library;  // PokeMMO uses SDL3
 #ifdef AKENO_LINUX_GL
     if (request->pokemmo_adapters) {
         libraries[count++] = linuxSdlLibrary;

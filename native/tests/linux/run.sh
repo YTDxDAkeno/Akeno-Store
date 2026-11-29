@@ -6,6 +6,8 @@
 #      must print "ALL CHECKS PASSED" and end with exit status 7.
 #   2. a C++ program (iostream, std::thread, exceptions) with the host's libstdc++.so.6 and libgcc_s.so.1 copied into its
 #      lib/ folder, as a game that bundles its C++ runtime would ship them; skipped when g++ or those files are missing.
+#   3. sdl2.c (an SDL2 game in miniature, DT_NEEDED libSDL2-2.0.so.0) through the virtual SDL2 bridged to this machine's SDL2
+#      (offscreen video, dummy audio): renderer pixels, events, timers, threads, audio callback, base/pref folders, RWops.
 set -euo pipefail
 
 native=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -36,6 +38,20 @@ if grep -q "game.trap.called" "$work/c/log"; then
     exit 1
 fi
 echo "  guest.c passed (exit status 7 came through)"
+
+echo "  sdl2.c through the virtual libSDL2-2.0.so.0"
+mkdir -p "$work/sdl2/game/data" "$work/sdl2/home"
+echo hallo >"$work/sdl2/game/data/hallo.txt"
+"$cc" -O2 -o "$work/sdl2/game/sdl2test" "$native/tests/linux/sdl2.c" $(pkg-config --cflags --libs sdl2)
+status=0
+SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy "$runner" --root "$work/sdl2/root" --game "$work/sdl2/game" --program sdl2test \
+    --sdl2 --env AKENO_TEST=ja --env HOME=/home/akeno --mount /home/akeno="$work/sdl2/home" --timeout 30 2>"$work/sdl2/log" || status=$?
+grep -o "client.out .*" "$work/sdl2/log" | sed "s/^client.out /    /"
+if [[ $status -ne 0 ]] || ! grep -q "client.out SDL2 CHECKS PASSED" "$work/sdl2/log" || grep -q "game.trap.called" "$work/sdl2/log"; then
+    echo "  sdl2.c FAILED (exit status $status, log: $work/sdl2/log)" >&2
+    exit 1
+fi
+echo "  sdl2.c passed"
 
 stdcxx=$("$cxx" -print-file-name=libstdc++.so.6 2>/dev/null || true)
 gcc_s=$("$cc" -print-file-name=libgcc_s.so.1 2>/dev/null || true)

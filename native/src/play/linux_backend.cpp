@@ -209,6 +209,7 @@ int run_linux(const GameProfile &profile, std::string &error)
     run.environment_count = 0;
     run.entry = pokemmo ? 1 : 0; // PokeMMO: its exported main, as PokeMMO Prospero runs it
     run.openal = true;
+    run.sdl2 = !pokemmo; // the virtual libSDL2-2.0.so.0 (Akeno's SDL2); PokeMMO brings SDL3 through its adapters
     run.pokemmo_adapters = pokemmo;
 
     AkenoLinuxHooks hooks{};

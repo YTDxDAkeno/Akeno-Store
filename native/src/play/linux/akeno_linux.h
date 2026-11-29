@@ -43,6 +43,7 @@ typedef struct {
     unsigned environment_count;
     int entry;                     // 0 auto, 1 exported main, 2 e_entry (GameEntry)
     bool openal;                   // the virtual libopenal (and the audio output through the hooks)
+    bool sdl2;                     // the virtual libSDL2-2.0.so.0: the game's SDL2 calls go to Akeno's SDL2 (linux_sdl2.c)
     bool pokemmo_adapters;         // PokeMMO's SDL3/EGL/GLX/GTK (only in builds with AKENO_LINUX_GL)
 } AkenoLinuxRun;
 // Runs it and waits. The program's exit status (>= 0), or -1 when it could not start or ended abnormally (abort, a fault

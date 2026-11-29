@@ -5,12 +5,13 @@
 // links), with Akeno's platform layer, and exits with the program's status. Not shipped.
 //
 //   akeno-linux-run --root DIR --game DIR --program PATH [--entry auto|main|start] [--lib a:b] [--env NAME=value]...
-//                   [--mount GUEST=NATIVE]... [--timeout SECONDS] [--openal] [-- arguments]
+//                   [--mount GUEST=NATIVE]... [--timeout SECONDS] [--openal] [--sdl2] [-- arguments]
 //
 // The game folder is the guest's /game; PATH is the program's path inside it (e.g. "bin/game"). Log lines go to stderr.
 #include "akeno_linux.h"
 #include "game.h"
 #include "linux_openal.h"
+#include "linux_sdl2.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +23,7 @@ int main(int argc, char **argv) {
     unsigned environment_count = 0, argument_count = 0, timeout = 60;
     GameConfig config = {0};
     static char natives[GAME_MOUNTS_MAX][1024], guests[GAME_MOUNTS_MAX][256];
-    bool openal = false;
+    bool openal = false, sdl2 = false;
     for (int i = 1; i < argc; ++i) {
         const char *arg = argv[i];
         const char *next = i + 1 < argc ? argv[i + 1] : NULL;
@@ -32,6 +33,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(arg, "--lib") && next) library_path = argv[++i];
         else if (!strcmp(arg, "--timeout") && next) timeout = (unsigned)atoi(argv[++i]);
         else if (!strcmp(arg, "--openal")) openal = true;
+        else if (!strcmp(arg, "--sdl2")) sdl2 = true;  // the virtual libSDL2-2.0.so.0 bound to this machine's SDL2
         else if (!strcmp(arg, "--entry") && next) {
             ++i;
             config.entry = !strcmp(next, "main") ? GAME_ENTRY_MAIN : !strcmp(next, "start") ? GAME_ENTRY_START : GAME_ENTRY_AUTO;
@@ -46,7 +48,7 @@ int main(int argc, char **argv) {
             for (++i; i < argc && argument_count < 23; ++i) arguments[argument_count++] = argv[i];
         } else {
             fprintf(stderr, "usage: %s --root DIR --game DIR --program PATH [--entry auto|main|start] [--lib a:b] [--env N=V] "
-                            "[--mount G=N] [--timeout S] [--openal] [-- args]\n", argv[0]);
+                            "[--mount G=N] [--timeout S] [--openal] [--sdl2] [-- args]\n", argv[0]);
             return 2;
         }
     }
@@ -67,8 +69,10 @@ int main(int argc, char **argv) {
     }
     static const LinuxVirtualLibrary *none;
     (void)none;
-    static LinuxVirtualLibrary libraries[1];
-    if (openal) libraries[0] = linuxOpenAlLibrary;
+    static LinuxVirtualLibrary libraries[2];
+    unsigned virtual_count = 0;
+    if (openal) libraries[virtual_count++] = linuxOpenAlLibrary;
+    if (sdl2) libraries[virtual_count++] = akenoLinuxSdl2Library;
     config.root = root;
     config.client_path = native_program;
     config.guest_program = guest_program;
@@ -77,8 +81,8 @@ int main(int argc, char **argv) {
     config.environment = environment;
     config.environment_count = environment_count;
     config.timeout_seconds = timeout;
-    config.virtual_libraries = openal ? libraries : NULL;
-    config.virtual_count = openal ? 1 : 0;
+    config.virtual_libraries = virtual_count ? libraries : NULL;
+    config.virtual_count = virtual_count;
     akenoLinuxSetHooks(NULL);
     bool ok = gameRun(&config);
     int status = gameExitStatus();

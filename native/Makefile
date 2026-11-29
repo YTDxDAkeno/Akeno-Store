@@ -31,7 +31,7 @@ LINUX ?= 1
 LINUX_LIB := build/linux/host/libakeno-linux.a
 LINUX_INPUTS := tools/linux-runtime.sh $(wildcard src/play/linux/*.c src/play/linux/*.h src/play/linux/loader/src/*.c src/play/linux/loader/include/*.h)
 ifeq ($(LINUX),1)
-RUNTIME_FLAGS += -DAKENO_WITH_LINUX=1 -Isrc/play/linux -Isrc/play/linux/loader/include \
+RUNTIME_FLAGS += -DAKENO_WITH_LINUX=1 -DAKENO_LINUX_SDL2=1 -Isrc/play/linux -Isrc/play/linux/loader/include \
 	-DAKENO_LINUX_CXX_DIR='"$(CURDIR)/build/linux/host/lib"'
 RUNTIME_LIBS += $(LINUX_LIB) -lz -lm
 endif
