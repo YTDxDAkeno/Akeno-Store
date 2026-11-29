@@ -78,11 +78,13 @@ configure() {
     [[ -x $sdk/bin/prospero-clang ]] || { echo "payload SDK missing: run ps5/tools/fetch-toolchain.sh" >&2; exit 2; }
     wrapper
     # Same options as java25_source.py --bootstrap, Linux paths; LLVM 18 instead of Homebrew's.
-    (cd "$jdk" && LLVM_CONFIG=$(command -v llvm-config-18) bash configure \
+    # The boot JDK refuses to run with JAVA_TOOL_OPTIONS/_JAVA_OPTIONS (proxy settings of CI shells).
+    (cd "$jdk" && unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS && LLVM_CONFIG=$(command -v llvm-config-18) bash configure \
         --openjdk-target=x86_64-unknown-freebsd --with-jvm-variants=server --with-boot-jdk="$boot" \
         --disable-warnings-as-errors --enable-headless-only --with-toolchain-type=clang \
         --with-native-debug-symbols=none --with-freetype=bundled \
-        CC="$root/bin/ps5-cc" CXX="$sdk/bin/prospero-clang++" \
+        CC="$root/bin/ps5-cc" CXX="$sdk/bin/prospero-clang++" BUILD_CC=clang-18 BUILD_CXX=clang++-18 \
+        AR=llvm-ar-18 NM=llvm-nm-18 OBJCOPY=llvm-objcopy-18 STRIP=llvm-strip-18 BUILD_AR=llvm-ar-18 BUILD_NM=llvm-nm-18 \
         --enable-ps5-bootstrap --with-conf-name=$conf --with-jobs="$jobs" --with-sysroot="$sdk" \
         --with-stdc++lib=dynamic --with-extra-cxxflags=-fno-stack-protector --with-jvm-features=-dtrace) \
         >"$root/configure.log" 2>&1 || { tail -30 "$root/configure.log"; exit 1; }
@@ -90,7 +92,7 @@ configure() {
 }
 
 build() {
-    make -C "$jdk" CONF=$conf JOBS="$jobs" hotspot java.base-java java.base-libs >"$root/build.log" 2>&1 \
+    (unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS; make -C "$jdk" CONF=$conf JOBS="$jobs" hotspot java.base-java java.base-libs) >"$root/build.log" 2>&1 \
         || { tail -40 "$root/build.log"; exit 1; }
     echo "  build ok ($root/build.log)"
 }
