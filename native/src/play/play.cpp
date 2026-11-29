@@ -5,6 +5,7 @@
 #include "core/fs.hpp"
 #include "core/util.hpp"
 #include "platform/platform.hpp"
+#include "play/host/host_core.hpp"
 #include "play/library.hpp"
 
 #include <cstring>
@@ -62,6 +63,13 @@ int run(const std::string &id, std::string &error)
         error = "Die Spieldateien fehlen: " + profile->folder;
         return -1;
     }
+    // --- host layer: a runtime the user switched off in <data>/runtimes/disabled.txt does not start ---
+    if (host::runtime_disabled(profile->runtime))
+    {
+        error = "Die Runtime \"" + profile->runtime + "\" ist ausgeschaltet (" + host::disabled_path() + ")";
+        return -1;
+    }
+    // --- end host layer ---
     fs::make_dirs(profile->saves);
     profile->last_played = platform::unix_time();
     write_profile(*profile);
