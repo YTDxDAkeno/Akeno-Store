@@ -14,6 +14,7 @@
 #include "core/util.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/guard.hpp"
 #include "play/play.hpp"
 
 #include <jni.h>
@@ -30,6 +31,15 @@
 #include <unistd.h>
 #ifndef AKENO_JAVA_EMBEDDED
 #include <dlfcn.h>
+#endif
+
+#ifdef AKENO_JAVA_EMBEDDED
+// native/tools/java.sh archive: HotSpot's and the JDK natives' static constructors are moved to
+// .data.rel.ro.jvm_init_array.*; ps5-link (PS5_LINK_JVM=1) collects them between these bounds.
+// They run once, when the first Java game starts, never while the hub starts.
+using JvmInitializer = void (*)();
+extern "C" JvmInitializer __jvm_init_array_start[], __jvm_init_array_end[];
+extern "C" void akeno_jvm_set_home(const char *home); // java-lookup.py
 #endif
 
 namespace akeno::play
@@ -339,6 +349,20 @@ int run_jvm(const java::Launch &plan, const std::string &libjvm, std::string &er
     task.plan = &plan;
 #ifdef AKENO_JAVA_EMBEDDED
     (void)libjvm;
+    // Akeno patch 0001 (native/tools/java-patches): java.home and user.dir come from here
+    // instead of the port's fixed /app0/assets/java25 and /app0.
+    ::setenv("AKENO_JVM_HOME", plan.java_home.c_str(), 1);
+    if (!plan.workdir.empty())
+        ::setenv("AKENO_JVM_USER_DIR", plan.workdir.c_str(), 1);
+    akeno_jvm_set_home(plan.java_home.c_str());
+    static std::once_flag constructed;
+    std::call_once(constructed, [] {
+        int count = 0;
+        for (JvmInitializer *fn = __jvm_init_array_start; fn != __jvm_init_array_end; ++fn)
+            if (*fn)
+                (*fn)(), ++count;
+        platform::log("[java] %d JVM constructors run", count);
+    });
     task.create = &JNI_CreateJavaVM;
 #else
     // RTLD_GLOBAL as the launcher does (java_md.c LoadJavaVM): the JDK's own natives resolve
@@ -404,6 +428,9 @@ bool to_hub = false;
 void finish_play(int code)
 {
     platform::log("[play] Java game %s ended with System.exit(%d)", game_id.c_str(), code);
+    // A JVM that did not come up is a failed start for the guard; System.exit of a running game is not.
+    if (vm_created)
+        guard::mark_clean_exit(); // --- guard: this runtime ends the process itself (play/guard.hpp)
     if (!vm_created)
     {
         fs::make_dirs(fs::join(platform::data_dir(), "launch"));

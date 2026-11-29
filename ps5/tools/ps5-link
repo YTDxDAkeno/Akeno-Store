@@ -76,6 +76,25 @@ if [[ ${PS5_LINK_HIGH:-0} == 1 ]]; then
     layout="$work/ps5-high.ld"
     layout_dirs=(-L "$work")
 fi
+# --- Java ---
+# PS5_LINK_JVM=1 (ps5/build.sh AKENO_JAVA=1): the embedded JVM's staged constructors
+# (.data.rel.ro.jvm_init_array.*, native/tools/java.sh) between __jvm_init_array_start/_end,
+# as ps5-java25-homebrew's package_java_lts_probe.py lays them out; Akeno runs them on demand.
+if [[ ${PS5_LINK_JVM:-0} == 1 ]]; then
+    pie="$native/tooling/native/ps5-pie.ld"
+    [[ ${PS5_LINK_HIGH:-0} != 1 ]] || pie="$work/ps5-pie-high.ld"
+    awk '/^        \*\(\.data\.rel\.ro \.data\.rel\.ro\.\*\)$/ && !done {
+        print "        PROVIDE_HIDDEN(__jvm_init_array_start = .);"
+        print "        KEEP(*(SORT_BY_INIT_PRIORITY(.data.rel.ro.jvm_init_array.*)))"
+        print "        KEEP(*(.data.rel.ro.jvm_init_array))"
+        print "        PROVIDE_HIDDEN(__jvm_init_array_end = .);"
+        done = 1 } { print }' "$pie" >"$work/ps5-pie-jvm.ld"
+    grep -q __jvm_init_array_end "$work/ps5-pie-jvm.ld" || { echo "ps5-link: no JVM constructor layout" >&2; exit 1; }
+    sed "s/ps5-pie[-a-z]*\\.ld/ps5-pie-jvm.ld/" "$layout" >"$work/ps5-jvm.ld"
+    layout="$work/ps5-jvm.ld"
+    layout_dirs=(-L "$work")
+fi
+# --- end Java ---
 
 for source in ${sources[@]+"${sources[@]}"}; do
     object="$work/${#objects[@]}.o"
@@ -95,6 +114,11 @@ for symbol in malloc calloc realloc free posix_memalign memalign aligned_alloc m
     pthread_create exit printf vprintf fprintf vfprintf puts putchar fputs fputc fwrite; do
     wraps+=("--wrap=$symbol")
 done
+# --- Java --- the two weak optional hooks of the JVM objects (Forte collector; the port's scoped
+# builtin handle, unused without scoped groups): absent, address 0, as the
+# port links them (package_java25_jni.py absent_callbacks).
+[[ ${PS5_LINK_JVM:-0} != 1 ]] || wraps+=(--defsym=collector_func_load=0 --defsym=JVM_PS5ScopedBuiltinHandle=0)
+# --- end Java ---
 
 "$sdk/bin/prospero-lld" -T "$layout" "${layout_dirs[@]}" --eh-frame-hdr --gc-sections \
     --no-dependent-libraries --error-limit=0 \

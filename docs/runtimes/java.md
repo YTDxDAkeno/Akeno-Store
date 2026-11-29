@@ -1,14 +1,21 @@
 # Java-Runtime (JAR-Spiele im Akeno-Titel)
 
-Stand: 29.11.2026. Stufen in diesem Dokument: **kompiliert** (baut fehlerfrei), **Host getestet**
-(läuft auf dem Linux-PC mit echten Daten), **PS5 ungetestet** (nichts davon lief auf einer Konsole).
+Stand: 29.11.2026 (01.006.000). Stufen: **Implementiert** · **Unter Linux getestet** · **Für PS5
+kompiliert** · **Auf PS5 gestartet** · **Gameplay verifiziert** · **Multiplayer verifiziert**.
+Nichts in diesem Dokument lief bisher auf einer Konsole. Abschnitte 1–5: Stand 01.005.000;
+Abschnitte 6–8: neu in 01.006.000.
 
-| Teil | Stand |
+| Teil | Stufe |
 | --- | --- |
-| Spielseite `native/src/runtime/java.{hpp,cpp}`: Manifest, JAR-Prüfung, Startplan, Mindustry/Stendhal-Profile | kompiliert (Host + PS5), Host getestet (`make test`, 118 Prüfungen) |
-| Backend `native/src/play/java_backend.cpp` hinter `AKENO_WITH_JAVA` | Host: kompiliert und Host getestet mit der JVM des installierten JDK 21 (`make java-test`); PS5: kompiliert mit `AKENO_JAVA_EMBEDDED`, **nicht gelinkt** (HotSpot fehlt) |
-| Komponente `jvm` (Klassenbibliothek aus ProsperoCraft `PPSA99874`) | eingetragen, Layout aus den Paketierskripten abgeleitet, Download auf der Konsole ungetestet |
-| Runtime-Status `java` | bleibt **Geplant** in jedem Standard-Build; nur `make JAVA=1` (Host-Testpfad) meldet „Eingebaut“ |
+| Spielseite `native/src/runtime/java.{hpp,cpp}`: Manifest, JAR-Prüfung, Startplan, Java-Version aus der Class-Datei, Profile | Implementiert · Unter Linux getestet (`make test`) · Für PS5 kompiliert |
+| Backend `native/src/play/java_backend.cpp` (`AKENO_WITH_JAVA`) auf dem Host (JVM des JDK 21 per dlopen) | Unter Linux getestet (`make java-test` 15/15) |
+| **HotSpot + Kern-Natives für die PS5, unter Linux gebaut** (`native/tools/java.sh`, Abschnitt 6) | Implementiert · **Für PS5 kompiliert und gelinkt** (`AKENO_JAVA=1 bash ps5/build.sh`: eboot signiert, `check-module.py` ok) · Auf PS5 gestartet: **nein** |
+| java.home/user.dir konfigurierbar (Akeno-Patch `native/tools/java-patches/0001-…`) | Implementiert · Für PS5 kompiliert · auf der Konsole ungeprüft |
+| Komponente `jvm` (Klassenbibliothek aus ProsperoCraft `PPSA99874`) | eingetragen; Download auf der Konsole ungetestet; **Versionsabgleich mit Akenos VM offen** (6.4) |
+| Mindustry (Arc/SDL2) über Akenos JVM-Pfad | Unter Linux getestet (Engine startet, Xvfb/llvmpipe) · PS5: blockiert (Natives, Abschnitt 7) |
+| Shattered Pixel Dungeon (libGDX/LWJGL 3) über Akenos JVM-Pfad | Unter Linux getestet (Fenster, GL, OpenAL, Controller-Manager) · PS5: blockiert (Natives) |
+| LWJGL 3 / libGDX / Arc-Natives für die PS5 | nur geplant (Abschnitt 7) |
+| Standard-Build | `AKENO_JAVA=0`; Runtime-Status `java` bleibt **Geplant**, bis ein Konsolenstart gelingt |
 
 ## 1. Befund: wie der PS5-Port die JVM einbettet
 
@@ -158,3 +165,129 @@ Bibliotheken plus OpenGL. ProsperoCraft hat LWJGL 3.4.3 mit GLFW für Vulkan/Zin
 4. Prüfen: `/data/akeno/library/<id>/saves/java.log` enthält die Ausgaben, das Akeno-Protokoll
    `[java]`-Zeilen; nach Spielende kehrt Akeno in den Hub zurück; `hs_err_*.log` im Spielstandsordner
    bei einem VM-Absturz.
+
+## 6. 01.006.000: die PS5-JVM unter Linux bauen (`native/tools/java.sh`)
+
+```
+native/tools/java.sh fetch       # Port + OpenJDK gepinnt, 154 Port-Patches + Akeno-Patch
+native/tools/java.sh configure   # x86_64-sie-ps5, Konfiguration ps5-akeno
+BUILD_JOBS=2 native/tools/java.sh build    # make hotspot java.base-java java.base-libs (Stunden)
+native/tools/java.sh archive     # native/build/java/ps5/lib/*.a, include/jni.h, Lizenzen, SOURCES
+AKENO_JAVA=1 bash ps5/build.sh   # eboot mit eingebetteter JVM (ruft java.sh all, falls nötig)
+```
+
+### 6.1 Quellen (gepinnt)
+
+| Quelle | Stand | Lizenz |
+| --- | --- | --- |
+| `github.com/mateo-cogeanu/ps5-java25-homebrew` | `95fb41d8a11b7f0b66450b75ac6e17d095a1189f` (Patches `Development/java25/patches/`) | GPL-2.0 + Classpath Exception |
+| `github.com/freebsd/openjdk` | `b219cdec88ca2e165711f63b8158ab78303facc8` = `jdk-25.0.4+7-freebsd-1` (gleich `upstream.json` des Ports; wird geprüft) | GPL-2.0 + Classpath Exception |
+| Boot-JDK | Ubuntu `openjdk-25-jdk-headless` 25.0.5.1 (`JAVA25_BOOT_JDK`) | – |
+| Compiler | clang 18 / Payload-SDK v0.42 (`ps5/tools/fetch-toolchain.sh`), dasselbe SDK wie der Port | – |
+
+Lizenz: der eboot mit `AKENO_JAVA=1` enthält OpenJDK-Code (GPL-2.0 + CPE). `ps5/build.sh` legt
+`licenses/openjdk/` (LICENSE, ASSEMBLY_EXCEPTION, ADDITIONAL_LICENSE_INFO, EMBEDDED-RUNTIME-NOTICES.md
+und `SOURCES` mit beiden Commits) in den Titel. Der entsprechende Quelltext ist vollständig durch die
+Pins, die Port-Patches und `native/tools/java-patches/` bestimmt; vor einer Veröffentlichung muss ein
+Quellarchiv (oder ein schriftliches Angebot) mitgegeben werden.
+
+### 6.2 Was sich gegenüber den macOS-Werkzeugen des Ports ändert
+
+- Configure mit denselben Optionen wie `java25_source.py --bootstrap`, aber `BUILD_CC=clang-18`
+  (Ubuntu-`cc` ist GCC, OpenJDK verlangt clang) und `llvm-*-18` statt Homebrew;
+  `JAVA_TOOL_OPTIONS`/`_JAVA_OPTIONS` werden geleert (das Boot-JDK bricht sonst ab).
+- **clang 18 statt 22:** der SDK-Treiber `prospero-clang` hängt bei clang < 20 `crt1.o` an jeden
+  Aufruf ohne `-c`, auch an `-E`. OpenJDK erzeugt `SocketOptionRegistry.java` und
+  `UnixConstants.java` mit `cc -E -x c`; dann landet `crt1.o` als „C-Quelle“ in der Ausgabe (javac:
+  „unmappable character“). Der Wrapper `native/build/java/bin/ps5-cc` setzt bei `-E` `-nostartfiles`.
+- `archive` (statt `java25_embedded_hotspot.py`/`java25_builtin_runtime.py`): je Bibliothek ein
+  `ld.lld -r`-Objekt; statische Konstruktoren → `.data.rel.ro.jvm_init_array.*`; `JNI_OnLoad` je
+  Bibliothek umbenannt; **die gebündelte zlib von libzip wird privat** (Akenos eboot hat zlib schon
+  aus EasyRPG); `dlopen/dlsym/dlclose/dlerror/dladdr` werden **nur in den JVM-Objekten** auf
+  `akeno_jvm_*` umbenannt. `native/tools/java-lookup.py` erzeugt die Tabelle der 949 eingebauten
+  Funktionen aus den echten Zielobjekten. Der Port ersetzt dafür prozessweit `__dlopen`; in Akeno
+  behalten Hub, Wine- und Linux-Runtime den normalen Lader.
+- POSIX-Funktionen, die Akenos Titel-Runtime nicht hat (getaddrinfo/getnameinfo, getpw*_r,
+  getgr*_r, pipe2, umask, times, getloadavg, closefrom, fchmodat …): nur die acht passenden Glieder
+  der SDK-`libc.a` (`libakeno-jvm-libc.a`); wo `libps5runtime.a` eine eigene Fassung hat (fork,
+  openat, readlink, unlinkat, pathconf, getpwuid), werden die SDK-Fassungen schwach, Akenos gewinnt.
+- `ps5/tools/ps5-link` mit `PS5_LINK_JVM=1`: Bereich `__jvm_init_array_start/_end` im Layout (wie
+  `package_java_lts_probe.py`), `--defsym …=0` für die zwei schwachen optionalen Hooks
+  (`collector_func_load`, `JVM_PS5ScopedBuiltinHandle`; beim Port `absent_callbacks`).
+- `java_backend.cpp` (eingebettet): führt die gestuften Konstruktoren **einmal beim ersten
+  Java-Start** aus (nie beim Hub-Start), setzt `AKENO_JVM_HOME`/`AKENO_JVM_USER_DIR`, dann
+  `JNI_CreateJavaVM`. `System.exit` meldet dem Guard ein sauberes Ende (`guard::mark_clean_exit`).
+
+**Ergebnis 29.11.2026:** `java.sh build` und `archive` ok (`libakeno-jvm.a` 58 MB, `libakeno-jdk.a`
+1 MB, `libakeno-jvm-libc.a`); `AKENO_JAVA=1 bash ps5/build.sh` linkt, konvertiert, signiert
+(`integrity: valid`, `check-module.py` ok); `JNI_CreateJavaVM` und `akeno_jvm_dlopen` liegen im eboot
+(31,5 MB). JVM-Merkmale wie beim Port (`server`; gestartet wird mit `-Xint` und SerialGC aus
+`console_options`). **Stufe: Für PS5 kompiliert.** Auf einer Konsole lief nichts.
+
+### 6.3 java.home konfigurierbar (Akeno-Patch 0001)
+
+`native/tools/java-patches/0001-akeno-configurable-java-home.patch` auf die Port-Patches 0010, 0016,
+0027 und 0033: `os::init_system_properties_values`, `os::jvm_path`, die jimage-Identitätsprüfung in
+`classLoader.cpp` und die JAR-Ausnahme in `URLClassPath.java` nehmen `AKENO_JVM_HOME` (absolut) statt
+`/app0/assets/java25`; `user.dir` nimmt `AKENO_JVM_USER_DIR` statt `/app0`. Ohne die Variablen gilt
+das Port-Layout. Akeno setzt sie auf `/data/akeno/runtimes/jvm/<version>/` bzw. den Arbeitsordner.
+
+### 6.4 Java-Version und Klassenbibliothek
+
+- Die Version kommt aus der JAR: höchste Class-File-Major-Version (`inspect_jar`, ohne
+  `META-INF/versions/`), Java = Major − 44. Die PS5-Runtime ist Java 25 (Major 69): alles bis Java 25
+  läuft auf ihr; Neueres meldet „Das Spiel braucht Java N, die Runtime hat Java 25“. Weitere VMs
+  (17/21 aus `java25/lts` des Ports) sind nicht gebaut, eine Auswahl ist daher nicht nötig.
+- **Offen (Risiko):** die Komponente `jvm` stammt aus ProsperoCraft (Port-Stand `db3ac845…` laut
+  `client/runtime.json`), Akenos VM aus `95fb41d`. VM und `lib/modules` müssen zusammenpassen.
+  Nächster Schritt: das Klassenabbild selbst bauen (jlink mit der Modulliste aus Abschnitt 1.6) und
+  als eigene Akeno-Komponente mit Quellangebot veröffentlichen, oder die Pins angleichen.
+
+### 6.5 Spiele auf dem Host über Akenos JVM-Pfad (`native/tests/java/games.sh`)
+
+`bash tests/java/games.sh build/host-java/akeno <Ordner mit den JARs>` legt Profile an und startet
+`akeno --play=<id>` unter Xvfb (Mesa llvmpipe), JDK 21 im Akeno-Prozess. Die JARs sind die
+offiziellen Release-Dateien der Entwickler (nicht im Repo, nicht weitergegeben).
+
+| Spiel | Quelle | Ergebnis Linux (29.11.2026) | Was die PS5 braucht |
+| --- | --- | --- | --- |
+| Mindustry 160.8 (Arc, SDL2) | `Anuken/Mindustry` Release `Mindustry.jar` (SHA-256 `6dd6da92…`), GPL-3.0 | startet: GL 4.5 llvmpipe, „Total time to load 7579ms“, Serverliste geladen; Audio-Ausnahme ohne Soundkarte | `sdl-arc` (SDL2 + GL über ps5-opengl), `arc` (SoLoud → SDL-Audio), `arc-freetype`; Arcs `SharedLibraryLoader` auf eingebaute Gruppen; Steam-Natives (`frogworks`, `sdkencryptedappticket`) weglassen |
+| Shattered Pixel Dungeon 4.0.3 (libGDX, LWJGL 3) | `00-Evan/shattered-pixel-dungeon` Release `ShatteredPD-v4.0.3-Java.jar` (SHA-256 `0976b886…`), GPL-3.0 | startet: GLFW-Fenster, OpenAL Soft geladen, gdx-controllers aktiv | `lwjgl`, `glfw` (→ SDL), `opengl`, `openal`, `stb`, `jemalloc` (oder System-Allocator), `gdx64`; LWJGL-Plattform-JAR mit eingebauten Gruppen |
+
+„Startet“ heißt: die Engine kam im Akeno-Prozess hoch; Spielbarkeit wurde nicht geprüft.
+
+## 7. Plan: Spiel-Natives auf der PS5 (LWJGL 3, libGDX, Arc)
+
+Grundsatz: eine JAR kann keine `.so` nachladen. Jede Native-Bibliothek eines Spiels wird für
+`x86_64-sie-ps5` gebaut und als Gruppe in die Lookup-Tabelle aufgenommen (`java-lookup.py` nimmt
+weitere `NAME=OBJEKT`-Gruppen); `System.loadLibrary("lwjgl")` findet dann `liblwjgl.so` dort.
+
+1. **JNI** (vorhanden): `JNI_OnLoad_<name>` je Gruppe, `dlsym` über die Tabelle. Die Lader der Engines
+   (LWJGL `Library.loadSystem`, gdx/Arc `SharedLibraryLoader`) entpacken und prüfen Dateien; dafür
+   braucht es eine kleine Plattform-JAR wie ProsperoCraft's `lwjgl-…-ps5-platform.jar`.
+2. **GLFW → SDL:** kein eigenes Fenstersystem, sondern eine GLFW-API-Schicht über
+   `native/src/play/host/akeno_host.h` (`akeno_host_window_open` mit GL, `akeno_host_gl_proc` =
+   `SDL_GL_GetProcAddress`, `akeno_host_present_gl`, `akeno_host_poll`). GL-Kontext über SDLs Treiber
+   `ps5gl` (OpenGL-Agent, `AKENO_GL=1`); kein eigenes GL.
+3. **OpenGL:** LWJGL `GL.createCapabilities` holt Funktionszeiger über `glfwGetProcAddress` →
+   `akeno_host_gl_proc`.
+4. **OpenAL Soft** mit SDL2-Backend, Ausgabe über `akeno_host_audio_*`; Arc: SoLoud mit SDL-Backend.
+5. **Controller:** SDL GameController über `akeno_host_controller()`; `glfwGetGamepadState` aus
+   SDL-Zuständen; gdx-controllers mit SDL-Backend.
+6. **Netz:** `libnet`/`libnio` sind eingebaut (die Port-Tests meldeten Netz/LAN/DNS auf der Konsole
+   als bestanden); `getaddrinfo` kommt aus der SDK-libc (6.2).
+
+Aufwand: LWJGL-Kern + GLFW-Schicht + OpenAL ≈ 1–2 Wochen; Arc (sdl-arc, arc, freetype) ≈ 1 Woche;
+sinnvoll erst, wenn die JVM auf der Konsole startet.
+
+## 8. Konsolentest für 01.006.000 (nur mit Zustimmung des Nutzers)
+
+1. `AKENO_JAVA=1 bash ps5/build.sh` (baut bei Bedarf `native/tools/java.sh all`), installieren.
+2. Der Hub muss normal starten, auch ohne Komponente (die JVM wird erst im Spielmodus berührt).
+3. Komponente „Java-Klassenbibliothek“ laden lassen; danach muss
+   `/data/akeno/runtimes/jvm/<version>/lib/modules` existieren.
+4. Test-JAR aus `tests/java/src` (`javac --release 17`) importieren und starten.
+5. Prüfen: Akeno-Protokoll `[java] N JVM constructors run`, `[java] VM embedded`, `[jvm]`-Zeilen;
+   `saves/java.log` mit „hello from“; Rückkehr in den Hub; bei Absturz `hs_err_*.log` im Spielstand.
+   „Unable to resolve the boot image path“ oder ein jimage-Fehler deutet auf den Versionsunterschied
+   VM ↔ Klassenbibliothek (6.4).
