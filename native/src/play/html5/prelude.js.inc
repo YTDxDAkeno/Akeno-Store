@@ -6,6 +6,7 @@ R"__AKJS__(
 'use strict';
 const ak = globalThis.__ak;
 const g = globalThis;
+let displayDirty = true;
 g.window = g; g.self = g; g.top = g; g.parent = g; g.frames = g;
 
 // ---- events -----------------------------------------------------------------------------------
@@ -278,7 +279,6 @@ g.Document = Document; g.HTMLDocument = Document;
 const document = g.document = new Document();
 
 // Which canvas the player sees: the largest connected one.
-let displayDirty = true;
 function displayChanged() { displayDirty = true; }
 function pickDisplay() {
   if (!displayDirty) return; displayDirty = false;

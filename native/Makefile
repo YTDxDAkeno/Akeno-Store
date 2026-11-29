@@ -58,6 +58,15 @@ RUNTIME_FLAGS += -DAKENO_WITH_JAVA=1 -I$(JAVA_HOME_DIR)/include -I$(JAVA_HOME_DI
 RUNTIME_LIBS += -ldl
 endif
 # ---- end Java runtime
+# ---- HTML5 runtime (src/play/html5, QuickJS-ng from tools/quickjs.sh). HTML5=0 builds the hub without it.
+HTML5 ?= 1
+QUICKJS_LIB := build/quickjs/host/libakeno-quickjs.a
+HTML5_SOURCES := src/play/html5/canvas2d.cpp src/play/html5/web_page.cpp src/play/html5/audio_mixer.cpp
+ifeq ($(HTML5),1)
+RUNTIME_FLAGS += -DAKENO_WITH_HTML5=1
+RUNTIME_LIBS += $(QUICKJS_LIB) -lm
+endif
+# ---- end HTML5 runtime
 ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_CFLAGS) -DAKENO_HOST=1 -DAKENO_ASSET_DIR='"$(CURDIR)/assets"' $(RUNTIME_FLAGS) $(CXXFLAGS)
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
@@ -67,7 +76,7 @@ CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/ins
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
 	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
-	src/play/java_backend.cpp
+	src/play/java_backend.cpp $(if $(filter 1,$(HTML5)),$(HTML5_SOURCES) src/play/html5/html5_backend.cpp)
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c
@@ -81,7 +90,7 @@ all: app
 
 app: $(BUILD)/akeno
 
-$(BUILD)/akeno: $(CORE_OBJECTS) $(UI_OBJECTS) $(if $(filter 1,$(EASYRPG)),$(EASYRPG_LIB)) $(if $(filter 1,$(LINUX)),$(LINUX_LIB))
+$(BUILD)/akeno: $(CORE_OBJECTS) $(UI_OBJECTS) $(if $(filter 1,$(EASYRPG)),$(EASYRPG_LIB)) $(if $(filter 1,$(LINUX)),$(LINUX_LIB)) $(if $(filter 1,$(HTML5)),$(QUICKJS_LIB))
 	$(CXX) $(CORE_OBJECTS) $(UI_OBJECTS) $(RUNTIME_LIBS) $(SDL_LIBS) $(CURL_LIBS) -pthread -o $@
 
 $(EASYRPG_LIB): tools/easyrpg.sh $(wildcard src/play/easyrpg/*)
@@ -155,3 +164,18 @@ java-test:
 	$(MAKE) JAVA=1 BUILD=build/host-java app
 	bash tests/java/run.sh $(CURDIR)/build/host-java/akeno
 # ---- end Java runtime tests
+# ---- HTML5 page tests (Canvas 2D, browser environment, the MDN Breakout game headless)
+$(QUICKJS_LIB): tools/quickjs.sh
+	bash tools/quickjs.sh host
+$(BUILD)/obj/src/play/html5/%.cpp.o: ALL_CXXFLAGS += -Ibuild/quickjs/src
+$(BUILD)/obj/src/play/html5/web_page.cpp.o: | $(QUICKJS_LIB)
+$(BUILD)/obj/tests/html5_page_tests.cpp.o: ALL_CXXFLAGS += -DAKENO_FIXTURES='"$(CURDIR)/tests/fixtures"'
+$(BUILD)/akeno-html5-page-tests: $(CORE_OBJECTS) $(call obj,$(HTML5_SOURCES) tests/html5_page_tests.cpp) $(QUICKJS_LIB)
+	$(CXX) $^ $(CURL_LIBS) -lm -pthread -o $@
+.PHONY: html5-page
+html5-page: $(BUILD)/akeno-html5-page-tests
+	$(BUILD)/akeno-html5-page-tests
+ifeq ($(HTML5),1)
+test: html5-page
+endif
+# ---- end HTML5 page tests

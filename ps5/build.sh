@@ -63,10 +63,22 @@ if [[ $gl == 1 ]]; then
     wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
 fi
 # ---- end GL foundation
+# ---- HTML5 runtime (native/src/play/html5 + QuickJS-ng v0.10.1, MIT; native/tools/quickjs.sh):
+# AKENO_HTML5=1 builds it in. Off by default until it is checked on a console.
+html5=${AKENO_HTML5:-0}
+html5_flags=()
+html5_sources=()
+if [[ $html5 == 1 ]]; then
+    bash "$src/tools/quickjs.sh" ps5 "$root/tools/ps5-cc" | sed 's/^/    /'
+    runtime_libs+=("$src/build/quickjs/ps5/libakeno-quickjs.a")
+    html5_flags=(-DAKENO_WITH_HTML5=1 -I"$src/build/quickjs/src")
+    html5_sources=($(cd "$src" && ls src/play/html5/*.cpp))
+fi
+# ---- end HTML5 runtime
 
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine gl=$gl"
+stamp="wine=$wine gl=$gl html5=$html5"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -75,7 +87,8 @@ echo "$stamp" >"$build/obj/.runtimes"
 includes=(-I"$src/src" -I"$src/third_party/yyjson" -I"$src/third_party/monocypher" -I"$src/third_party/miniz"
     -I"$src/third_party/picosha2" -I"$src/third_party/stb" -I"$src/third_party/qrcodegen" -I"$prefix/include/SDL2")
 cxx_sources=($(cd "$src" && ls src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp \
-    src/play/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp))
+    src/play/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp)
+    ${html5_sources[@]+"${html5_sources[@]}"})
 c_sources=(third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
     third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c
     third_party/qrcodegen/qrcodegen.c)
@@ -85,7 +98,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} ${html5_flags[@]+"${html5_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -159,6 +172,9 @@ if [[ $gl == 1 ]]; then
     mkdir -p "$app/licenses/ps5-opengl"
     cp -r "$gl_src/LICENSES/." "$app/licenses/ps5-opengl/"
     cp "$gl_src/third_party/opengnm-psbc/LICENSE" "$app/licenses/ps5-opengl/OpenGNM-PSBC-LICENSE.txt"
+fi
+if [[ $html5 == 1 ]]; then
+    cp "$src/build/quickjs/src/LICENSE" "$app/licenses/QuickJS-ng-MIT.txt"
 fi
 if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
