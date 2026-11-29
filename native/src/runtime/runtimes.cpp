@@ -4,6 +4,7 @@
 
 #include "core/fs.hpp"
 #include "core/util.hpp"
+#include "runtime/engines.hpp" // ---- LÖVE / Ren'Py / Godot / .NET detection
 #include "runtime/linux_elf.hpp"
 
 #include <algorithm>
@@ -90,13 +91,38 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
         {"html5", "HTML5 / JavaScript / WebAssembly", "Heruntergeladene Web-Spiele, RPG Maker MV/MZ, Web-Exporte",
          "WebKit-Engine ohne Browser-Oberfläche, wie in ProsperoWeb und Parallax Browser (LGPL/BSD, GPL-3.0)",
          "Geplant: die Engine muss für Akenos Spielmodus gebaut werden", RuntimeState::Planned},
-        {"godot", "Godot", "Godot-Spiele (.pck)", "Godot-Engine (MIT) mit OpenGL ES über ps5-opengl",
-         "Geplant", RuntimeState::Planned},
-        {"renpy", "Ren'Py / Python", "Visual Novels mit Ren'Py, Python-Spiele",
-         "CPython (PSF), pygame_sdl2 (zlib), Ren'Py (MIT); braucht OpenGL ES über ps5-opengl",
-         "Geplant", RuntimeState::Planned},
-        {"dotnet", ".NET / Mono", ".NET-Spiele (MonoGame, FNA)", "Mono (MIT); unter Windows-Builds über die Windows-Runtime",
-         "Geplant", RuntimeState::Planned},
+        // ---- LÖVE / Ren'Py / Godot / .NET (docs/runtimes/love.md, renpy.md, godot.md, dotnet.md)
+        {"love", "LÖVE (Lua)", "LÖVE-Spiele: .love-Dateien, Ordner mit main.lua, Windows-Builds mit love.dll (fused)",
+         "LÖVE 11.5 (zlib) mit LuaJIT 2.1 (MIT, auf der PS5 ohne JIT), SDL2, OpenAL Soft; braucht OpenGL über ps5-opengl",
+#ifdef AKENO_WITH_LOVE
+         "Nur auf dem Linux-Host (Testweg, mit eigenem Testspiel geprüft); PS5: LÖVE noch nicht für die Konsole gebaut. "
+         "Spiele für LÖVE 0.10 und älter brauchen eine ältere LÖVE-Version, die fehlt",
+         RuntimeState::Integrated
+#else
+         "Geplant: PS5-Build von LuaJIT und LÖVE auf Akenos SDL mit dem GL-Treiber von ps5-opengl steht aus",
+         RuntimeState::Planned
+#endif
+        },
+        {"godot", "Godot", "Godot-Spiele (.pck, Exporte mit eingebettetem Paket)",
+         "Godot-Engine (MIT) mit eigener PS5-Plattformschicht, GLES3/Compatibility über ps5-opengl",
+         "Geplant: eine PS5-Vorlage je Godot-Version (zuerst 3.6); die Paket-Version wird schon erkannt",
+         RuntimeState::Planned},
+        {"renpy", "Ren'Py / Python", "Visual Novels mit Ren'Py 8 (Python 3); Ren'Py 6/7 (Python 2.7) gesondert",
+         "Ren'Py 8.5 (MIT) mit CPython 3.12 (PSF) und renpy.pygame (zlib/LGPL); braucht OpenGL über ps5-opengl",
+#ifdef AKENO_WITH_RENPY
+         "Nur auf dem Linux-Host (Testweg mit Ren'Pys Beispielspiel „The Question“); PS5: CPython und Ren'Py-Module "
+         "noch nicht für die Konsole gebaut",
+         RuntimeState::Integrated
+#else
+         "Geplant: CPython 3.12 statisch für die PS5 und Ren'Pys Module auf Akenos SDL mit GL stehen aus",
+         RuntimeState::Planned
+#endif
+        },
+        {"dotnet", ".NET / Mono", ".NET-Spiele (FNA, MonoGame, XNA)",
+         "Mono (MIT), FNA/FNA3D (Ms-PL/zlib) über ps5-opengl; Windows-Builds über die Windows-Runtime",
+         "Geplant (nach LÖVE, Ren'Py und Godot): Mono mit Interpreter für die PS5 selbst bauen",
+         RuntimeState::Planned},
+        // ---- end LÖVE / Ren'Py / Godot / .NET
         {"retro", "Konsolen-ROMs und Disc-Images", "Eigene Dumps von NES bis PS2",
          "libretro-Kerne im Spielmodus (GPL); Recomp-Ports aus RecompStore bleiben native Titel",
          "Geplant", RuntimeState::Planned},
@@ -206,6 +232,58 @@ std::string disc_serial(const std::string &area)
     }
     return {};
 }
+
+// ---- LÖVE / Ren'Py (runtime/engines.hpp)
+// Akeno's LÖVE runtime is 11.5: 11.x games run; 0.10 and older used another API (colours 0-255,
+// other module names) and need an older LÖVE, which is not part of Akeno.
+Detection love_game(const engines::LoveGame &love)
+{
+    const bool fused = love.kind == engines::LoveGame::Kind::Fused;
+    Detection d = match("love", "love", fused ? "LÖVE-Spiel (Windows, fused)" : "LÖVE-Spiel",
+                        fused                  ? "love.dll + Programm mit angehängtem ZIP"
+                        : love.program.empty() ? "main.lua / conf.lua"
+                                               : ".love mit main.lua",
+                        "LÖVE");
+    d.root = love.root;
+    d.program = love.program;
+    d.engine_version = love.version;
+    if (!love.version.empty())
+        d.engine_name = "LÖVE " + love.version;
+    const int major = engines::love_major(love.version);
+    if (d.playable && major != 0 && major < 11)
+    {
+        d.playable = false;
+        d.advice = "Gemacht für LÖVE " + love.version +
+                   "; Akeno bringt LÖVE 11.5 mit, ältere Versionen (0.10 und davor) haben eine andere API und fehlen noch";
+    }
+    else if (d.playable && major == 0)
+        d.note = "conf.lua nennt keine LÖVE-Version; Akeno startet das Spiel mit LÖVE 11.5";
+    return d;
+}
+
+// Ren'Py: the version from the game's own renpy/ folder decides the runtime line (8 = Python 3).
+Detection renpy_game(const std::string &folder)
+{
+    Detection d = match("renpy", "renpy", "Ren'Py-Spiel", "game/*.rpa", "Ren'Py");
+    d.root = folder;
+    if (const auto version = engines::renpy_version(folder))
+    {
+        if (version->evidence.rfind("renpy/", 0) == 0)
+            d.engine_version = std::to_string(version->major) + "." + std::to_string(version->minor) + "." +
+                               std::to_string(version->patch);
+        d.engine_name = d.engine_version.empty() ? "Ren'Py " + std::to_string(version->major)
+                                                 : "Ren'Py " + d.engine_version;
+        d.evidence = "game/*.rpa, " + version->evidence;
+        if (engines::renpy_line(*version) != "renpy8")
+        {
+            d.playable = false;
+            d.advice = d.engine_name +
+                       " läuft mit Python 2.7; Akenos Ren'Py-Runtime ist Ren'Py 8 (Python 3). Eine Ren'Py-7-Laufzeit ist geplant";
+        }
+    }
+    return d;
+}
+// ---- end LÖVE / Ren'Py
 
 // ---- Linux x86-64 programs: the runtime's library check decides (runtime/linux_elf.hpp)
 Detection linux_program(const std::string &program, const std::string &root)
@@ -372,8 +450,21 @@ Detection detect_file(const std::string &path)
     }
     if (head.size() >= 20 && head.compare(0, 4, "\x7f" "ELF") == 0)
         return linux_program(path, fs::parent(path));
+    // ---- LÖVE / Godot (runtime/engines.hpp)
     if (head.size() >= 4 && head.compare(0, 4, "GDPC") == 0)
-        return match("godot", "godot", "Godot-Paket (PCK)", "GDPC-Kopf", "Godot");
+    {
+        Detection d = match("godot", "godot", "Godot-Paket (PCK)", "GDPC-Kopf", "Godot");
+        if (const auto pack = engines::godot_pack(path))
+        {
+            d.engine_version = engines::godot_version_text(*pack);
+            d.engine_name = "Godot " + d.engine_version;
+        }
+        return d;
+    }
+    if (ext == ".love")
+        if (const auto love = engines::probe_love(path))
+            return love_game(*love);
+    // ---- end LÖVE / Godot
     if (ext == ".rpa" || ext == ".rpyc")
         return match("renpy", "renpy", "Ren'Py-Archiv", "Dateityp", "Ren'Py");
     if ((ext == ".html" || ext == ".htm") && contains_folded(head, "<html"))
@@ -470,6 +561,10 @@ WindowsProgram find_in(const std::string &folder, int depth)
             engine = "NW.js (Windows)";
         else if (has_file("SDL2.dll") || has_file("SDL3.dll"))
             engine = "SDL (Windows)";
+        // ---- .NET (runtime/engines.hpp)
+        else if (const std::string dotnet = engines::dotnet_framework(folder); !dotnet.empty())
+            engine = dotnet + " (Windows, .NET)";
+        // ---- end .NET
     }
     WindowsProgram out;
     out.path = pick->path;
@@ -539,10 +634,16 @@ Detection detect_game(const std::string &path)
         if (fs::is_file(fs::join(path, std::string(base) + "js/rmmz_core.js")))
             return match("rpgmakermz", "html5", "RPG-Maker-MZ-Spiel", "js/rmmz_core.js", "RPG Maker MZ");
     }
+    // ---- LÖVE / Ren'Py (runtime/engines.hpp)
     if (fs::is_dir(fs::join(path, "renpy")) || fs::is_dir(fs::join(path, "game")))
         for (const fs::Entry &entry : fs::list(fs::join(path, "game")))
             if (ends_with(entry.name, ".rpa") || ends_with(entry.name, ".rpy") || ends_with(entry.name, ".rpyc"))
-                return match("renpy", "renpy", "Ren'Py-Spiel", "game/*.rpa", "Ren'Py");
+                return renpy_game(path);
+    // A fused Windows build stays with the Windows runtime while the LÖVE runtime is not part of the build.
+    if (const auto love = engines::probe_love(path))
+        if (love->kind != engines::LoveGame::Kind::Fused || runtime_integrated("love") || !runtime_integrated("windows"))
+            return love_game(*love);
+    // ---- end LÖVE / Ren'Py
     if (fs::is_file(fs::join(path, "index.html")))
     {
         const std::string head = read_at(fs::join(path, "index.html"), 0, 8192);

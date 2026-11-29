@@ -52,6 +52,8 @@ struct Detection
     std::string game_id;    // N64/GBA/NDS game code, GameCube/Wii ID, PS1/PS2/PSP serial (SLUS-21590)
     std::string game_title; // the title stored in the header, when there is one
     std::string note;        // playable with a caveat (linux-elf: what the library check found)
+    // ---- LÖVE / Ren'Py / Godot (runtime/engines.hpp): the engine version the game was made with
+    std::string engine_version; // "11.5", "8.2.3", "3.6.0"; empty when the files do not say
 };
 
 // Recomp/port entries in the catalog that name this original (platform + title or serial),
