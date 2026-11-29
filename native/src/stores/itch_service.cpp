@@ -22,6 +22,8 @@ std::string list_key(const ListSpec &spec)
         return "search:" + lower(trim(spec.text)) + fit;
     case ListSpec::Kind::Owned:
         return "owned" + fit;
+    case ListSpec::Kind::Catalog:
+        return "catalog" + fit;
     }
     return {};
 }
@@ -106,6 +108,9 @@ std::string Store::open(const ListSpec &spec)
         if (spec.kind == ListSpec::Kind::Search && key_.empty())
             list->note = "Ohne itch.io-Konto gibt es keine Volltextsuche: Akeno zeigt den passenden Tag „" +
                          tag_slug(spec.text) + "“ aus den öffentlichen Feeds.";
+        else if (spec.kind == ListSpec::Kind::Catalog)
+            list->note = "Gesamtkatalog: Akeno geht die öffentlichen Feeds nacheinander durch (neueste zuerst, dann "
+                         "jedes Genre und jeder Tag aus itch.io's Sitemap). Jedes Spiel erscheint einmal.";
         else if (spec.kind == ListSpec::Kind::Owned && key_.empty())
             list->note = "Verbinde dein itch.io-Konto, um deine gekauften und erhaltenen Spiele zu sehen.";
         it = lists_.emplace(key, std::move(list)).first;
@@ -532,6 +537,96 @@ void Store::load_page(const Job &job)
             else
                 feed(query, "");
         }
+    }
+    else if (spec.kind == ListSpec::Kind::Catalog)
+    {
+        // --- catalog walk: one feed after the other, beyond each feed's 200-page end ---
+        bool ready = false;
+        {
+            std::lock_guard lock(mutex_);
+            const auto it = lists_.find(job.target);
+            if (it == lists_.end())
+                return;
+            ready = it->second->walk.ready();
+        }
+        if (!ready)
+        {
+            // itch.io's own browse sitemap (named in robots.txt) lists every genre and tag.
+            const std::string url = "https://itch.io/sitemaps/browse.xml";
+            bool ignored = false;
+            const net::Response r = fetch(url, url, 7 * 24 * 3600, false, &ignored, false);
+            std::vector<std::string> shards;
+            if (r.ok())
+                shards = parse_browse_sitemap(r.body, allow_adult);
+            if (shards.size() < 2)
+                shards = default_shards();
+            std::lock_guard lock(mutex_);
+            const auto it = lists_.find(job.target);
+            if (it == lists_.end())
+                return;
+            if (!it->second->walk.ready())
+                it->second->walk.set_shards(std::move(shards));
+        }
+        for (int hop = 0; hop < 4 && !retry && error.empty(); ++hop)
+        {
+            int shard = -1, local = 0;
+            std::string path;
+            {
+                std::lock_guard lock(mutex_);
+                const auto it = lists_.find(job.target);
+                if (it == lists_.end())
+                    return;
+                CatalogWalk &walk = it->second->walk;
+                if (!walk.locate(job.page, shard, local))
+                {
+                    if (shard >= walk.shard_count())
+                        end = true; // every shard walked
+                    else
+                        retry = true; // the page before is not mapped yet
+                    break;
+                }
+                path = walk.shards()[static_cast<std::size_t>(shard)];
+            }
+            const std::string url = shard_url(path, local);
+            const net::Response r = fetch(url, url, local == 0 ? options_.newest_ttl : options_.feed_ttl, false,
+                                          &stale, job.force);
+            if (r.status == 429 || r.status == 503)
+            {
+                retry = true;
+                break;
+            }
+            FeedPage page;
+            const bool parsed = r.ok() && parse_feed(r.body, allow_adult, "", page, error);
+            std::lock_guard lock(mutex_);
+            const auto it = lists_.find(job.target);
+            if (it == lists_.end())
+                return;
+            CatalogWalk &walk = it->second->walk;
+            if (r.status == 404 || (parsed && page.items == 0))
+            {
+                error.clear();
+                if (!walk.advance(job.page))
+                {
+                    end = true;
+                    break;
+                }
+                continue; // this shard is done: the same global page reads the next one
+            }
+            if (!parsed)
+            {
+                if (error.empty())
+                    error = http_error(r);
+                break;
+            }
+            if (page.items < 36)
+                walk.ended_after(job.page);
+            walk.dedupe(job.page, page.entries);
+            entries = std::move(page.entries);
+            items = 36; // the walk goes on with the next shard; only the last shard ends it
+            break;
+        }
+        if (!retry && !end && error.empty() && items == 0)
+            retry = true; // four empty shards in a row: continue with the next job
     }
     else if (spec.kind == ListSpec::Kind::Owned)
     {

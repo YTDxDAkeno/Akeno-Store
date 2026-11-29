@@ -1,7 +1,7 @@
 # Bekannte Einschränkungen
 
-- **Konsolentest von `01.005.000` offen.** Akeno startet auf der PS5 und lädt die Kataloge (bestätigt
-  mit `01.003.000`). Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
+- **Konsolentest von `01.005.000` läuft.** Der Build ohne Windows-Runtime startet auf der PS5 und lädt
+  alle Kataloge (29. November 2026). Der Standard-Build mit Windows-Runtime ist auf der Konsole ungeprüft. Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
   unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
 - **Windows-Runtime:** Das eboot liegt mit eingebautem Wine oberhalb von 4 GiB; ob der Hub so startet,
   ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Der Wine-Prefix muss am PC erzeugt
@@ -23,12 +23,18 @@
 - **Große Installationen sind langsam.** Die Konsole drosselt Schreibzugriffe eines Titels nach einigen
   hundert MB auf rund 2 MB/s. ProsperoStore lagert das Entpacken in einen Loader-Worker aus; Akeno
   entpackt noch im eigenen Prozess.
-- **Deinstallation entfernt die Hauptmenü-Kachel nicht sofort.** ProsperoStore ruft dafür
-  `sceAppInstUtilAppUnInstall` aus einem Loader-Worker auf; Akeno entfernt nur den Ordner. Die Kachel
-  verschwindet, wenn ShadowMountPlus neu scannt.
-
-- **Start aus einer Kachel, während Akeno läuft:** Der Payload beendet Akeno jetzt zuerst und übergibt
-  die Spiel-ID per Datei; auf der Konsole nicht geprüft.
+- **Kachel sofort aus dem Hauptmenü entfernen** (Deinstallation): Akeno ruft jetzt wie ProsperoStore
+  `sceAppInstUtilAppUnInstall` aus einem eigenen Loader-Payload auf (`akeno-unregister.elf`, nur für Titel,
+  deren Ordner schon weg ist, nie für Akeno selbst) und nimmt die Kacheln eines deinstallierten
+  Bibliotheksspiels mit. Auf der Konsole ungeprüft; schlägt der Aufruf fehl, verschwindet die Kachel wie
+  bisher erst beim nächsten ShadowMountPlus-Scan (`launch/unregister.log`). Siehe [docs/stability.md](docs/stability.md).
+- **Start aus einer Kachel, während Akeno läuft:** Der Payload beendet Akeno (Hub oder Spielmodus) zuerst,
+  übergibt die Spiel-ID per Datei und meldet den Wechsel dem Absturzschutz (`launch/switch.txt`); auf der
+  Konsole nicht geprüft. Ein laufender Download im Hub wird dabei abgebrochen.
+- **Absturzschutz:** Zwei Fehlstarts in Folge (unsauberes Ende innerhalb der ersten 60 s) schalten eine
+  Runtime ab. Hänger *später* im Spiel erkennt er nicht, weil Schließen per PS-Taste normal ist.
+- **Eigene Originale für Ports:** Xbox-/Xbox-360-Images (`iso`/`stfs`-Slots im RecompStore-Profil) kann
+  Akeno noch nicht entpacken; ROMs und GameCube-Images legt es selbst ab ([docs/recomp.md](docs/recomp.md)).
 - **GOG, Epic** sind Entdecken-Einträge: ihre Spiele brauchen Akenos Windows-Runtime und ein Konto.
 - **Downloads** laufen nacheinander; Pausieren gibt es nicht (Abbrechen und erneut starten setzt nicht
   fort, nur ein unterbrochener Versuch innerhalb desselben Auftrags).

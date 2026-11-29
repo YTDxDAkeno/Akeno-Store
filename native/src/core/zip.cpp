@@ -6,6 +6,7 @@
 #include "core/util.hpp"
 #include "miniz.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -257,6 +258,7 @@ struct Sink
     std::uint64_t written = 0;
     std::uint64_t *done = nullptr;
     std::uint64_t total = 0;
+    std::uint64_t limit = 0; // the entry's declared size: a stream that inflates past it is refused
     const Progress *progress = nullptr;
     bool cancelled = false;
 };
@@ -264,7 +266,7 @@ struct Sink
 size_t write_chunk(void *opaque, mz_uint64 offset, const void *data, size_t size)
 {
     auto *sink = static_cast<Sink *>(opaque);
-    if (offset != sink->written)
+    if (offset != sink->written || size > sink->limit - std::min(sink->limit, sink->written))
         return 0;
     std::size_t put = 0;
     while (put < size)
@@ -341,6 +343,7 @@ bool extract(const std::string &archive, const std::string &prefix, const std::s
             return false;
         }
         sink.done = &done;
+        sink.limit = item.size;
         sink.total = total;
         sink.progress = &progress;
         const bool ok = mz_zip_reader_extract_to_callback(&reader.archive, item.index, write_chunk, &sink, 0);
@@ -388,6 +391,7 @@ bool extract_files(const std::string &archive, const std::vector<std::string> &n
             return false;
         }
         sink.done = &done;
+        sink.limit = item.size;
         sink.total = item.size;
         sink.progress = &none;
         const bool ok = mz_zip_reader_extract_to_callback(&reader.archive, item.index, write_chunk, &sink, 0);

@@ -5,6 +5,7 @@
 
 #include "core/fs.hpp"
 #include "platform/platform.hpp"
+#include "play/guard.hpp"
 #include "play/play.hpp"
 #include "ui/app.hpp"
 #include "ui/gfx.hpp"
@@ -131,6 +132,11 @@ int main(int argc, char **argv)
         if (request.game.empty() && request.returned.empty())
             request.game = file.game;
     }
+    // --- guard: a play session that ended without Akeno counts against its runtime (play/guard.hpp) ---
+    if (!request.returned.empty())
+        guard::note_return(request.returned); // play mode restarted into the hub itself: a clean end
+    guard::recover();
+    // --- end guard ---
 #ifdef AKENO_WITH_GL
     // --- GL foundation: the GPU diagnostic from Diagnose (fresh process, before any SDL video) ---
     if (request.gl_test)

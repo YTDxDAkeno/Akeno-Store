@@ -55,6 +55,43 @@ bool recompstore_catalog(std::string_view catalog, std::vector<Game> &out, std::
             if (is_https_url(url) && game.screenshots.size() < 8)
                 game.screenshots.push_back(url);
         });
+        // --- recomp: the import profile (which original goes where, with published SHA-1) ---
+        const json::Value setup = app["setup"];
+        const std::string data_dir = setup.str("dataDir");
+        if (starts_with(data_dir, "/data/") && data_dir.find("..") == std::string::npos && data_dir.size() < 120)
+            game.setup_dir = data_dir;
+        setup["slots"].each([&](json::Value slot) {
+            if (!slot.is_object() || game.setup.size() >= 8)
+                return;
+            Game::SetupSlot s;
+            s.kind = slot.str("kind", "file");
+            if (s.kind != "file" && s.kind != "image" && s.kind != "iso" && s.kind != "stfs" && s.kind != "arcade")
+                return;
+            s.disc_id = sanitize_text(slot.str("discId"), 12);
+            s.key = sanitize_text(slot.str("key"), 32);
+            s.label = sanitize_text(slot.str("label"), 120);
+            s.to = slot.str("to", ".");
+            s.name = slot.str("name", slot.str("pick"));
+            s.made = slot.str("made");
+            s.n64 = slot["n64"].boolean(false);
+            s.required = slot["required"].boolean(false);
+            for (const std::string &e : split(lower(slot.str("ext")), ' '))
+                if (starts_with(e, ".") && e.size() <= 8)
+                    s.ext.push_back(e);
+            for (const std::string &h : split(lower(slot.str("sha1")), ' '))
+                if (h.size() == 40 && h.find_first_not_of("0123456789abcdef") == std::string::npos)
+                    s.sha1.push_back(h);
+            // Only plain relative folders and file names: the profile decides where a file is copied.
+            const bool safe_to = s.to == "." || (!s.to.empty() && s.to.find("..") == std::string::npos &&
+                                                 s.to.front() != '/' && s.to.find('\\') == std::string::npos &&
+                                                 s.to.size() < 80);
+            const bool safe_name = s.name.find('/') == std::string::npos && s.name.find('\\') == std::string::npos &&
+                                   s.name != "." && s.name != ".." && s.name.size() < 80;
+            const bool safe_made = s.made.find('/') == std::string::npos && s.made.find("..") == std::string::npos;
+            if (!s.key.empty() && safe_to && safe_name && safe_made)
+                game.setup.push_back(std::move(s));
+        });
+        // --- end recomp ---
         const json::Value source = app["source"];
         if (source.str("type") == "github")
         {
@@ -81,6 +118,8 @@ bool recompstore_catalog(std::string_view catalog, std::vector<Game> &out, std::
                                                                                          : Access::External);
         out.push_back(std::move(game));
     };
+    // --- recomp: the newest listings first (they carry the import profiles), so they win over older copies
+    root["newerStoreApps"].each([&](json::Value app) { add(app, false); });
     root["v2Apps"].each([&](json::Value app) { add(app, false); });
     root["apps"].each([&](json::Value app) { add(app, false); });
     root["comingSoonV2"].each([&](json::Value app) { add(app, true); });
