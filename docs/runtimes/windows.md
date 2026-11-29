@@ -1,14 +1,37 @@
 # Windows-Runtime in Akeno (Wine nach Prospero Win)
 
-Stand: 2026-11-28. Dieses Dokument beschreibt, wie Akeno Windows-Spiele **im eigenen Titel**
-startet, auf welcher Grundlage (Prospero Win, LGPL-2.1-or-later) und was davon wie weit
-geprüft ist. Statusstufen wie im übrigen Projekt:
+Stand: 2026-11-29 (Akeno 01.006.000). Dieses Dokument beschreibt, wie Akeno Windows-Spiele **im
+eigenen Titel** startet – ohne PC, ohne MihawkOS, ohne anderen Launcher –, auf welcher Grundlage
+(Prospero Win, LGPL-2.1-or-later) und was davon wie weit geprüft ist. Statusstufen wie im übrigen
+Projekt:
 
-- **kompiliert** – baut mit Akenos PS5-Toolchain (clang-18, x86_64-sie-ps5) bzw. auf dem Host,
-- **Host getestet** – durch automatische Tests auf Linux geprüft,
-- **PS5 ungetestet** – auf der Konsole noch nie gelaufen. Das gilt für **alles**, was Wine auf
-  der PS5 betrifft. Nichts in diesem Dokument behauptet, dass ein Windows-Spiel in Akeno auf der
-  PS5 läuft.
+**Implementiert** · **Unter Linux getestet** · **Für PS5 kompiliert** · **Auf PS5 gestartet** ·
+**Gameplay verifiziert** · **Multiplayer verifiziert**
+
+Kein Teil der Windows-Runtime hat bisher „Auf PS5 gestartet“ erreicht. Bekannt vom Nutzer: der
+Ausweichbuild **ohne** Wine (`AKENO_WINE=0`) startet auf der PS5 und lädt alle Kataloge; der
+Standardbuild **mit** Wine (eboot oberhalb 4 GiB) ist auf der Konsole noch nicht gestartet worden.
+
+## 0. Stufen der Teile dieses Stands
+
+| Teil | Stufe | Beleg |
+| --- | --- | --- |
+| Wine-Präfix ohne PC/wineboot (`play/wine_prefix.*`) | Unter Linux getestet | `make -C native wine-unit`; mit `AKENO_WINE_RUNTIME=` aus der **echten** Release-ZIP (SHA-256 `b17c5daf…`): 1555 Module, 548 COM-Registrierungen, 20 winsxs-Manifeste, 16 082 Schlüssel, 0 Fehler |
+| Präfix nach der Komponenten-Installation im Hub (Fortschritt im Download-Job) | Implementiert, Für PS5 kompiliert | `installer.cpp` (Block „Windows runtime“) |
+| Präfix im Spielmodus, falls noch keiner da ist (Rückfall) | Implementiert, Unter Linux getestet (Erzeugung) | `prepare_wine_launch` |
+| `/data`-Rechte: lstat-EPERM-Erkennung, Präfix nach `/download0` | Implementiert, Für PS5 kompiliert | nur auf der Konsole prüfbar |
+| Spieleinstellungen `wine.json` (Präfix eigen/geteilt, Windows-Version, DLL-Overrides, Auflösung, Argumente, Grafik, Ansicht, Eingabe) | Unter Linux getestet | `wine-unit`, `wine-check` (Prospero Wins eigener Parser liest die Werte) |
+| Windows-Version je Programm (`AppDefaults\<exe>\Version` in `user.reg`) | Unter Linux getestet | `wine-unit` |
+| Wine Mono 11.3.0 / Wine Gecko 2.47.4: Download im Hub, SHA-256 aus Wines `addons.c` | Unter Linux getestet (Mono: echter Download über den GitHub-Spiegel des Mono-Maintainers, Prüfsumme gleich) | `AKENO_WINE_NET=1 wine-unit` |
+| Installation von Mono/Gecko im Präfix (msiexec im selben Prozess) | Implementiert | ungetestet: braucht Wine |
+| Installer-Erkennung NSIS / Inno Setup / MSI, stille Installation nach `<Spiel>/_installed` | Unter Linux getestet (Erkennung, Startprofil, Übernahme des installierten Programms) | `wine-unit` |
+| itch.io: Windows-`.exe`-Uploads (portabel oder Installer) installierbar, ZIP bevorzugt | Unter Linux getestet (Auswahl) | `wine-unit` `test_itch_exe_uploads` |
+| ZIP/tar/tar.gz-Spielordner (Store-Pfad) | Unter Linux getestet (bestehender Installer + itch-Agent) | `make test` |
+| 7z/RAR-Spielordner | **nicht implementiert** (kein Decoder im Build) | – |
+| Bild (Present-Sink), Ton (AudioOut), DualSense (XInput), Vollbild | Code geprüft, Für PS5 kompiliert | siehe 6. |
+| Wine selbst im Container laufen lassen | **nicht möglich**: Ubuntus `wineserver` 9.0 bricht hier mit `free(): invalid pointer` ab | – |
+| `make -C native wine-check` | Unter Linux getestet: 27 Prüfungen, 0 Fehler | |
+| `bash ps5/build.sh` (mit Wine) und `AKENO_WINE=0 bash ps5/build.sh` | Für PS5 kompiliert (signiert, `integrity: valid`) | siehe 5. |
 
 ## 1. Grundlage: Prospero Win v0.3.0
 
@@ -85,28 +108,31 @@ Die Schnittstelle besteht aus:
 ```text
 native/src/runtime/runtimes.cpp       Erkennung: find_windows_program(), Eintrag „windows“
 native/src/play/library.*             Profilfelder program, workdir, arguments (relativ, geprüft)
-native/src/play/wine_launch.*         Start vorbereiten (portabel, Host getestet): Komponente,
-                                      Präfix, Z:-Pfade, Argumente, Profiltext im Prospero-Win-Format
+native/src/play/wine_launch.*         Start vorbereiten: Komponente, Präfix (anlegen, /download0-Rückfall),
+                                      wine.json, Installer-/Abhängigkeitsläufe, Profiltext im Prospero-Win-Format
+native/src/play/wine_prefix.*         Präfix ohne wineboot: wine.inf, Registrierung, winsxs, Wine-.reg-Format
+native/src/play/wine_setup.*          wine.json, Installer-Erkennung, Wine Mono/Gecko (Pins, Download)
+native/assets/wine/wine.inf           Wines Setup-Skript (loader/wine.inf.in bei Wine 490f6d5, LGPL-2.1+)
 native/src/play/windows_backend.cpp   Spielmodus: PS5 → akeno_wine_run(); Host (WINE=1) → System-wine
 native/src/play/windows/akeno_wine.c  PS5-Seite, LGPL-2.1-or-later, aus wine64_main.c v0.3.0 abgeleitet
 native/tools/wine.sh                  holt Prospero Win v0.3.0, baut libakeno-wine.a + AGC-Importstubs
 native/tests/wine_check.cpp           Akenos Profile gegen Prospero Wins eigenen Parser (make wine-check)
+native/tests/wine_tests.cpp           Präfix, Registrierung, Installer, wine.json, itch-.exe (make wine-unit, Teil von make test)
 ```
 
 Ablauf eines Starts (ein Programm pro Prozess, wie Prospero Win):
 
-1. Der Hub startet den Titel neu mit `--play=<id> [--from-hub]` (wie bei EasyRPG).
-2. `play::run` liest das Profil, `run_windows()` → `prepare_wine_launch()`:
-   Komponente `wine` vorhanden? Programm (`.exe`) gefunden? Präfix vorbereitet?
-   Sonst eine deutsche Fehlermeldung, die der Hub nach der Rückkehr zeigt.
-3. Der Profiltext (generiert, oder `<data>/library/<id>/wine.profile`, wenn vorhanden) geht an
-   `akeno_wine_run()`, das ihn mit Prospero Wins Parser liest, `ntdll.prx` aus der Komponente lädt,
-   die Sinks setzt und `__wine_main` startet. Der Haupt-Thread zeigt Bilder (Spinner beim Laden),
-   liest DualSense/USB-Tastatur/Maus/Bildschirmtastatur und spielt den Ton.
-4. Ende: Wine ruft `exit()` → Akenos `atexit`-Handler → Vulkan-Flips leeren → Neustart in den Hub
-   (`--return=<id>`) bzw. zum Home-Bildschirm, wenn eine Kachel das Spiel gestartet hat.
-   Options+Create 3 s gedrückt sendet Alt+F4; schließt das Programm nicht binnen 5 s, verlässt
-   Akeno es trotzdem.
+1. Hub: „Spielen“ → fehlt die Komponente, lädt Akeno sie (171 MB, signierter Katalog) und legt
+   danach **im selben Download-Job** das geteilte Präfix an („Wine-Präfix wird angelegt“). Nennt
+   `wine.json` Wine Mono/Gecko und fehlen die Pakete, lädt der Hub sie zuerst (Hinweis, danach
+   erneut „Spielen“).
+2. Der Hub startet den Titel neu mit `--play=<id> [--from-hub]`. `run_windows()` →
+   `prepare_wine_launch()`: Komponente, `wine.json`, Programm **oder** Installer, Präfix (fehlt es,
+   wird es jetzt angelegt), Rechteprüfung, Windows-Version, Abhängigkeitslauf. Fehler kommen als
+   deutsche Meldung zurück in den Hub.
+3. Der Profiltext geht an `akeno_wine_run()` (Prospero Wins Parser, `ntdll.prx`, Sinks,
+   `__wine_main`). `wine.log` beginnt mit Präfix, Sandbox-Flag, Installer-Flag und dem Profil.
+4. Ende: wie bisher Neustart in den Hub bzw. zum Home-Bildschirm.
 
 Nicht übernommen aus Prospero Win: Launcher, `/data`-Helfer samt Rechte-Client
 (`pw_data_mount`, `pw_lapy_elevation`, `lapy.elf`), Skriptmodus, ps5log-Client, zweiter Spieler.
@@ -116,16 +142,18 @@ Nicht übernommen aus Prospero Win: Launcher, `/data`-Helfer samt Rechte-Client
 ```text
 /data/akeno/runtimes/wine/component.json          Eintrag der Komponente (Version, SHA-256, Quelle)
 /data/akeno/runtimes/wine/<version>/wine/...      Wine aus der Release-ZIP (win/ → hier)
-/data/akeno/runtimes/wine/<version>/mesa-zink/...
 /data/akeno/runtimes/wine/<version>/notices/...   Lizenzen und SOURCES.txt der Release
-/data/akeno/runtimes/wine-prefix/default/         geteiltes Wine-Präfix (vom Nutzer bereitgestellt)
-/data/akeno/runtimes/wine-input/<name>.input      optionale Tastenbelegungen ([input] preset = name)
+/data/akeno/runtimes/wine-prefix/default/         geteiltes Präfix, von Akeno angelegt (akeno-prefix.json)
+/data/akeno/runtimes/wine-deps/                   Wine Mono / Gecko (.msi, SHA-256 geprüft)
+/data/akeno/runtimes/wine-input/<name>.input      Tastenbelegungen ([input] preset = name)
 /data/akeno/runtimes/wine-cache/                  Shader-Cache (MESA_SHADER_CACHE_DIR)
 /data/akeno/library/<id>/profile.json             runtime "windows", program, workdir, arguments
-/data/akeno/library/<id>/game/                    Spieldateien (heruntergeladen) bzw. Importordner
-/data/akeno/library/<id>/prefix/                  optional: eigenes Präfix des Spiels
+/data/akeno/library/<id>/wine.json                optional: Einstellungen des Spiels (3.3)
+/data/akeno/library/<id>/game/                    Spieldateien; game/_installed/ nach einem Installer
+/data/akeno/library/<id>/prefix/                  eigenes Präfix ("prefix": "own"; Platzhalter-DLLs, ~3 MB)
 /data/akeno/library/<id>/wine.profile             optional: Prospero-Win-Profil statt des generierten
 /data/akeno/library/<id>/logs/wine.log            Wines Ausgabe des letzten Starts (+ wine.previous.log)
+/download0/akeno/wine-prefix[-<id>]/              Präfix im Titelspeicher, wenn lstat() auf /data verweigert wird (4.)
 ```
 
 ### 3.2 Das generierte Profil
@@ -136,62 +164,198 @@ id = <library-id>
 name = <Titel, bereinigt>
 executable = Z:\data\akeno\library\<id>\game\Game.exe
 working_directory = Z:\data\akeno\library\<id>\game
-arguments = <profile.json "arguments">        ; nur wenn gesetzt
+arguments = <profile.json "arguments"> <wine.json "arguments">     ; nur wenn gesetzt
 prefix = default
 runtime = wine-wow64
 architecture = pe64 | pe32                    ; aus dem PE-Kopf
-graphics = auto                               ; DXVK/Zink kommen aus dem Präfix
+graphics = auto | dxvk | opengl | gdi         ; wine.json "graphics"
+dll_overrides = <wine.json>                   ; nur wenn gesetzt (WINEDLLOVERRIDES)
 [display]
-desktop = 1920x1080
+desktop = 1920x1080 | <wine.json "resolution">
+view = window | desktop                       ; nur wenn gesetzt
 scaling = fit
 show_fps = false
 [input]
-mode = xinput                                 ; DualSense als XInput-Controller 0
+mode = xinput | keyboard                      ; wine.json "input"
+preset = <wine.json "input_preset">           ; nur wenn gesetzt
 ```
 
-Wer eine Einstellung braucht, die das generierte Profil nicht setzt (Tastenbelegung, `graphics =
-opengl`, `dll_overrides`, `[runtime] cpu = translator`), legt ein Profil aus
-[prospero-win-profiles](https://github.com/mpereiraesaa/prospero-win-profiles) als
-`<data>/library/<id>/wine.profile` ab und passt `executable`/`working_directory` auf den
-`Z:\data\akeno\library\<id>\game\...`-Pfad an.
+`make -C native wine-check` liest genau diese Varianten mit Prospero Wins eigenem v0.3.0-Parser.
+Ein `wine.profile` neben dem Spiel ersetzt das generierte Profil weiterhin.
 
-## 4. Wine-Präfix (Voraussetzung, nicht automatisch)
+### 3.3 Einstellungen je Spiel: `wine.json`
 
-Prospero Win: „The PS5 side doesn't run installers itself: its Wine has process creation turned
-off“ und in `tools/pw_prefix.py`: „the console cannot make them (wineboot does not run there)“.
-Kein Patch der v0.3.0-Serie erzeugt Präfixe im Prozess (geprüft). Ein Präfix braucht `system.reg`,
-`user.reg`, `userdef.reg`, `drive_c/windows/system32` (eigene Kopien von Wines DLLs, rund
-300 MB), `wowprospero.dll` in `system32`, `HKLM\Software\Microsoft\Wow64\x86 = wowprospero.dll`
-und die Laufwerke `c:`/`z:` als `.pw-symlinks`-Tabellen (ein PS5-Titel kann keine Links anlegen).
+```json
+{ "schema": 1, "prefix": "shared", "windows_version": "win7", "dll_overrides": "d3d9=n,b",
+  "resolution": "1280x720", "arguments": "-windowed", "graphics": "dxvk", "view": "window",
+  "input": "xinput", "input_preset": "", "dependencies": ["mono"] }
+```
 
-Akeno nimmt `<data>/library/<id>/prefix`, sonst `<data>/runtimes/wine-prefix/default`, und
-startet Wine nur, wenn eines davon `system.reg` und `drive_c/windows/system32` hat. Sonst erklärt
-die Fehlermeldung den Weg über Prospero Wins PC-Werkzeuge (`tools/pw_install.py`,
-`tools/pw_prefix.py`, gleiche Wine-Version wie Release 0.3.0) oder das Kopieren eines vorhandenen
-`/data/prospero-win/prefix`. Spiele, die Direct3D 10/11 nutzen (Unity, GameMaker Studio 2),
-brauchen DXVK im Präfix (Rezeptoption `wine: {dxvk: true}` von `pw_install.py`).
+| Schlüssel | Wirkung | Prüfung |
+| --- | --- | --- |
+| `prefix` | `shared` (Standard, `runtimes/wine-prefix/default`) oder `own` (`library/<id>/prefix`, Platzhalter-DLLs, wenige MB) | nur diese zwei Werte |
+| `windows_version` | `HKCU\Software\Wine\AppDefaults\<exe>\Version` in `user.reg`, vor jedem Start gesetzt/entfernt | win11 … win95 (Wines Namen) |
+| `dll_overrides` | Profil `dll_overrides` → `WINEDLLOVERRIDES` | Prospero Wins Zeichensatz |
+| `resolution` | `[display] desktop` (virtueller Desktop/Ausgabe), skaliert auf 1080p | 320x200 bis 3840x2160 |
+| `arguments` | an die Profil-Argumente angehängt | 512 Zeichen, eine Zeile, 32 Wörter |
+| `graphics`, `view` | Profilwerte | auto/dxvk/opengl/gdi, window/desktop |
+| `input`, `input_preset` | `xinput` (DualSense als XInput-Controller 0) oder `keyboard` (Tasten; für reine DirectInput-Spiele) | a-z, 0-9, `-`, `_` |
+| `dependencies` | `mono`, `gecko-x86`, `gecko-x86_64` | nur diese drei |
 
-## 5. Build und Status
+Eine ungültige `wine.json` stoppt den Start mit der Begründung (kein stilles Ignorieren). Ein
+Einstellungsmenü im Hub gibt es noch nicht; die Datei wird per FTP abgelegt.
 
-| Teil | Stand |
-| --- | --- |
-| Erkennung des Hauptprogramms (Unity/Godot/GameMaker/SDL, Helfer ausgeschlossen, ein Hüllordner) | Host getestet |
-| Profilfelder `program`/`workdir`/`arguments`, Pfadprüfung | Host getestet |
-| Komponente `wine` inkl. `notices/`, ohne `lapy.elf`/`eboot.bin` | Host getestet (mit nachgebauter ZIP; die echte 171-MB-Datei ist hier nicht ladbar) |
-| `prepare_wine_launch` (Komponente, Präfixwahl, `Z:`-Pfade, Argumente, `wine.profile`) | Host getestet |
-| Generiertes Profil von Prospero Wins **eigenem** v0.3.0-Parser gelesen, Argumente gleich zerlegt | Host getestet (`make -C native wine-check`) |
-| Host-Spielmodus mit System-`wine` (`make -C native WINE=1`) | kompiliert, nicht ausgeführt (kein wine im Container) |
-| `libakeno-wine.a` (25 Objekte) + `akeno_wine.c` mit Akenos PS5-Compiler | kompiliert (ohne Warnungen mit `-Wall -Wextra`) |
-| eboot mit `AKENO_WITH_WINE`, oberhalb 4 GiB gelinkt, AGC-Importe, signiert, `check-module.py` | kompiliert, PS5 ungetestet |
-| Laden von `ntdll.prx` aus `/data`, Wine-Start, Bild/Ton/Pad, Rückkehr in den Hub | **PS5 ungetestet** |
+## 4. Wine-Präfix: von Akeno selbst angelegt
 
-Befehle und Ergebnisse dieses Stands: `make -C native test` (579 Prüfungen, 0 Fehler),
-`make -C native wine-check` (17 Prüfungen, 0 Fehler), `make -C native app` (baut),
-`bash ps5/build.sh` (signiertes `eboot.bin`, „integrity: valid“, `check-module.py` ohne Befund).
-`AKENO_WINE=0 bash ps5/build.sh` soll den Titel ohne Windows-Runtime und im bisherigen Layout bauen
-(in diesem Stand nicht ausgeführt).
+### 4.1 Wie Prospero Win es macht
 
-### 5.1 Adresslayout und Konverter
+Prospero Win (v0.3.0) legt **keine** Präfixe auf der Konsole an: Patch
+`0550-ntdll-ps5-no-process-creation.patch` schaltet die Prozesserzeugung ab („the prefix is
+initialised offline“), `wineboot` scheitert dort „cleanly (`c00000bb`)“ (`docs/WINE_PS5_BUILD.md`),
+und `tools/pw_install.py`/`pw_prefix.py` erzeugen das Präfix am PC mit derselben Wine-Version
+(Wine `490f6d5`) und übertragen es per FTP. Die Release enthält kein Präfix und kein `wine.inf`
+(nur `share/wine/nls`, `fonts`, Zertifikate – geprüft an der echten ZIP). Bekannt aus Prospero Wins
+Hardwarelauf: Wine braucht **beide** Kopien der Module (`system32`/`syswow64` im Präfix und
+`lib/wine`), `dosdevices` legt Wine auf der Konsole selbst an, und `wowprospero.dll` muss in
+`system32` liegen, mit `HKLM\Software\Microsoft\Wow64\x86 = wowprospero.dll`.
+
+### 4.2 Was Akeno stattdessen macht (`play/wine_prefix.cpp`)
+
+`wineboot --init` besteht aus `rundll32 setupapi,InstallHinfSection` (PreInstall, DefaultInstall,
+Wow64Install) plus C-Code in `wineboot.c`. Weil auf der Konsole kein zweiter Prozess startet,
+führt Akeno **dieselben Schritte in eigenem Code** aus, nach Wines Regeln beim Wine-Commit der
+Release (`490f6d5`):
+
+1. **`wine.inf`** (Wines LGPL-Datei, in Akenos Assets): `PreInstall.ntamd64`,
+   `DefaultInstall.ntamd64` (64-Bit-Sicht), `Wow64Install.ntx86` (32-Bit-Sicht) mit `Needs`,
+   `AddReg` (alle setupapi-Flags: Typen, NOCLOBBER, APPEND, KEYONLY, 32/64BITKEY, REG_LINK) und
+   `AddService`. Verzeichnis-IDs wie setupapi (`%11%` = `system32` bzw. `syswow64` in der
+   32-Bit-Sicht, `%16422%` = `Program Files` bzw. `Program Files (x86)`).
+2. **Registrierung wie Wines Server**: symbolische Schlüssel (`CurrentControlSet` →
+   `ControlSet001`, die `Wow6432Node`-Links aus `[Wow64]`), WoW64-Umleitung (`Wow6432Node`,
+   `Classes\Wow6432Node` mit Rückfall auf den 64-Bit-Schlüssel), sortierte Schlüssel, Escape-Regeln
+   und Dateiformat von `server/registry.c` (`WINE REGISTRY Version 2`, `#arch=win64`, `#link`,
+   `str(2):`, `hex(7):` …). Ein Lader liest `.reg`-Dateien wieder ein (für spätere Änderungen wie
+   die Windows-Version).
+3. **Module**: jede Datei aus `lib/wine/x86_64-windows` → `system32` (`.sys` → `drivers`), aus
+   `i386-windows` → `syswow64`; 16-Bit-Module entfallen (WoW64 ohne 16 Bit). Wahlweise **Kopien**
+   (geteiltes Präfix, wie Prospero Win: 362 MB) oder **Wines Platzhalter-DLLs** („Wine placeholder
+   DLL“, `setupapi/fakedll.c`; der Lader lädt dann das Builtin aus `lib/wine`, `server/mapping.c`
+   + `ntdll/unix/loader.c load_builtin`): 2,6 MB, für eigene Präfixe und `/download0`. Die
+   WoW64-CPU (`wowprospero.dll`, `wow64native.dll`) wird immer kopiert.
+4. **COM-Registrierung**: die `WINE_REGISTRY`-Ressourcen jedes Moduls (ATL-`.rgs`-Skripte,
+   Grammatik von `atl/registrar.c`, Ersetzungen `%MODULE%`, `%SystemRoot%` wie `fakedll.c`). Damit
+   sind u. a. DirectSound, MMDevAPI (Ton!), DirectInput, XAudio2, Quartz registriert.
+5. **winsxs**: die `WINE_MANIFEST`-Ressourcen (comctl32 v6, gdiplus, msxml, VC80/VC90-Runtimes
+   von Wine) als `winsxs/<arch>_<name>_<key>_<version>_<lang>_deadbeef/` plus `manifests/`. Ohne sie
+   scheitern Programme mit „Common Controls 6“-Manifest beim Start.
+6. **C-Teil von wineboot**: Umgebung (`NUMBER_OF_PROCESSORS`, `PROCESSOR_*`, `OS`), Computername,
+   CPU unter `HARDWARE\DESCRIPTION`, `ProfileList` (ProgramData, Public, Profil von `prospero`),
+   `HKCU\Environment` (TEMP/TMP), Shell-Ordner, die Benutzerordner von `C:\users\prospero`.
+   `Volatile Environment` (bei wineboot flüchtig, jeder Boot neu) speichert Akeno dauerhaft in
+   `user.reg`, weil wineboot auf der Konsole nie läuft – ntdll liest daraus USERPROFILE/APPDATA.
+7. **Prospero Wins Konsoleneinstellung**: `Wow64\x86 = wowprospero.dll` (statt `wow64cpu.dll`).
+8. `.update-timestamp = disable` (kein `wineboot --update`-Versuch), `akeno-prefix.json`
+   (Wine-inf-Hash, Modulzahl). Gebaut wird in `<präfix>.akeno-new` und erst am Ende umbenannt; ein
+   bestehendes Präfix (auch ein vom PC kopiertes Prospero-Win-Präfix) wird nie überschrieben.
+
+**Nicht nachgebildet** (bewusst, oder auf der Konsole ohnehin wirkungslos): `RegisterDlls`
+mit eigenem Code in `DllRegisterServer` (z. B. Typbibliotheken via `RegisterTypeLib`, mshtml-
+Sonderfälle), `CopyFiles`/`UpdateInis` (NLS liegen in der Runtime, `win.ini`/`system.ini` legt Wine
+bei Bedarf an), KnownDLLs-Sektionen und `KUSER_SHARED_DATA` (macht wineboot bei jedem Boot – läuft
+auch bei Prospero Win auf der Konsole nicht), PnP-Geräte, Dienste-Start.
+
+**Vergleich mit echtem wineboot**: geplant war ein Schlüssel-Vergleich gegen `wineboot --init`
+derselben Wine-Version auf Linux. Ubuntus Wine 9.0 lässt sich in diesem Container installieren,
+sein `wineserver` bricht hier aber sofort mit `free(): invalid pointer` ab (auch ohne Akeno). Der
+Vergleich ist damit offen; die Einzelregeln sind gegen Wines Quelltext geprüft (`wine-unit`).
+
+### 4.3 Lizenz und „keine Microsoft-Dateien“
+
+Alles im Präfix stammt aus Wine: `wine.inf` (LGPL-2.1-or-later, unverändert, Kopfzeilen erhalten)
+und die Module der Komponente (LGPL-2.1-or-later und die in `notices/` genannten Lizenzen). Die
+Registrierung ist eine Auswertung dieser Dateien; die Namen „Microsoft …“ darin sind Schlüssel-
+und Assemblynamen, die Wine selbst schreibt. Es werden **keine** Microsoft-Redistributables,
+-Schriften oder -DLLs geladen. Akeno verteilt das Präfix nicht; jedes Präfix entsteht auf der
+Konsole des Nutzers aus Dateien, die er ohnehin hat. Weitergabe des `wine.inf` im Titel ist unter
+der LGPL erlaubt (Quelltext = die Datei selbst; Herkunft: `loader/wine.inf.in` bei
+`490f6d5dcbb2a5047345b8af88d114bbcaad69a8`, SHA-256 `3de1d76e…aa53ab`).
+
+## 5. `/data`-Rechte ohne Prospero Wins Helfer
+
+Prospero Win streamt `lapy.elf` an elfldr (`127.0.0.1:9021`), das seinem Titel (PPSA99995)
+erweiterte Rechte gibt; ohne sie liefert ein von ShadowMountPlus eingeblendetes `/data` bei
+`lstat()` **EPERM**, und Wine endet in `server_init_process` (Prospero Wins
+`docs/WINE_PS5_BUILD.md`, „Data directory“). Akeno übernimmt diesen Helfer nicht (fremde
+Titel-ID, Prozessrechte des Systems; keine unkontrollierte Systemänderung).
+
+Akenos Weg im Titel-Sandkasten:
+
+- Wines Socket-Ordner liegt bei Prospero Wins Build **im Präfix** (`.wineserver`, Patch 0110, kein
+  `/tmp`), der Server läuft im selben Prozess. Entscheidend sind also nur die Rechte am Präfix.
+- Vor jedem Start prüft Akeno `lstat()` auf `<data>/runtimes` und den Präfix-Ordner. Bei EPERM
+  wandert das Präfix nach **`/download0/akeno/wine-prefix`** (bzw. `-<id>` für eigene Präfixe):
+  den eigenen Speicher, den jeder Titel ohne Zusatzrechte voll nutzen darf. `downloadDataSize` ist
+  512 MiB, deshalb dort immer Platzhalter-DLLs (~3 MB statt 362 MB). Im Log:
+  `lstat on /data refused (EPERM): prefix in …`.
+- **Grenze:** Die Spieldateien bleiben unter `/data/akeno/library/…`. Verweigert die Konsole auch
+  dort `lstat()`, kann Wine deren Dateien eventuell nicht öffnen; Akeno schreibt dann eine Warnung
+  ins Log. Ob Wine für Dateizugriffe `lstat` braucht (Patch 0140/0145 listen Ordner), ist nur auf
+  der Konsole klärbar. Der sichere Ausweg ist ein Loader, der `/data` voll freigibt (Entscheidung
+  des Nutzers, keine Codeänderung von Akeno).
+- Stufe: Implementiert, Für PS5 kompiliert.
+
+## 6. Bild, Ton, DualSense, Vollbild, Offline (Codeprüfung)
+
+| Pfad | Stand im Code (`akeno_wine.c`, Prospero Win v0.3.0) | Was das Präfix beiträgt |
+| --- | --- | --- |
+| Bild | `pw_wine_set_present_sink` (win32u → BGRA), `pw_videoout_ps5_present_scaled` mit `scaling = fit`; Vulkan-Spiele übernehmen VideoOut (`pw_wine_set_display_release`) | – |
+| Vollbild | Desktop = `[display] desktop` (Standard 1920x1080, `wine.json resolution`), Ausgabe auf 1080p skaliert; `view = desktop` für Spiele, die eigene Fenster verschieben | – |
+| Ton | `pw_wine_set_audio_sink`: 256 Stereo-Frames, 16 Bit, 48 kHz an den AudioOut-Port; Patch 0120 setzt den Treiber `wineps5` | mmdevapi/DirectSound/XAudio2 werden über COM gefunden – die CLSIDs (`{BCDE0395-…}` MMDeviceEnumerator, `{47D4D946-…}` DirectSound, 64 und 32 Bit) registriert Akenos Präfix (geprüft) |
+| DualSense | `pw_wine_set_pad` jede Runde, `pw_wine_rumble` → Vibration; Patch 0470: XInput-Controller 0 als Xbox-360-Pad (045e:028e) | – |
+| DirectInput | Wines `dinput` sieht **kein** Pad (kein winebus/HID-Stack im Titel) | Ausweg: `wine.json "input": "keyboard"` (+ Preset) |
+| Tastatur/Maus | USB-HID, Bildschirmtastatur, `[input] mouse = left_stick` per Preset | – |
+| Offline | Wine braucht kein Netz; Komponente, Präfix und Abhängigkeiten liegen nach dem ersten Laden lokal | – |
+
+Stufe aller Zeilen: Code geprüft und Für PS5 kompiliert – **nicht** Auf PS5 gestartet.
+
+## 7. Installer und Archive
+
+| Format | Erkennung | Unter Wine auf der PS5 |
+| --- | --- | --- |
+| ZIP, tar, tar.gz | Store-Installer | Spielordner direkt |
+| Einzelne `.exe` (itch.io-Upload mit Windows-Kennzeichen) | itch: ZIP bevorzugt, `.exe` nur wenn kein ZIP passt | portables Programm: läuft direkt; Installer: siehe unten |
+| NSIS (`0xDEADBEEF` + `NullsoftInst`) | `wine_setup.cpp` | `/S /D=Z:\…\game\_installed`, ein Prozess → möglich. Startet der Installer weitere Programme (VC-Redist, Updater), scheitert dieser Teil |
+| MSI | OLE-Signatur + `.msi` | `msiexec /i … /qn TARGETDIR=…` im selben Prozess; **Custom Actions** laufen bei Wine in einem eigenen Prozess und scheitern |
+| Inno Setup | `Inno Setup Setup Data (` | **nicht möglich**: `setup.exe` startet `setup.tmp` als zweiten Prozess. Akeno lehnt mit Begründung ab (ZIP-/Portable-Version wählen oder Ordner importieren) |
+| 7z, RAR, .tar.xz | – | nicht implementiert (kein Decoder im Build) |
+
+Ablauf: Erster Start = stille Installation (der Hub zeigt danach wieder die Bibliothek), zweiter
+Start = das in `_installed` gefundene Programm, das Akeno dann im Profil festhält.
+
+**Abhängigkeiten** nur aus Wines eigenen Projekten: Wine Mono 11.3.0 (`.NET`, MIT u. a.) und Wine
+Gecko 2.47.4 (MPL-2.0), Versionen und SHA-256 aus `dlls/appwiz.cpl/addons.c` bei Wine `490f6d5`.
+Quelle `dl.winehq.org`, für Mono zusätzlich die Releases des Maintainers auf GitHub
+(`madewokherd/wine-mono`; gleiche Bytes, Prüfsumme geprüft). Installation: `msiexec` im Präfix
+vor dem nächsten Spielstart. **Keine** Microsoft-Redistributables (VC++, DirectX, .NET von
+Microsoft): deren Lizenzen erlauben das Laden durch Dritte nicht zuverlässig, und Wine bringt
+eigene Ersatzbibliotheken mit (msvcr*, d3dx9_*, xaudio2_*, Mono).
+
+## 8. Build und Status
+
+Befehle dieses Stands (Linux-Container, 2026-11-29):
+
+- `make -C native test`: core 854, itch 75, wine 99, java 118, stability 134 Prüfungen ohne
+  Fehler; `html5` hat einen **zeitabhängigen** Fehler im Keep-Alive-Test
+  (`tests/html5_tests.cpp:246`, unter Last ca. 3 von 4 Läufen, auch ohne die Änderungen dieses
+  Agenten; Bereich HTML5-Agent).
+- `AKENO_WINE_RUNTIME=<entpackte Release>/PPSA99995/win make -C native wine-unit`: 103 Prüfungen,
+  Präfix aus den echten Modulen in 0,6 s (Kopien) bzw. 0,3 s (Platzhalter) auf dem Host.
+- `make -C native wine-check`: 27 Prüfungen, 0 Fehler.
+- `make -C native app`: baut ohne Warnungen.
+- `bash ps5/build.sh` und `AKENO_WINE=0 bash ps5/build.sh`: siehe Abschlussbericht/Abschnitt unten.
+
+### 8.1 Adresslayout und Konverter
 
 Prospero Wins Titel liegt ab `0x100000000` (`ps5-pie-high.ld`: „keep the low PE32 address range
 free for fixed-base games such as OpenArena“). Akenos Titel lag bisher ab 0 (geladen bei
@@ -204,62 +368,51 @@ unterscheiden sich nur in dieser Adresse, per `diff` geprüft). Akenos Modulkonv
 `ps5/tools/fetch-toolchain.sh` in einen **zweiten** Konverter (`ps5-native-tool-high`), den nur der
 Wine-Build benutzt. Bei Basis 0 ergäben beide Änderungen dieselben Werte wie vorher.
 
-## 6. Konsolentest (für den Nutzer)
 
-Voraussetzungen: Akeno-Build dieses Stands (`PPSA90410.zip`), ShadowMountPlus 1.7+, FTP-Zugang,
-ein PC mit Linux für das Präfix.
+## 9. Konsolentest (für den Nutzer)
 
-1. **Komponente.** In Akeno ein Windows-Spiel installieren oder starten: der Hub lädt die
-   Komponente „wine“ (171 MB, SHA-256 aus dem signierten Katalog) automatisch. Prüfen per FTP:
-   `/data/akeno/runtimes/wine/component.json` und
-   `/data/akeno/runtimes/wine/01.000.000/wine/lib/wine/x86_64-unix/ntdll.prx`.
-2. **Präfix.** Wer Prospero Win schon nutzt: `/data/prospero-win/prefix` vollständig (mit den
-   `.pw-symlinks`-Dateien) nach `/data/akeno/runtimes/wine-prefix/default` kopieren. Sonst auf dem
-   PC Prospero Win v0.3.0 klonen, Wine wie in dessen `docs/INSTALLING_GAMES.md` bauen
-   (`tools/build_host_wine.sh`), ein Präfix erzeugen und mit `tools/pw_prefix.py` übertragen bzw.
-   den Ordner dorthin kopieren.
-3. **Test 1 – 64 Bit, GDI, ohne Download:** `winemine.exe` aus `…/wine-prefix/default/drive_c/
-   windows/system32/` (falls vorhanden) in einen eigenen Ordner im Akeno-Importordner kopieren,
-   in Akeno importieren und starten. Erwartet: Minesweeper im Bild, Maus über USB.
-4. **Test 2 – 32 Bit, SDL2, frei:** SDLPoP 1.23 (Prince of Persia, Open Source, GPL-3.0;
-   `prince.exe` mit `data/`), in prospero-win-profiles als spielbar eingetragen (GDI, XInput).
-   Den Windows-Ordner von SDLPoP in den Importordner legen, importieren, starten. Optional
-   `profiles/sdlpop.profile` aus prospero-win-profiles als `wine.profile` mit angepasstem Pfad.
-5. **Test 3 – Unity/GameMaker von itch.io** (nur mit DXVK im Präfix): ein kleines, kostenloses
-   64-Bit-Spiel. Erwartet ist hier am ehesten ein Fehlschlag; das Protokoll zeigt, wo.
-6. **Beenden:** Options+Create 3 s halten → das Spiel bekommt Alt+F4 → Akeno kehrt in den Hub
-   zurück.
-7. **Protokolle mitschicken:** `/data/akeno/library/<id>/logs/wine.log` und Akenos eigenes Log.
-   Wichtige Zeilen: `akeno-wine load status=0` (ntdll geladen), `display present_sink=1 ...`,
-   `run status=0`, `loading done`, Fehlerzeilen mit `WINE err:`. Ein Abbruch mit
-   `server_init_process` in den `WINE`-Zeilen deutet auf Risiko 1.
+Voraussetzungen: Akeno-Build dieses Stands **mit** Wine (`PPSA90410.zip` aus `bash ps5/build.sh`),
+ShadowMountPlus 1.7+, FTP-Zugang. **Kein PC-Präfix nötig.** Startet der Hub mit diesem Build
+nicht, ist `AKENO_WINE=0` der Rückweg (bestätigt startfähig).
 
-## 7. Risiken (offen, nur auf der Konsole klärbar)
+1. **Hub startet** (Build oberhalb 4 GiB): erstes Ziel überhaupt. Falls nicht: Log/klog mitschicken.
+2. **Komponente und Präfix.** Ein Windows-Spiel starten → Download „Windows-Runtime“ (171 MB), danach
+   „Wine-Präfix wird angelegt (einmalig)“ mit Fortschritt (362 MB Schreiben; die Konsole drosselt
+   nach einigen hundert MB – mehrere Minuten sind normal). Prüfen per FTP:
+   `/data/akeno/runtimes/wine-prefix/default/{system.reg,user.reg,akeno-prefix.json}` und
+   `…/drive_c/windows/system32/wowprospero.dll`. Akenos Log: `[wine] prefix ready: 1555 modules,
+   548 registered, 20 manifests …`.
+3. **Test 1 – 64 Bit, GDI:** `winemine.exe` aus `…/wine-prefix/default/drive_c/windows/system32/` in
+   einen Ordner im Importordner kopieren, importieren, starten. Erwartet: Minesweeper, Maus über USB.
+4. **Rechte:** Steht im Log `lstat on /data refused (EPERM): prefix in /download0/…`, lief der
+   Rückfall. Danach muss `wine.log` über `server_init_process` hinaus kommen (`server connected`).
+5. **Test 2 – 32 Bit, SDL2 (SDLPoP 1.23, GPL-3.0):** Windows-Ordner importieren, starten; DualSense
+   als XInput (Kreuz = A).
+6. **Test 3 – Ton:** ein Spiel mit Musik (SDLPoP hat Ton). `wine.log`: `audio=OK`, am Ende
+   `audio=<Zahl>` > 0.
+7. **Test 4 – Installer (NSIS):** ein freies itch.io-Spiel, das nur einen NSIS-`setup.exe` anbietet.
+   1. Start = stille Installation, zurück im Hub; 2. Start = Spiel. `game/_installed/` per FTP prüfen.
+8. **Test 5 – wine.json:** `{"schema":1,"windows_version":"winxp","resolution":"1280x720"}` neben
+   ein Spiel legen; `wine.log` zeigt das Profil mit `desktop = 1280x720`.
+9. **Test 6 – Wine Mono:** ein XNA-/.NET-Spiel mit `{"schema":1,"dependencies":["mono"]}`: der Hub lädt
+   83 MB, der nächste Start installiert Mono (msiexec), der übernächste startet das Spiel.
+10. **Protokolle mitschicken:** `library/<id>/logs/wine.log`, Akenos Log, bei Abstürzen klog.
 
-1. **`/data`-Rechte.** Prospero Win dokumentiert, dass ein von ShadowMountPlus nur eingeblendetes
-   `/data` bei `lstat()` `EPERM` liefert und Wine dann in `server_init_process` endet. Prospero Win
-   umgeht das mit einem eigenen Hilfs-Payload, der für die Titel-ID PPSA99995 gebaut ist und die
-   Rechte des Prozesses ändert. Akeno enthält diesen Helfer bewusst **nicht** und ändert keine
-   Prozessrechte. Tritt der Fehler auf, ist das der Blocker; eine Lösung wäre eine Entscheidung
-   des Projekts (z. B. ein Loader, der `/data` vollständig freigibt), keine Codeänderung hier.
-2. **PRX aus `/data`.** Prospero Win lädt `ntdll.prx` aus dem Titelabbild (`/app0/win/...`);
-   Akeno aus `/data/akeno/runtimes/wine/...`. Ob der Lader der Konsole Module von dort annimmt
-   (und die Dateirechte 0755 dort ausreichen), ist ungetestet.
-3. **Hohe Basisadresse mit Akenos Konverter.** Die Änderung entspricht dem hardwaregeprüften Fork,
-   Akenos neuere RELRO-Behandlung wurde damit aber nie auf der Konsole gestartet. Startet der
-   Titel nicht mehr (auch der Hub!), ist `AKENO_WINE=0` der Rückweg.
-4. **Speicher.** `ps5/runtime/heap.c` reserviert bis zu 2 GiB Direktspeicher für Akenos `malloc`,
-   auch im Windows-Spielmodus. Prospero Win hat diese Reservierung nicht; Wine und das Spiel haben
-   bei Akeno entsprechend weniger.
-5. **`exit()` von Wine.** Akeno verlässt den Prozess aus einem `atexit`-Handler (wie Prospero Win);
-   dass Wines Modul und Akenos eboot dieselbe libc-Instanz nutzen, ist plausibel, aber ungeprüft.
-6. **Ein Programm pro Prozess, keine Prozesserzeugung.** Spiele mit Launcher-Kette, NW.js/Chromium
-   (RPG Maker MV/MZ) oder Hilfsprozessen sind nicht zu erwarten; Akeno leitet MV/MZ deshalb nicht
-   an Wine, sondern an die (geplante) HTML5-Runtime.
+## 10. Risiken (offen, nur auf der Konsole klärbar)
 
-## 8. Spiele
+1. **Hoher Adressraum** (5.1): der Wine-Build ist auf der Konsole noch nie gestartet.
+2. **`/data`-Rechte** (5.): der `/download0`-Rückfall löst das Präfix, nicht die Spieldateien.
+3. **Akenos Präfix statt wineboot**: ungetestet gegen einen echten wineboot-Lauf (4.2). Fehlende
+   Typbibliotheken oder Sonderregistrierungen zeigen sich als `WINE err:` mit `CLSID`/`typelib`.
+4. **Platzhalter-DLLs** (eigene Präfixe, `/download0`): auf dem PC bewährter Wine-Mechanismus;
+   mit Prospero Wins Lader nicht geprüft. Rückweg: `"prefix": "shared"`.
+5. **PRX aus `/data`**, **Speicher** (Akenos 2-GiB-Heap), **`exit()` von Wine**: wie bisher.
+6. **Ein Programm pro Prozess**: Launcher-Ketten, Inno Setup, MSI-Custom-Actions, NW.js gehen nicht.
+7. **Erster Start dauert**: Präfix (362 MB) wird bei gedrosseltem Schreiben angelegt.
 
-### 8.1 Prospero Wins Kompatibilitätsliste (v0.3.0, ein Konsolenmodell, Firmware 12.02)
+## 11. Spiele
+
+### 11.1 Prospero Wins Kompatibilitätsliste (v0.3.0, ein Konsolenmodell, Firmware 12.02)
 
 Spielbar: Half-Life, Counter-Strike 1.6, OpenArena 0.8.8 (32 Bit, OpenGL über Zink),
 Warcraft III 1.27a, Half-Life 2, GTA IV (32 Bit, DXVK/RADV), Space Cadet Pinball (32 Bit, GDI),
@@ -268,7 +421,7 @@ Program 1.12.5 (Unity, 64 Bit, DXVK) bis Hauptmenü und Testflug, Prospero Win v
 Firmware 13.60. prospero-win-profiles (`2db551b`) hat zusätzlich Profile für Atomic Bomberman,
 Black Mesa, GTA San Andreas, Resident Evil HD Remaster und SDLPoP.
 
-### 8.2 Typische itch.io-Windows-Spiele
+### 11.2 Typische itch.io-Windows-Spiele
 
 | Engine | Was Wine dafür braucht | Belege |
 | --- | --- | --- |
@@ -279,19 +432,34 @@ Black Mesa, GTA San Andreas, Resident Evil HD Remaster und SDLPoP.
 | SDL2 (z. B. SDLPoP) | GDI oder OpenGL, XInput | SDLPoP-Profil |
 
 Vorschlag für Katalog-Hinweise (nur Text, nicht eingetragen): „Windows-Spiel – läuft in Akeno mit
-Wine aus Prospero Win; auf der PS5 nicht geprüft; braucht ein vorbereitetes Wine-Präfix (bei
-Direct3D 11 mit DXVK).“ Konkrete Spiele erst nach einem Konsolentest als „geprüft“ markieren.
+Wine aus Prospero Win; auf der PS5 nicht geprüft; Präfix legt Akeno selbst an; Direct3D 11 braucht DXVK, das Akenos Präfix noch nicht hat.“ Konkrete Spiele erst nach einem Konsolentest als „geprüft“ markieren.
 
-### 8.3 Pokémon Revolution Online
+### 11.3 Pokémon Revolution Online
 
-**Nicht verifiziert.** `pokemonrevolution.net` antwortet aus dieser Umgebung mit HTTP 403; weder
-Prospero Wins Kompatibilitätsliste noch prospero-win-profiles noch MihawkOS erwähnen das Spiel.
-Vor einer Aufnahme in den Katalog sind auf der offiziellen Seite zu prüfen: Engine und Plattformen
-des Clients, ob ein Launcher/Updater nötig ist (eigener Prozess – siehe Risiko 6), die Kontopflicht
-und ob die Nutzungsbedingungen einen Drittanbieter-Runtime (Wine) erlauben. Ein Online-Spiel mit
-Anti-Cheat wird Akeno nicht umgehen.
+**Nicht verifiziert – Seite aus dieser Umgebung nicht erreichbar.** `pokemonrevolution.net`
+wird vom Netzwerk-Proxy dieser Umgebung abgewiesen (HTTP 403, „no rule allows this host“), ebenso
+`dl.winehq.org`. Offizielle Downloads, Engine und Nutzungsbedingungen konnten deshalb **nicht**
+nachgelesen werden. Was ohne Prüfung bekannt ist (Allgemeinwissen, auf der offiziellen Seite zu
+bestätigen): ein Fan-MMO mit Unity-Client, Konto-Pflicht, nur online gegen die Server des
+Betreibers; Clients für Windows, macOS, Linux und Android.
 
-## 9. Lizenzen
+Folgen für Akeno, ehrlich bewertet:
+
+- Ein Unity-Windows-Client braucht Direct3D 11 → **DXVK** im Präfix. Akenos Präfix enthält kein
+  DXVK (Prospero Win installiert es am PC per Rezept; ein DXVK-Download als Abhängigkeit wäre der
+  nächste Schritt – zlib-Lizenz, GitHub-Releases, Prospero Wins eigener Build für die Konsole).
+  Ohne DXVK ist ein Fehlstart zu erwarten.
+- Ein Launcher/Updater als eigener Prozess würde scheitern (ein Programm pro Prozess).
+- Netz: Wines `ws2_32.prx` ist Teil der Komponente; Online-Spiele sind mit Prospero Win aber nicht
+  verifiziert (Liste 11.1: nur Einzelspieler/LAN-Titel).
+- Nutzungsbedingungen: Akeno würde nur den **offiziellen, unveränderten** Client mit dem eigenen
+  Konto des Spielers starten – keine Automatisierung, kein Umgehen von Prüfungen, keine eigenen
+  Server, kein Weiterverteilen des Clients. Vor einer Katalogaufnahme muss geklärt sein, ob die
+  Bedingungen Wine/Kompatibilitätsschichten erlauben und ob der Betreiber Drittplattformen duldet.
+  Anti-Cheat wird nicht umgangen.
+- Stufe: keine (nicht implementiert, nicht im Katalog).
+
+## 12. Lizenzen
 
 - Akeno: GPL-3.0-or-later.
 - In Akenos eboot einkompiliert: Prospero Wins Titelseite bei v0.3.0 (LGPL-2.1-or-later, Dateien
@@ -308,3 +476,8 @@ Anti-Cheat wird Akeno nicht umgehen.
   Mesa/Zink, FreeType, GnuTLS/nettle u. a.; LGPL-2.1-or-later und weitere) aus dem signierten
   ProsperoStore-Katalog; ihre Lizenztexte bleiben unter `notices/` daneben.
 - Keine Sony-Dateien, keine Spieldaten, keine Umgehung von DRM, Anti-Cheat oder Käufen.
+- `native/assets/wine/wine.inf`: Wines `loader/wine.inf.in` bei `490f6d5`, LGPL-2.1-or-later,
+  unverändert, im Titel unter `assets/wine/`. `play/wine_prefix.cpp` ist eine eigene
+  Neuimplementierung von Wines Verhalten (GPL-3.0-or-later), keine Kopie von Wine-Code.
+- Zur Laufzeit geladen, nicht verteilt: Wine Mono (MIT u. a.) und Wine Gecko (MPL-2.0), nur auf
+  Wunsch eines Spiels (`wine.json`), geprüft mit Wines eigenen SHA-256-Werten.
