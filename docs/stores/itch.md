@@ -132,7 +132,7 @@ mit einem `download_key_id` aus `/profile/owned-keys` geladen, sonst höchstens 
 | `.tar`/`.tar.gz`-Installation | Implementiert · Unter Linux getestet (Leser), Installer-Pfad nur kompiliert |
 | `ImageDiskCache` | Implementiert · Unter Linux getestet · nicht eingebunden |
 | Altersbestätigung | Implementiert · Unter Linux getestet (Logik), UI kompiliert |
-| PS5 | nicht für PS5 gebaut in dieser Runde, nicht auf PS5 gestartet |
+| PS5 | Für PS5 kompiliert (`bash ps5/build.sh`, BUILD_JOBS=2, eboot signiert, PPSA90410.zip) · nicht auf PS5 gestartet |
 
 ## 1. Quellen der Recherche
 
