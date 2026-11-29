@@ -6,7 +6,8 @@
 #      must print "ALL CHECKS PASSED" and end with exit status 7.
 #   2. a C++ program (iostream, std::thread, exceptions) with the host's libstdc++.so.6 and libgcc_s.so.1 copied into its
 #      lib/ folder, as a game that bundles its C++ runtime would ship them; skipped when g++ or those files are missing.
-#   3. sdl2.c (an SDL2 game in miniature, DT_NEEDED libSDL2-2.0.so.0) through the virtual SDL2 bridged to this machine's SDL2
+#   3. games.c: the glibc functions SuperTux, OpenTTD, Neverball, SuperTuxKart and Godot import (linux_libc_games.c).
+#   4. sdl2.c (an SDL2 game in miniature, DT_NEEDED libSDL2-2.0.so.0) through the virtual SDL2 bridged to this machine's SDL2
 #      (offscreen video, dummy audio): renderer pixels, events, timers, threads, audio callback, base/pref folders, RWops.
 set -euo pipefail
 
@@ -38,6 +39,19 @@ if grep -q "game.trap.called" "$work/c/log"; then
     exit 1
 fi
 echo "  guest.c passed (exit status 7 came through)"
+
+echo "  games.c (glibc functions of ordinary games)"
+mkdir -p "$work/games/game"
+"$cc" -O2 -o "$work/games/game/games" "$native/tests/linux/games.c" -lm
+status=0
+"$runner" --root "$work/games/root" --game "$work/games/game" --program games --timeout 30 2>"$work/games/log" || status=$?
+grep -o "client.out .*" "$work/games/log" | sed "s/^client.out /    /"
+if [[ $status -ne 0 ]] || ! grep -q "client.out GAMES CHECKS PASSED" "$work/games/log" || grep -q "game.trap.called" "$work/games/log"; then
+    echo "  games.c FAILED (exit status $status, log: $work/games/log)" >&2
+    grep "game.trap.called" "$work/games/log" >&2 || true
+    exit 1
+fi
+echo "  games.c passed"
 
 echo "  sdl2.c through the virtual libSDL2-2.0.so.0"
 mkdir -p "$work/sdl2/game/data" "$work/sdl2/home"

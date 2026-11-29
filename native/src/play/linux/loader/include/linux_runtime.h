@@ -2,7 +2,7 @@
 // Adapted from PokeMMO-NX (https://github.com/Petit-Prince-dev/PokeMMO-NX, include/linux_runtime.h)
 // Copyright (c) Petit_Prince, MIT license (LICENSES/PokeMMO-NX-MIT.txt). PS5 changes: PokeMMO-Prospero contributors.
 // Changes: x86-64 numbers and paths; PS5 user.
-// Akeno changes (GPL-3.0-or-later): Akeno user and home; the program path and extra environment come from the caller.
+// Akeno changes (GPL-3.0-or-later): Akeno user and home; the program path and extra environment come from the caller; setenv/unsetenv.
 #pragma once
 #include "linux_abi.h"
 #include "linux_threads.h"
@@ -100,6 +100,8 @@ extern char **linuxRuntimeEnviron;        // glibc environ / __environ (pointer 
 extern uintptr_t linuxRuntimeStackGuard;  // glibc __stack_chk_guard (value object, low byte zero)
 void linuxRuntimeInitialize(void);        // idempotent: default environment and random stack guard
 char *linuxRuntimeGetenv(const char *name);
+bool linuxRuntimeSetenv(const char *name, const char *value);  // Akeno: setenv (name checked by the caller)
+void linuxRuntimeUnsetenv(const char *name);
 
 // Identity: one virtual user. Horizon has no uid/gid model. Functions returning
 // an error number leave errno untouched; the others set the Linux errno TLS.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 PokeMMO-Prospero contributors
 // Interface after PokeMMO-NX's include/linux_semaphore.h (Petit_Prince, MIT).
+// Akeno changes (GPL-3.0-or-later, Akeno Gaming Hub contributors): sem_trywait, sem_timedwait, sem_getvalue.
 #pragma once
 #include "linux_abi.h"
 #include <stdint.h>
@@ -12,4 +13,7 @@ int linuxSemInit(LinuxSemaphore *, int shared, unsigned value);
 int linuxSemDestroy(LinuxSemaphore *);
 int linuxSemWait(LinuxSemaphore *);
 int linuxSemPost(LinuxSemaphore *);
+int linuxSemTryWait(LinuxSemaphore *);
+int linuxSemTimedWait(LinuxSemaphore *, const LinuxTimespec *deadline);
+int linuxSemGetValue(LinuxSemaphore *, int *value);
 bool linuxSemReset(void);

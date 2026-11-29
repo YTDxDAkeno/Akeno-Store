@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 PokeMMO-Prospero contributors
 // Unnamed POSIX semaphores of the guest on a native mutex + condition. Interface after PokeMMO-NX (MIT).
+// Akeno changes (GPL-3.0-or-later, Akeno Gaming Hub contributors): sem_trywait, sem_timedwait, sem_getvalue.
 #include "linux_semaphore.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 _Static_assert(sizeof(LinuxSemaphore) == 32, "glibc x86-64 sem_t");
 typedef struct {
@@ -61,5 +63,34 @@ int linuxSemPost(LinuxSemaphore *semaphore) {
     pthread_cond_signal(&object->ready);
     pthread_mutex_unlock(&object->lock);
     return overflow ? fail(LINUX_EOVERFLOW) : 0;
+}
+int linuxSemTryWait(LinuxSemaphore *semaphore) {
+    Native *object = semaphore ? native(semaphore) : NULL;
+    if (!object) return fail(LINUX_EINVAL);
+    pthread_mutex_lock(&object->lock);
+    bool taken = object->value > 0;
+    if (taken) --object->value;
+    pthread_mutex_unlock(&object->lock);
+    return taken ? 0 : fail(LINUX_EAGAIN);
+}
+int linuxSemTimedWait(LinuxSemaphore *semaphore, const LinuxTimespec *deadline) {  // CLOCK_REALTIME, absolute
+    Native *object = semaphore ? native(semaphore) : NULL;
+    if (!object || !deadline || deadline->nanoseconds < 0 || deadline->nanoseconds >= 1000000000) return fail(LINUX_EINVAL);
+    struct timespec until = {(time_t)deadline->seconds, (long)deadline->nanoseconds};
+    int error = 0;
+    pthread_mutex_lock(&object->lock);
+    while (!object->value && !error) error = pthread_cond_timedwait(&object->ready, &object->lock, &until);
+    bool taken = object->value > 0;
+    if (taken) --object->value;
+    pthread_mutex_unlock(&object->lock);
+    return taken ? 0 : fail(LINUX_ETIMEDOUT);
+}
+int linuxSemGetValue(LinuxSemaphore *semaphore, int *value) {
+    Native *object = semaphore ? native(semaphore) : NULL;
+    if (!object || !value) return fail(LINUX_EINVAL);
+    pthread_mutex_lock(&object->lock);
+    *value = (int)object->value;
+    pthread_mutex_unlock(&object->lock);
+    return 0;
 }
 bool linuxSemReset(void) { return true; }

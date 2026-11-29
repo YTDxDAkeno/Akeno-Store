@@ -3,7 +3,7 @@
 // Copyright (c) Petit_Prince, MIT license (LICENSES/PokeMMO-NX-MIT.txt). PS5 changes: PokeMMO-Prospero contributors.
 // Changes: x86-64 identity and constants; platform randomness and fatal end; PS5 user.
 // Akeno changes (GPL-3.0-or-later, Akeno Gaming Hub contributors): the Akeno user and home, the program path behind
-// /proc/self/exe and extra environment entries are set by the caller (one game per run, not only PokeMMO).
+// /proc/self/exe and extra environment entries are set by the caller (one game per run, not only PokeMMO); setenv/unsetenv.
 #include "linux_runtime.h"
 #include "linux_directories.h"
 #include "linux_files.h"
@@ -131,6 +131,33 @@ char *linuxRuntimeGetenv(const char *name) {
     unlock();
     return found;
 }
+
+// Akeno: setenv/unsetenv rewrite the fixed table (values returned by getenv before stay readable until the next change of
+// the environment, not forever as in glibc; games read them right away).
+static bool changeEnvironment(const char *name, const char *value) {
+    linuxRuntimeInitialize();
+    size_t length = strlen(name);
+    char added[LINUX_ENV_MAX_BYTES];
+    if (value && (size_t)snprintf(added, sizeof(added), "%s=%s", name, value) >= sizeof(added)) return false;
+    const char *entries[LINUX_ENV_MAX_ENTRIES + 1];
+    size_t count = 0;
+    bool replaced = false;
+    lock();
+    for (char **entry = linuxRuntimeEnviron; entry && *entry && count < LINUX_ENV_MAX_ENTRIES; ++entry) {
+        if (!strncmp(*entry, name, length) && (*entry)[length] == '=') {
+            if (value && !replaced) entries[count++] = added;
+            replaced = true;
+            continue;
+        }
+        entries[count++] = *entry;
+    }
+    if (value && !replaced) entries[count++] = added;
+    bool ok = count <= LINUX_ENV_MAX_ENTRIES && storeEnvironment(entries, count);
+    unlock();
+    return ok;
+}
+bool linuxRuntimeSetenv(const char *name, const char *value) { return changeEnvironment(name, value ? value : ""); }
+void linuxRuntimeUnsetenv(const char *name) { changeEnvironment(name, NULL); }
 
 // ---- locale -----------------------------------------------------------------------------------
 static bool isCName(const char *name) { return !strcmp(name, "C") || !strcmp(name, "POSIX"); }

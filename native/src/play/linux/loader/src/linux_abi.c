@@ -3,7 +3,8 @@
 // Copyright (c) Petit_Prince, MIT license (LICENSES/PokeMMO-NX-MIT.txt). PS5 changes: PokeMMO-Prospero contributors.
 // Changes: native clocks; imports matched by name and provider (the x86-64 client mixes glibc versions); bindings added for the
 // x86-64 client and libraries (__tls_get_addr, madvise, ctype tables, aligned allocation).
-// Akeno changes (GPL-3.0-or-later): __libc_start_main and exit handlers for ordinary executables (linux_start.c); more libc.
+// Akeno changes (GPL-3.0-or-later): __libc_start_main and exit handlers for ordinary executables (linux_start.c); more libc;
+// the functions ordinary games need are looked up in linux_libc_games.c after this table.
 #include "linux_abi.h"
 #include "linux_vm.h"
 #include "linux_threads.h"
@@ -30,6 +31,7 @@
 #include "linux_tls.h"
 #include "linux_start.h"
 #include "linux_dl.h"
+#include "linux_libc_games.h"
 #include "platform.h"
 
 _Static_assert(sizeof(uintptr_t) == 8 && sizeof(size_t) == 8, "64-bit ABI required");
@@ -340,6 +342,7 @@ bool linuxAbiLookup(const char *name, uintptr_t *address) {
             *address = objects[i].address;
             return true;
         }
+    if ((*address = linuxGamesLookup(name)) || (*address = linuxGamesObject(name))) return true;  // Akeno
     return false;
 }
 static bool providedLibrary(const char *name) {
@@ -359,7 +362,7 @@ bool linuxAbiResolve(void *context, const ElfImport *symbol, uintptr_t *address)
                 *address = objects[i].address;
                 return true;
             }
-        return false;
+        return (*address = linuxGamesObject(symbol->name)) != 0;  // Akeno
     }
     // The x86-64 client was linked against several glibc releases (GLIBC_2.2.5 ... 2.34): versions only select between
     // variants of the same function that this registry implements once, so only the name and the provider are compared.
@@ -371,5 +374,6 @@ bool linuxAbiResolve(void *context, const ElfImport *symbol, uintptr_t *address)
             return true;
         }
     }
+    if (!symbol->library || providedLibrary(symbol->library)) return (*address = linuxGamesLookup(symbol->name)) != 0;  // Akeno
     return false;
 }
