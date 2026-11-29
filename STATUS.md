@@ -81,7 +81,7 @@ jede Runtime lässt sich zusätzlich unter Runtimes abschalten und startet nur i
 | OpenGL (ps5-opengl v1.0.2 / Mesa 26.2, SDL-Treiber „ps5gl“) + gemeinsame Host-Schicht | `AKENO_GL` aus | ✅ | ✅ (`--gl-test`) | ✅ | ⬜ | — | — | Konsolentest Diagnose → OpenGL-Test |
 | HTML5 (QuickJS-ng ohne JIT, eigenes Canvas 2D/DOM/Gamepad/localStorage auf SDL) | `AKENO_HTML5` aus | ✅ | ✅ (MDN Breakout) | ✅ | ⬜ | ⬜ | — | WebGL, WebAssembly, WebSockets |
 | Java (HotSpot + JDK-Natives des OpenJDK-25-Ports im eboot) | `AKENO_JAVA` aus | ✅ | ✅ (Host-JVM 15/15; Mindustry, Shattered Pixel Dungeon starten) | ✅ | ⬜ | ⬜ | — | Konsolentest; LWJGL/Arc-Natives; Klassenbibliothek aus denselben Quellen |
-| RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | — | ✅ | ✅ (Testspiel) | ⬜ (Ruby für PS5 gebaut) | ⬜ | ⬜ | — | mkxp-z und Abhängigkeiten für PS5 |
+| RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | `AKENO_MKXPZ=1` (aus; braucht `AKENO_GL=1`) | ✅ | ✅ (Testspiel) | ✅ (mit `AKENO_GL=1`) | ⬜ | ⬜ | — | Konsolentest: OpenGL-Test, dann Testspiel, dann Infinite Fusion ([mkxp-z.md](docs/runtimes/mkxp-z.md)) |
 | LÖVE 11.5 (LuaJIT ohne JIT) | — | ✅ | ✅ (Ordner, `.love`, fused `.exe`) | ⬜ (LuaJIT für PS5 gebaut) | ⬜ | ⬜ | — | LÖVE und Abhängigkeiten für PS5 |
 | Ren'Py 8.5 (CPython 3.12) | — | ✅ | ✅ („The Question“, automatischer Testlauf) | ⬜ (CPython-Kern für PS5 gebaut) | ⬜ | ⬜ | — | Stdlib-, Ren'Py-Module, FFmpeg für PS5 |
 | Godot 3/4, .NET/Mono, Unity | — | Erkennung | ✅ (Erkennung mit Version) | ⬜ | ⬜ | ⬜ | — | Godot-Plattformschicht; Mono; Unity über Windows (DXVK)/Linux |

@@ -55,8 +55,23 @@ geprüft übernommen. Designvorlagen ohne Codeübernahme: MihawkOS/PS5_RetroArch
 | [OpenGNM PSBC](https://github.com/PS4-OpenGNM/opengnm-psbc) | `a92a122` + ps5-opengl-Patch | Shader-Compiler (ACO) | MIT |
 | [OpenGNM](https://github.com/PS4-OpenGNM/opengnm) | `4b295ca` | GPU-Register und Pakete | MIT |
 
-Die mkxp-z-Runtime (GPL-2.0-or-later, Ruby BSD-2-Clause/Ruby) ist bisher nur ein Host-Testweg
-und in keinem PS5-Titel enthalten.
+<!-- mkxp-z --> Nur in Titeln mit `AKENO_GL=1 AKENO_MKXPZ=1` (`native/tools/mkxpz.sh ps5`; Lizenztexte unter
+`licenses/mkxp-z/` im Titel):
+
+| Komponente | Version / Commit | Verwendung | Lizenz |
+| --- | --- | --- | --- |
+| [mkxp-z](https://github.com/mkxp-z/mkxp-z) | v2.4.2 (`290ffe1`) + `native/src/play/mkxpz/mkxp-z-akeno.patch` | RPG Maker XP/VX/VX Ace | GPL-2.0-or-later |
+| [mkxp-z/ruby](https://github.com/mkxp-z/ruby) | mkxp-z-3.1.3 (`4d85560`) | Ruby 3.1 statisch mit Erweiterungen, `.rb`-Teile der Standardbibliothek | Ruby-Lizenz / BSD-2-Clause |
+| [tsukuru-player](https://github.com/tragicdiscordly-spec/tsukuru-player) | `9cdcf19` | Teil 1 des mkxp-z-Patches, `native/assets/mkxpz/rgss_compat.rb`, Ruby-Erweiterungsliste | GPL-3.0-or-later |
+| [OpenAL Soft](https://github.com/kcat/openal-soft) | 1.23.1 (`d3875f3`) | Ton (SDL2-Ausgabe) | LGPL-2.0-or-later (statisch; Quelle und Bauskript liegen offen) |
+| [SDL_sound](https://github.com/mkxp-z/SDL_sound) (mkxp-z-Fork) | `cfb2533` | Tondecoder | zlib |
+| [SDL_image](https://github.com/libsdl-org/SDL_image) | 2.8.2 (`abcf63a`) | Bilder (stb_image) | zlib |
+| [SDL_ttf](https://github.com/libsdl-org/SDL_ttf) | 2.22.0 (`4a318f8`) | Schrift | zlib |
+| [FreeType](https://github.com/freetype/freetype) | 2.13.2 (`920c550`) | Schrift | FTL |
+| [PhysicsFS](https://github.com/icculus/physfs) | 3.2.0 (`eb3383b`) | Dateizugriff, RGSS-Archive | zlib |
+| [Theora](https://github.com/xiph/theora) | 1.1.1 (`7ffd8b2`) | Videos (`Graphics.play_movie`) | BSD-3-Clause |
+| libogg/libvorbis, pixman, zlib | EasyRPG-Pins bzw. Payload-SDK | eigene Kopien im mkxp-z-Objekt | BSD-3-Clause / MIT / zlib |
+
 <!-- end GL foundation -->
 
 ## Host-Build

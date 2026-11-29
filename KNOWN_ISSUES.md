@@ -23,6 +23,10 @@
 - **Spielbar sind nur** native PS5-Titel, RPG Maker 2000/2003 und – sobald auf der Konsole bestätigt –
   Windows- und Linux-Programme ohne OpenGL. Java, HTML5, RPG Maker XP/VX/Ace, Godot, Unity, Ren'Py und
   .NET sind „Geplant" (siehe [STATUS.md](STATUS.md)).
+- **RPG Maker XP/VX/Ace (mkxp-z):** nur in Builds mit `AKENO_GL=1 AKENO_MKXPZ=1`, auf der Konsole
+  noch nie gestartet. Kein Win32API (Platzhalter aus `rgss_compat.rb`), MIDI stumm (kein FluidSynth),
+  HTTP aus Spielen schlägt fehl, nur eine Auswahl der Ruby-Standardbibliothek
+  ([docs/runtimes/mkxp-z.md](docs/runtimes/mkxp-z.md)).
 - **RPG-Maker-Runtime:** Die Zeichensatz-Erkennung ist heuristisch (`[EasyRPG] Encoding=932` in
   `RPG_RT.ini` erzwingt sie); die RTP muss selbst nach `/data/akeno/rtp/2000` bzw. `/2003` kopiert werden.
 - **itch.io-Store:** Keine offizielle Schnittstelle liefert den kompletten Katalog; Akeno blättert die
