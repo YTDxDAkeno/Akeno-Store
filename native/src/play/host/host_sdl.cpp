@@ -93,7 +93,16 @@ void check_combo()
 
 extern "C" {
 
-int akeno_host_runtime_built(const char *runtime) { return runtime && play::runtime_built(runtime) ? 1 : 0; }
+int akeno_host_runtime_built(const char *runtime)
+{
+    if (!runtime)
+        return 0;
+#ifdef AKENO_WITH_GL
+    if (std::string(runtime) == "gl") // the GL foundation itself (OpenGL-Test)
+        return 1;
+#endif
+    return play::runtime_built(runtime) ? 1 : 0;
+}
 
 int akeno_host_runtime_enabled(const char *runtime)
 {

@@ -1,14 +1,16 @@
 // Akeno Gaming Hub - "--gl-test": a GPU diagnostic for the GL foundation (native/tools/opengl.sh).
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Play mode is a fresh process, so the hub's software-rendered SDL window does not exist here:
-// on the PS5 the test owns the screen through ps5-opengl's EGL (native window 0, as its SDK
-// requires) and never initialises SDL video; on the host it uses an SDL OpenGL window. It clears
+// Play mode is a fresh process, so the hub's software-rendered SDL window does not exist here.
+// The test opens its GL window through the shared host layer (SDL_GL_CreateContext; PS5: the
+// "ps5gl" SDL driver from ps5-opengl); a PS5 SDL without that driver falls back to ps5-opengl's
+// EGL directly (native window 0, as its SDK requires). It clears
 // the screen in changing colours for a few seconds, reads one pixel back, and writes
 // <data>/launch/gl-test.txt with the GL strings and the result.
 #ifdef AKENO_WITH_GL
 #include "core/fs.hpp"
 #include "platform/platform.hpp"
+#include "play/host/akeno_host.h"
 #include "play/play.hpp"
 
 #include <SDL.h>
@@ -60,32 +62,53 @@ struct Gl
     }
 };
 
-// The platform half: a fullscreen GL context and its swap.
+// The platform half: a fullscreen GL context and its swap. First through the shared host layer
+// (SDL_GL_CreateContext; on the PS5 ps5-opengl's "ps5gl" SDL video driver, when Akeno's SDL was
+// built with it), else on the PS5 directly through ps5-opengl's EGL as before.
 struct Surface
 {
-#ifdef AKENO_HOST
-    SDL_Window *window = nullptr;
-    SDL_GLContext context = nullptr;
-#else
+    bool sdl = false;
+#ifndef AKENO_HOST
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
     EGLContext context = EGL_NO_CONTEXT;
 #endif
     int width = 1920, height = 1080;
+    std::string path;
+
+    bool open_sdl(Gl &gl, std::string &error)
+    {
+        const std::string saves = fs::join(platform::data_dir(), "launch");
+        const AkenoHostGame game{"gl", "gl-test", "Akeno GL-Test", saves.c_str(), saves.c_str()};
+        if (akeno_host_begin(&game) != 0)
+            return error = akeno_host_error(), false;
+        const AkenoHostWindowSpec spec{AKENO_HOST_WINDOW_GL, 1280, 720, 3, 3, 0, 1};
+        if (!akeno_host_window_open(&spec))
+        {
+            error = akeno_host_error();
+            akeno_host_end();
+            return false;
+        }
+        akeno_host_drawable_size(&width, &height);
+        if (!gl.load([](const char *name) { return akeno_host_gl_proc(name); }))
+        {
+            akeno_host_end();
+            return error = "GL-Funktionen fehlen", false;
+        }
+        sdl = true;
+        path = "SDL_GL_CreateContext über die Host-Schicht";
+        return true;
+    }
 
     bool open(Gl &gl, std::string &error)
     {
+        if (open_sdl(gl, error))
+            return true;
 #ifdef AKENO_HOST
-        if (SDL_Init(SDL_INIT_VIDEO) != 0)
-            return error = std::string("SDL_Init: ") + SDL_GetError(), false;
-        window = SDL_CreateWindow("Akeno GL-Test", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
-                                  SDL_WINDOW_OPENGL);
-        if (!window || !(context = SDL_GL_CreateContext(window)))
-            return error = std::string("OpenGL-Kontext: ") + SDL_GetError(), false;
-        SDL_GL_GetDrawableSize(window, &width, &height);
-        return gl.load([](const char *name) { return SDL_GL_GetProcAddress(name); }) ||
-               (error = "GL-Funktionen fehlen", false);
+        return false;
 #else
+        platform::log("[gl-test] SDL path unavailable (%s), using EGL directly", error.c_str());
+        const std::string sdl_error = error;
         // ps5-opengl: EGL_DEFAULT_DISPLAY, native window 0 and NULL attributes; 1080p60 by default.
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (display == EGL_NO_DISPLAY || !eglInitialize(display, nullptr, nullptr))
@@ -106,27 +129,28 @@ struct Surface
             return error = "eglCreateContext/eglMakeCurrent fehlgeschlagen", false;
         eglQuerySurface(display, surface, EGL_WIDTH, &width);
         eglQuerySurface(display, surface, EGL_HEIGHT, &height);
+        path = "EGL direkt (SDL-Weg: " + sdl_error + ")";
         return gl.load([](const char *name) { return reinterpret_cast<void *>(eglGetProcAddress(name)); }) ||
                (error = "GL-Funktionen fehlen", false);
 #endif
     }
     void swap()
     {
-#ifdef AKENO_HOST
-        SDL_GL_SwapWindow(window);
-#else
+        if (sdl)
+            return akeno_host_present_gl();
+#ifndef AKENO_HOST
         eglSwapBuffers(display, surface);
 #endif
     }
     void close()
     {
-#ifdef AKENO_HOST
-        if (context)
-            SDL_GL_DeleteContext(context);
-        if (window)
-            SDL_DestroyWindow(window);
-        SDL_Quit();
-#else
+        if (sdl)
+        {
+            akeno_host_end();
+            sdl = false;
+            return;
+        }
+#ifndef AKENO_HOST
         if (display != EGL_NO_DISPLAY)
         {
             eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -157,7 +181,7 @@ int run_gl_test(std::string &error)
     {
         report = "GL_VENDOR: " + gl.string(kVendor) + "\nGL_RENDERER: " + gl.string(kRenderer) +
                  "\nGL_VERSION: " + gl.string(kVersion) + "\nOberfläche: " + std::to_string(surface.width) + "x" +
-                 std::to_string(surface.height) + "\n";
+                 std::to_string(surface.height) + "\nWeg: " + surface.path + "\n";
         platform::log("[gl-test] %s", report.c_str());
         gl.Viewport(0, 0, surface.width, surface.height);
         std::uint8_t pixel[4] = {0, 0, 0, 0};
