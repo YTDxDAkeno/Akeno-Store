@@ -653,6 +653,22 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
 {
     const int id = entry.job.id;
     const Game &game = entry.game;
+    const std::string unpacked = fs::join(job_dir, "game");
+    // --- Windows runtime: one Windows program or installer (an itch.io "setup.exe") is the game
+    // folder's only file; the play mode runs an installer silently (play/wine_launch.cpp).
+    if (game.format == "exe")
+    {
+        std::string name = fs::leaf(game.asset_name);
+        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ".exe") || name.find('\\') != std::string::npos)
+            name = "setup.exe";
+        if (!fs::make_dirs(unpacked) || !fs::rename(archive, fs::join(unpacked, name)))
+        {
+            error = "Das Programm kann nicht in den Spielordner gelegt werden";
+            return false;
+        }
+    }
+    else // --- end Windows runtime
+    {
     std::string zip_error;
     const auto contents = zip::inspect(archive, zip_error);
     if (!contents)
@@ -665,7 +681,6 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
         job.done = 0;
         job.total = contents->bytes;
     });
-    const std::string unpacked = fs::join(job_dir, "game");
     if (!zip::extract(archive, contents->prefix, unpacked,
                       [&](std::uint64_t done, std::uint64_t total) {
                           update(id, [&](Job &job) {
@@ -677,6 +692,7 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
                       error))
         return false;
     fs::remove_tree(archive);
+    }
 
     // Engine, architecture and runtime come from the files themselves, not from the store.
     update(id, [](Job &job) {

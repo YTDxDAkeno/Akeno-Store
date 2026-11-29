@@ -66,6 +66,7 @@ struct Upload
     bool demo = false, preorder = false;
     Platforms platforms; // windows/linux/osx from traits; html for "html" uploads
     bool zip() const;    // an archive the installer unpacks
+    bool windows_exe() const; // --- Windows runtime: a Windows program/installer as one .exe
 };
 
 struct Verdict

@@ -244,6 +244,13 @@ Verdict derive_fit(const Platforms &listed, const std::string &engine_id, const 
             if (u.storage == "external" || u.preorder)
                 continue;
             any_hosted = true;
+            // --- Windows runtime: a Windows .exe (portable program or silent installer) counts too
+            if (u.windows_exe() && (u.type == "default" || u.type == "unity"))
+            {
+                any_zip = true;
+                p.windows = true;
+                continue;
+            }
             if (!u.zip())
                 continue;
             if (u.type == "html")
@@ -756,6 +763,9 @@ Entry entry_from_owned(const OwnedKey &key, IntegratedFn integrated)
 }
 
 bool Upload::zip() const { return ends_with(lower(filename), ".zip"); }
+// --- Windows runtime: a single .exe tagged for Windows (a portable game or an NSIS/MSI installer
+// the play mode runs silently in the game's Wine prefix).
+bool Upload::windows_exe() const { return platforms.windows && ends_with(lower(filename), ".exe"); }
 
 bool parse_uploads(std::string_view text, std::vector<Upload> &out, std::string &error)
 {
@@ -805,7 +815,8 @@ const Upload *pick_upload(const std::vector<Upload> &uploads, const std::string 
     int zips = 0, demos_only = 0;
     for (const Upload &u : uploads)
     {
-        if (u.storage == "external" || u.preorder || !u.zip())
+        const bool exe = u.windows_exe() && (runtime.empty() || runtime == "windows"); // --- Windows runtime
+        if (u.storage == "external" || u.preorder || (!u.zip() && !exe))
             continue;
         const bool launchable = u.type == "default" || u.type == "html" || u.type == "unity" || u.type == "java";
         if (!launchable)
@@ -831,6 +842,8 @@ const Upload *pick_upload(const std::vector<Upload> &uploads, const std::string 
             score = u.platforms.linux ? 4 : u.platforms.windows ? 3 : untagged ? 2 : 0;
         else // easyrpg, windows, or an engine that is analysed after the download
             score = u.type == "html" ? 0 : u.platforms.windows ? 4 : untagged ? 2 : 0;
+        if (exe)
+            score = 1; // --- Windows runtime: a ZIP of the game is always preferred to an installer
         if (score == 0)
             continue;
         // Full games before demos, then the larger archive.
@@ -950,7 +963,7 @@ bool resolve_install(ProviderContext &context, Game &game, std::string &error)
     game.upload_id = std::to_string(upload->id);
     game.asset_name = upload->filename;
     game.size = upload->size;
-    game.format = "zip";
+    game.format = upload->zip() ? "zip" : "exe"; // --- Windows runtime: see Upload::windows_exe
     if (!upload->version.empty())
         game.version = upload->version;
     // The API answers with a redirect to a short-lived signed address on itch's storage; the

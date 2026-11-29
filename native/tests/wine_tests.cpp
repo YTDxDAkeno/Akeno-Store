@@ -7,6 +7,7 @@
 #include "core/util.hpp"
 #include "play/wine_prefix.hpp"
 #include "play/wine_setup.hpp"
+#include "stores/itch_store.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -15,6 +16,8 @@
 #include <unistd.h>
 
 using namespace akeno;
+using akeno::itch::pick_upload;
+using akeno::itch::Upload;
 
 static int failures = 0, checks = 0;
 #define CHECK(condition)                                                                                               \
@@ -308,8 +311,36 @@ static void test_settings()
     CHECK(wine::dependency("gecko-x86_64") && !wine::dependency("vcrun2019"));
 }
 
+static void test_itch_exe_uploads()
+{
+    Upload setup;
+    setup.id = 1;
+    setup.filename = "MyGame-Setup.exe";
+    setup.type = "default";
+    setup.size = 100;
+    setup.platforms.windows = true;
+    Upload zip = setup;
+    zip.id = 2;
+    zip.filename = "MyGame.zip";
+    zip.size = 50;
+    std::string reason;
+    const std::vector<Upload> both{setup, zip};
+    const Upload *pick = pick_upload(both, "windows", reason);
+    CHECK(pick && pick->id == 2); // the ZIP wins over a larger installer
+    const std::vector<Upload> only{setup};
+    pick = pick_upload(only, "windows", reason);
+    CHECK(pick && pick->id == 1);
+    CHECK(pick_upload(only, "", reason) != nullptr);
+    CHECK(!pick_upload(only, "easyrpg", reason));
+    Upload mac = setup;
+    mac.platforms = {};
+    mac.platforms.osx = true;
+    CHECK(!pick_upload({mac}, "windows", reason)); // an .exe not tagged for Windows is not taken
+}
+
 int main()
 {
+    test_itch_exe_uploads();
     test_registry_format();
     test_wow64_redirection();
     test_inf();
