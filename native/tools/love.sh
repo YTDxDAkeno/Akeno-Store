@@ -7,10 +7,10 @@
 #                                OpenAL, FreeType, LuaJIT, libmodplug, Vorbis, Theora, zlib, mpg123)
 #   native/tools/love.sh test    runs the self-made test game (native/tests/love) through akeno --play
 #                                under Xvfb
-#   native/tools/love.sh ps5-lua Lua 5.1.5 (MIT, PUC interpreter, no JIT) statically for x86_64-sie-ps5
+#   native/tools/love.sh ps5-luajit  LuaJIT 2.1 (MIT, interpreter only) statically for x86_64-sie-ps5
 #
 # On the PS5 LÖVE needs Akeno's SDL with the GL driver from ps5-opengl (docs/runtimes/opengl.md) and
-# runs with PUC Lua 5.1 instead of LuaJIT (no writable+executable memory for a JIT in a title);
+# runs LuaJIT as interpreter only (no writable+executable memory for a JIT in a title);
 # see docs/runtimes/love.md.
 set -euo pipefail
 
@@ -63,29 +63,33 @@ build_host() {
     echo "love: $prefix/bin/love"
 }
 
-# PUC Lua 5.1 for the console: the interpreter LÖVE runs with when LuaJIT cannot JIT.
-build_ps5_lua() {
-    local out="$root/ps5"
-    mkdir -p "$out/lib" "$out/include" "$out/obj"
-    local cc="$repo/ps5/tools/ps5-cc"
+# ---- PS5 stage 1: LuaJIT 2.1 as a static library for x86_64-sie-ps5. LuaJIT knows the console itself
+# (__PROSPERO__ -> LJ_TARGET_PS5, LJ_TARGET_CONSOLE): no JIT (LJ_OS_NOJIT; a title gets no writable+executable
+# memory), so the assembler interpreter runs. Flags as LuaJIT's own src/ps5build.bat: FFI off (callbacks need
+# generated code), system malloc, no unwinder. Then a link + module check of an embedding test program.
+build_ps5_luajit() {
+    local out="$root/ps5" cc="$repo/ps5/tools/ps5-cc"
     [[ -x $cc ]] || { echo "ps5/tools/ps5-cc missing" >&2; exit 1; }
-    local file objs=()
-    for file in "$src/lua"/l*.c; do
-        case $(basename "$file") in lua.c | luac.c | print.c) continue ;; esac
-        local obj="$out/obj/$(basename "${file%.c}").o"
-        "$cc" -O2 -DLUA_USE_POSIX -c "$file" -o "$obj"
-        objs+=("$obj")
-    done
-    rm -f "$out/lib/liblua5.1.a"
-    llvm-ar rcs "$out/lib/liblua5.1.a" "${objs[@]}" 2>/dev/null || ar rcs "$out/lib/liblua5.1.a" "${objs[@]}"
-    cp "$src/lua"/{lua.h,luaconf.h,lualib.h,lauxlib.h} "$out/include/"
-    echo "lua (ps5): $out/lib/liblua5.1.a (${#objs[@]} objects)"
+    mkdir -p "$out/include" "$out/lib"
+    rm -rf "$out/luajit" && cp -a "$src/luajit" "$out/luajit"
+    # XCFLAGS reaches buildvm (build host) too, which must see the same features as the target (no JIT, no FFI).
+    make -C "$out/luajit/src" -j"$jobs" libluajit.a HOST_CC="gcc" CC="$cc" TARGET_SYS=Other BUILDMODE=static \
+        TARGET_AR="llvm-ar-18 rcus" TARGET_STRIP=true \
+        XCFLAGS="-DLUAJIT_DISABLE_JIT -DLUAJIT_DISABLE_FFI -DLUAJIT_NO_UNWIND -DLUAJIT_USE_SYSMALLOC" \
+        >"$out/luajit-build.log" 2>&1 || { grep -m10 -B2 -A6 "error" "$out/luajit-build.log"; exit 1; }
+    cp "$out/luajit/src/libluajit.a" "$out/lib/libluajit-5.1.a"
+    cp "$out/luajit/src"/{lua.h,luaconf.h,lualib.h,lauxlib.h,lua.hpp,luajit.h} "$out/include/"
+    "$cc" -O2 -I"$out/include" -c "$native/tests/love/luajit_ps5_link.c" -o "$out/luajit_ps5_link.o"
+    "$repo/ps5/tools/ps5-link" "$out/luajit_ps5_link.o" "$out/lib/libluajit-5.1.a" -o "$out/luajit_ps5_link.elf" \
+        >"$out/luajit-link.log" 2>&1 || { tail -30 "$out/luajit-link.log"; exit 1; }
+    python3 -I "$repo/ps5/tools/check-module.py" "$out/luajit_ps5_link.elf"
+    echo "LuaJIT (PS5): $out/lib/libluajit-5.1.a (links: $out/luajit_ps5_link.elf)"
 }
 
 case ${1:-} in
 fetch) fetch ;;
 host) fetch; build_host ;;
 test) bash "$native/tests/love/run.sh" "$native/build/host/akeno" ;;
-ps5-lua) fetch; build_ps5_lua ;;
-*) echo "usage: $0 fetch|host|test|ps5-lua" >&2; exit 2 ;;
+ps5-luajit) fetch; build_ps5_luajit ;;
+*) echo "usage: $0 fetch|host|test|ps5-luajit" >&2; exit 2 ;;
 esac
