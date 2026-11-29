@@ -49,6 +49,7 @@ struct State
 {
     std::map<std::string, RuntimeSwitch> runtimes;
     std::string notice; // shown once by the hub, then cleared
+    std::string version; // the Akeno version that last wrote the file
 };
 
 struct Session

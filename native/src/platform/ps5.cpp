@@ -159,7 +159,10 @@ void log(const char *format, ...)
     std::lock_guard lock(log_mutex);
     sceKernelDebugOutText(0, line);
     if (log_file)
+    {
         std::fputs(line, log_file);
+        std::fflush(log_file); // a game closed with the PS button must not take the last lines with it
+    }
     log_lines.emplace_back(line, used);
     if (log_lines.size() > 300)
         log_lines.pop_front();

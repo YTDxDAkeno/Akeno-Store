@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 29. November 2026, Version `01.006.000` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.006.001` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
@@ -8,6 +8,21 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 **Architektur seit `01.004.000`:** Spiele laufen in Akeno selbst. Akeno startet seinen eigenen Titel
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
+
+**Konsolentest `01.006.000`, Testbuild mit Linux, HTML5, OpenGL und Java (Nutzer, 29. November 2026):**
+
+- Der Hub **startet** mit allen vier optionalen Runtimes im eboot; alle sieben Kataloge laden
+  (RecompStore jetzt 237 Einträge).
+- **itch.io-Anmeldung per Smartphone funktioniert** auf der Konsole (Kopplungsseite im Titel).
+- **itch.io-Download und -Installation funktionieren:** zwei RPG-Maker-2003-Spiele („CONFINIUM“,
+  „Mario and Luigi and The Pure Crystals“) liegen mit Cover in der Bibliothek, Engine erkannt.
+- **Spielmodus startet:** Akeno startet sich mit `--play=<id>` neu (`sceSystemServiceLoadExec`), die
+  EasyRPG-Runtime übernimmt (`RTP: nicht nötig`).
+- **Fehler: schwarzes Bild**, die Konsole friert nicht ein. Ursache gefunden: im Spielmodus hat Akeno
+  den Startbildschirm des Systems nie ausgeblendet (nur der Hub tat das nach seinem ersten Bild).
+  Behoben in `01.006.001`, auf der Konsole noch nicht bestätigt.
+- **Absturzschutz funktioniert:** nach zwei abgebrochenen Starts schaltete Akeno EasyRPG selbst ab
+  und meldete es; `01.006.001` schaltet es nach dem Update wieder ein.
 
 **Konsolentest `01.005.000` (Nutzer, 29. November 2026):** Der Ausweichbuild **ohne Windows-Runtime**
 (`AKENO_WINE=0`) **startet auf der PS5**; alle sieben Kataloge laden über HTTPS (Akeno 38, ProsperoStore

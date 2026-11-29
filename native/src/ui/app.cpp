@@ -10,6 +10,7 @@
 #include "play/play.hpp"
 #include "play/wine_setup.hpp" // --- Windows runtime: dependency downloads
 #include "play/tiles.hpp" // --- tiles
+#include "play/guard.hpp" // --- runtime state shown in the store
 #include "runtime/launch.hpp"
 #include "stores/age_gate.hpp" // --- itch
 
@@ -230,8 +231,8 @@ App::App(Gfx &gfx, std::string asset_dir, std::string returned_from)
                 {"PS5-Titel", "ps5"},
                 {"Recomps & Ports", "recomp"},
                 {"Emulatoren", "emulator"},
-                {"HTML5 (Runtime fehlt)", "browser"},
-                {"Windows (Runtime fehlt)", "windows"},
+                {play::runtime_built("html5") ? "HTML5" : "HTML5 (Runtime fehlt)", "browser"},
+                {play::runtime_built("windows") ? "Windows" : "Windows (Runtime fehlt)", "windows"},
                 {"Kostenlos für PC", "pc-free"},
                 {"Visual Novels", "vn"},
                 {"Getestet", "tested"},
@@ -386,18 +387,48 @@ Compat App::shown_compat(const Game &game, std::string *note) const
 {
     if (const CompatReport *report = compat_->find(game.id))
         return report->status;
-    // Only what Akeno can run itself counts; a game for a missing runtime is not compatible yet.
+    // Only what Akeno can run itself counts. The catalog note describes the game; whether the runtime
+    // it needs is in this build, switched on or missing is read here, so the store follows the build.
     if (game.access == Access::Runtime || (game.access == Access::External && game.runtime != "native"))
     {
-        if (note && game.compat_note.empty())
-            *note = "Akenos Runtime für " + runtime_label(game) + " ist noch nicht integriert.";
-        else if (note)
-            *note = game.compat_note;
-        return game.compat == Compat::Untested ? Compat::Incompatible : game.compat;
+        const std::string needed = needed_runtime(game);
+        std::string state;
+        Compat shown = game.compat == Compat::Untested ? Compat::Incompatible : game.compat;
+        if (needed.empty())
+            state = "Akeno hat für " + runtime_label(game) + " noch keine Runtime.";
+        else if (!play::runtime_built(needed))
+            state = "Akenos " + runtime_name(needed) + "-Runtime ist in diesem Build nicht enthalten.";
+        else if (!guard::runtime_enabled(needed))
+            state = "Akenos " + runtime_name(needed) + "-Runtime ist ausgeschaltet (Runtimes).";
+        else if (game.access == Access::Runtime)
+            state = "Akenos HTML5-Runtime ist enthalten, kann Online-Spiele aber noch nicht starten (WebSockets und "
+                    "WebGL fehlen).";
+        else
+        {
+            state = "Akenos " + runtime_name(needed) + "-Runtime ist in diesem Build enthalten. Der Katalog hinterlegt "
+                    "für dieses Spiel noch keinen Download; eigene Spieldateien lassen sich über Bibliothek → "
+                    "Eigene Spieldateien einrichten.";
+            if (shown == Compat::Incompatible)
+                shown = Compat::Experimental;
+        }
+        if (note)
+            *note = game.compat_note.empty() ? state : state + " " + game.compat_note;
+        return shown;
     }
     if (note)
         *note = game.compat_note;
     return game.compat;
+}
+
+std::string App::needed_runtime(const Game &game) const
+{
+    if (game.access == Access::Runtime || game.runtime == "web")
+        return "html5";
+    if (game.runtime == "windows" || game.runtime == "pc")
+        return "windows";
+    if (game.runtime == "linux" || game.runtime == "java")
+        return game.runtime;
+    return {};
 }
 
 std::string App::runtime_label(const Game &game) const
@@ -1946,11 +1977,13 @@ void App::draw_tile(const Game &game, float x, float y, float size, bool focused
     else if (game.access == Access::Install && game.runtime == "akeno")
         badge = game.engine_hint == "rpgmaker2k" ? "RPG Maker · Akeno" : "Akeno-Runtime", fill = theme::accent.with_alpha(0.95f);
     else if (game.access == Access::Runtime)
-        badge = "HTML5 · fehlt";
+        badge = play::runtime_built("html5") ? "HTML5 · online fehlt" : "HTML5 · fehlt";
     else if (game.access == Access::Upcoming)
         badge = "Demnächst";
     else if (game.access == Access::External)
-        badge = game.has_tag("giveaway") ? "Gratis · PC" : "Nicht unterstützt";
+        badge = game.has_tag("giveaway")                                  ? "Gratis · PC"
+                : shown_compat(game, nullptr) == Compat::Experimental       ? "Experimentell"
+                                                                            : "Nicht unterstützt";
     if (!badge.empty())
         draw_badge(badge, r.x + 12, r.y + 12, fill, ink);
     if (focused)

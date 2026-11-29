@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2026112802,
+  "revision": 2026112901,
   "about": "Akeno-Katalog: kuratierte kostenlose, Online- und Fanspiele (Master-Prompt Abschnitt 9). Enthält nur Fakten und Wege. Native PS5-Ports installiert der signierte ProsperoStore; alle anderen Einträge nennen die Akeno-Runtime, die sie brauchen, und deren Stand. Kein Eintrag ist 'verifiziert', bevor er auf einer PS5 getestet wurde.",
   "games": [
     {
@@ -238,7 +238,7 @@
       "page": "https://pokemonshowdown.com/",
       "compat": {
         "status": "incompatible",
-        "note": "Online-Browserspiel: braucht Akenos HTML5-Runtime (WebKit ohne Browser-Oberfläche), die noch nicht integriert ist."
+        "note": "Online-Browserspiel: braucht Akenos HTML5-Runtime (WebKit ohne Browser-Oberfläche)."
       },
       "icon": "https://raw.githubusercontent.com/smogon/pokemon-showdown-client/master/play.pokemonshowdown.com/favicon-256.png"
     },
@@ -266,7 +266,7 @@
       "page": "https://pokerogue.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime, die noch nicht integriert ist."
+        "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime."
       }
     },
     {
@@ -293,7 +293,7 @@
       "page": "https://tetr.io/",
       "compat": {
         "status": "incompatible",
-        "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime, die noch nicht integriert ist."
+        "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime."
       }
     },
     {
@@ -322,7 +322,7 @@
       "page": "https://stendhalgame.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Der Web-Client braucht Akenos HTML5-Runtime, der Desktop-Client die Java-Runtime; beide sind noch nicht integriert."
+        "note": "Der Web-Client braucht Akenos HTML5-Runtime, der Desktop-Client die Java-Runtime."
       },
       "icon": "https://raw.githubusercontent.com/arianne/stendhal/master/data/gui/StendhalIcon.png"
     },
@@ -351,7 +351,7 @@
       "page": "https://www.luanti.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Windows- und Linux-Builds (OpenGL). Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Windows- und Linux-Builds (OpenGL). Braucht Akenos Windows-Runtime."
       },
       "platform": "windows",
       "icon": "https://raw.githubusercontent.com/luanti-org/luanti/master/textures/base/pack/logo.png"
@@ -379,7 +379,7 @@
       "page": "https://www.openra.net/",
       "compat": {
         "status": "incompatible",
-        "note": ".NET-6-Windows-Build mit OpenGL. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": ".NET-6-Windows-Build mit OpenGL. Braucht Akenos Windows-Runtime."
       },
       "platform": "windows",
       "icon": "https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/packaging/artwork/ra_256x256.png"
@@ -407,7 +407,7 @@
       "page": "https://www.srb2.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Windows-Build (SDL2, OpenGL oder Software-Renderer). Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Windows-Build (SDL2, OpenGL oder Software-Renderer). Braucht Akenos Windows-Runtime."
       },
       "platform": "windows",
       "icon": "https://raw.githubusercontent.com/STJr/SRB2/master/srb2.png"
@@ -434,7 +434,7 @@
       "page": "https://www.kartkrew.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Windows-Build. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Windows-Build. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -460,7 +460,7 @@
       "page": "https://wz2100.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Die Windows-Version erscheint als Installer. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Die Windows-Version erscheint als Installer. Braucht Akenos Windows-Runtime."
       },
       "icon": "https://raw.githubusercontent.com/Warzone2100/warzone2100/master/icons/warzone2100.large.png"
     },
@@ -486,7 +486,7 @@
       "page": "https://xonotic.org/",
       "compat": {
         "status": "incompatible",
-        "note": "DarkPlaces-Engine (C, SDL2, OpenGL), GPLv3+; Downloads auf xonotic.org. Braucht Akenos Windows- oder Linux-Runtime mit OpenGL; noch nicht integriert."
+        "note": "DarkPlaces-Engine (C, SDL2, OpenGL), GPLv3+; Downloads auf xonotic.org. Braucht Akenos Windows- oder Linux-Runtime mit OpenGL."
       }
     },
     {
@@ -534,7 +534,7 @@
       "crossplay": "Windows, Linux",
       "compat": {
         "status": "incompatible",
-        "note": "Nur über Steam erhältlich; Steam-Spiele bleiben an das Steam-Konto gebunden. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Nur über Steam erhältlich; Steam-Spiele bleiben an das Steam-Konto gebunden. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -558,7 +558,7 @@
       "page": "https://assault.cubers.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Die Windows-Version erscheint als Installer. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Die Windows-Version erscheint als Installer. Braucht Akenos Windows-Runtime."
       },
       "icon": "https://raw.githubusercontent.com/assaultcube/AC/master/packages/misc/startscreen.png"
     },
@@ -584,7 +584,7 @@
       "page": "https://ddnet.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Windows- und Linux-Builds. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Windows- und Linux-Builds. Braucht Akenos Windows-Runtime."
       },
       "icon": "https://raw.githubusercontent.com/ddnet/ddnet/master/other/icons/DDNet_256x256x32.png"
     },
@@ -613,7 +613,7 @@
       "page": "https://mindustrygame.github.io/",
       "compat": {
         "status": "incompatible",
-        "note": "Java mit Arcs SDL-Backend (arc.backend.sdl, JNI-Natives) laut desktop/src/mindustry/desktop/DesktopLauncher.java. Braucht Akenos Java-Runtime und Arc-Natives für die PS5; beides noch nicht integriert."
+        "note": "Java mit Arcs SDL-Backend (arc.backend.sdl, JNI-Natives) laut desktop/src/mindustry/desktop/DesktopLauncher.java. Braucht Akenos Java-Runtime und Arc-Natives für die PS5."
       },
       "icon": "https://raw.githubusercontent.com/Anuken/Mindustry/master/core/assets/icons/icon.png"
     },
@@ -638,7 +638,7 @@
       "page": "https://www.beyondallreason.info/",
       "compat": {
         "status": "incompatible",
-        "note": "Installiert sich über einen eigenen Launcher, der das Spiel nachlädt. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Installiert sich über einen eigenen Launcher, der das Spiel nachlädt. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -666,7 +666,7 @@
       "page": "https://veloren.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Rust mit wgpu 27 und winit (voxygen/Cargo.toml), Ton über kira/cpal. Braucht Vulkan oder OpenGL über Akenos Linux- oder Windows-Runtime; noch nicht integriert."
+        "note": "Rust mit wgpu 27 und winit (voxygen/Cargo.toml), Ton über kira/cpal. Braucht Vulkan oder OpenGL über Akenos Linux- oder Windows-Runtime."
       }
     },
     {
@@ -692,7 +692,7 @@
       "page": "https://www.ryzom.com/",
       "compat": {
         "status": "incompatible",
-        "note": "Windows- und Linux-Client, Konto nötig. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Windows- und Linux-Client, Konto nötig. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -717,7 +717,7 @@
       "page": "https://www.toontownrewritten.com/",
       "compat": {
         "status": "incompatible",
-        "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert. Akeno lädt nichts herunter."
+        "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime. Akeno lädt nichts herunter."
       }
     },
     {
@@ -742,7 +742,7 @@
       "page": "https://corporateclash.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -768,7 +768,7 @@
       "page": "https://www.themanaworld.org/",
       "compat": {
         "status": "incompatible",
-        "note": "Client ManaPlus/ManaVerse für Windows und Linux. Braucht Akenos Windows-Runtime (Wine im Akeno-Titel nach dem Aufbau von Prospero Win); sie ist noch nicht integriert."
+        "note": "Client ManaPlus/ManaVerse für Windows und Linux. Braucht Akenos Windows-Runtime."
       }
     },
     {
@@ -794,7 +794,7 @@
       "page": "https://pokemonrevolution.net/",
       "compat": {
         "status": "incompatible",
-        "note": "Eigener PC-Client mit Konto; Engine und Bedingungen für andere Laufzeitumgebungen sind von hier aus nicht prüfbar (pokemonrevolution.net war nicht erreichbar). Kandidat für Akenos Windows-Runtime, sobald sie integriert ist. Akeno lädt nichts herunter."
+        "note": "Eigener PC-Client mit Konto; Engine und Bedingungen für andere Laufzeitumgebungen sind von hier aus nicht prüfbar (pokemonrevolution.net war nicht erreichbar). Kandidat für Akenos Windows-Runtime. Akeno lädt nichts herunter."
       }
     },
     {
@@ -926,7 +926,7 @@
       "description": "Fanspiel mit eigener Region und eigenen Pokémon.",
       "compat": {
         "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z), die noch nicht integriert ist. Akeno lädt nichts herunter."
+        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z). Akeno lädt nichts herunter."
       }
     },
     {

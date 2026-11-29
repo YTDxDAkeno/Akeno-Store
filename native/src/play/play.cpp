@@ -6,6 +6,7 @@
 #include "core/util.hpp"
 #include "platform/platform.hpp"
 #include "play/guard.hpp"
+#include "play/heartbeat.hpp"
 #include "play/library.hpp"
 
 #include <cstring>
@@ -111,6 +112,7 @@ int run(const std::string &id, std::string &error)
     write_profile(*profile);
     platform::log("[play] %s (%s) with runtime %s from %s", profile->title.c_str(), profile->id.c_str(),
                   profile->runtime.c_str(), profile->folder.c_str());
+    const Heartbeat heartbeat(profile->runtime); // [play] heartbeat lines: frames reaching the screen
 #ifdef AKENO_WITH_EASYRPG
     if (profile->runtime == "easyrpg")
         return run_easyrpg(*profile, error);

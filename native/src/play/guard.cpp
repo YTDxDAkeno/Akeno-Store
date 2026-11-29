@@ -79,7 +79,8 @@ std::string switch_path() { return fs::join(platform::data_dir(), "launch/switch
 
 std::string state_json(const State &state)
 {
-    std::string out = "{\n  \"schema\": 1,\n  \"notice\": " + json::quote(state.notice) + ",\n  \"runtimes\": {";
+    std::string out = "{\n  \"schema\": 1,\n  \"version\": " + json::quote(AKENO_VERSION) + ",\n  \"notice\": " +
+                      json::quote(state.notice) + ",\n  \"runtimes\": {";
     bool first = true;
     for (const auto &[id, s] : state.runtimes)
     {
@@ -103,6 +104,7 @@ bool parse_state(const std::string &text, State &out)
         return false;
     State state;
     state.notice = sanitize_text(root.str("notice"), 400);
+    state.version = sanitize_text(root.str("version"), 20);
     root["runtimes"].each_member([&](std::string_view key, json::Value v) {
         const std::string id(key);
         if (!valid_runtime_id(id) || !v.is_object() || state.runtimes.size() >= 64)
@@ -267,8 +269,37 @@ void note_return(const std::string &game)
         mark_clean_exit();
 }
 
+// After an update a runtime Akeno switched off after crashes gets a new chance: the update may
+// have fixed the cause (01.006.000: games ran under the boot splash). The user's own switch stays.
+void reenable_after_update()
+{
+    std::lock_guard lock(state_mutex);
+    if (!fs::exists(state_path()))
+        return;
+    State state = load();
+    if (state.version == AKENO_VERSION)
+        return;
+    std::string names;
+    for (auto &[id, s] : state.runtimes)
+        if (s.auto_disabled)
+        {
+            s.auto_disabled = false;
+            s.failed_starts = 0;
+            s.reason.clear();
+            names += (names.empty() ? "" : ", ") + id;
+        }
+    if (!names.empty())
+    {
+        state.notice = std::string("Nach dem Update auf ") + AKENO_VERSION + " ist wieder eingeschaltet, was Akeno nach "
+                       "Abstürzen abgeschaltet hatte: " + names + ".";
+        platform::log("[guard] update to %s: switched back on: %s", AKENO_VERSION, names.c_str());
+    }
+    save(state); // records the version either way
+}
+
 Finding recover()
 {
+    reenable_after_update();
     Finding f;
     const auto text = fs::read_file(marker_path(), 16 * 1024);
     if (!text)

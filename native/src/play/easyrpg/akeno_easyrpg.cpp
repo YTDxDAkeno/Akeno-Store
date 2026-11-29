@@ -13,11 +13,21 @@
 
 #include <exception>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
+// Implemented in Akeno (play/easyrpg_backend.cpp): the player's messages go to akeno.log too,
+// so a console test shows how far a game got even when the player's own log file is lost.
+extern "C" void akeno_easyrpg_log(int level, const char *message);
+
 namespace
 {
+
+void forward_log(LogLevel level, std::string const &message, LogCallbackUserData)
+{
+    akeno_easyrpg_log(static_cast<int>(level), message.c_str());
+}
 
 // First start on the console: integer scaling (320x240 -> 1280x960 on a 1080p screen,
 // sharp pixels) instead of the desktop default "Nearest" (4.5x, uneven pixels). Written
@@ -25,10 +35,26 @@ namespace
 void seed_console_config(const std::string &config)
 {
     const std::string path = config + "/config.ini";
-    if (std::ifstream(path).good())
-        return;
-    std::ofstream out(path);
-    out << "[Video]\nScalingMode=integer\n";
+    std::string text;
+    {
+        std::ifstream in(path);
+        if (in.good())
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    if (text.empty())
+        text = "[Video]\nScalingMode=integer\n";
+    // The console has no window focus in the desktop sense: the player must never pause itself
+    // waiting for a "focus gained" event that may not come. Added to existing files as well.
+    if (text.find("PauseWhenFocusLost") == std::string::npos)
+    {
+        const std::size_t video = text.find("[Video]");
+        if (video == std::string::npos)
+            text = "[Video]\nPauseWhenFocusLost=0\n" + text;
+        else
+            text.insert(text.find('\n', video) == std::string::npos ? text.size() : text.find('\n', video) + 1,
+                        "PauseWhenFocusLost=0\n");
+    }
+    std::ofstream(path) << text;
 }
 
 } // namespace
@@ -45,6 +71,9 @@ extern "C" int akeno_easyrpg_run(const char *game, const char *saves, const char
         args.insert(args.end(), {"--encoding", encoding});
     if (console)
         seed_console_config(config);
+    Output::SetLogCallback(forward_log);
+    if (console)
+        Output::SetLogLevel(LogLevel::Debug); // startup steps (window, renderer, audio, files) in akeno.log
     try
     {
         Player::Init(std::move(args));

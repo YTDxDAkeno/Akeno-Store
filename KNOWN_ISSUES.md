@@ -1,5 +1,8 @@
 # Bekannte Einschränkungen
 
+- **Schwarzes Bild im Spielmodus (`01.006.000`):** behoben in `01.006.001` (Startbildschirm wurde nicht
+  ausgeblendet); auf der Konsole noch nicht bestätigt. Bleibt es schwarz, zeigen die
+  `[play] heartbeat`- und `[easyrpg]`-Zeilen in `akeno.log`, ob das Spiel Bilder liefert.
 - **Konsolentest:** Der `01.005.000`-Build ohne Windows-Runtime startet auf der PS5 und lädt alle
   Kataloge (29. November 2026). Alles Neue in `01.006.000` und der Standard-Build mit Windows-Runtime
   sind auf der Konsole ungeprüft.

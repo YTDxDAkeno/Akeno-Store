@@ -1,5 +1,22 @@
 # Änderungen
 
+## 01.006.001 – Schwarzes Bild im Spielmodus behoben
+
+Nach dem ersten Konsolentest von `01.006.000` (RPG-Maker-Spiele zeigten nur Schwarz):
+
+- **Startbildschirm:** Im Spielmodus blendet Akeno den Startbildschirm des Systems jetzt sofort aus.
+  Vorher lief das Spiel darunter, weil nur der Hub ihn nach seinem ersten Bild ausblendete. Betrifft
+  alle Runtimes und den OpenGL-Test.
+- **Protokoll:** jede Zeile wird sofort geschrieben (vorher gingen beim Beenden mit der PS-Taste die
+  letzten Zeilen verloren). EasyRPG-Meldungen stehen jetzt mit `[easyrpg]` in `akeno.log`, und
+  `[play] heartbeat`-Zeilen nennen nach 2–60 s, wie viele Bilder ein Spiel gezeigt hat und wie hell sie sind.
+- **EasyRPG:** pausiert auf der Konsole nicht mehr bei „Fokus verloren“ (`PauseWhenFocusLost=0`).
+- **Absturzschutz:** nach einem Update schaltet Akeno Runtimes wieder ein, die es nach Abstürzen
+  selbst abgeschaltet hatte, und sagt es beim Start.
+- **Store:** Katalogeinträge zeigen jetzt, ob die nötige Runtime in genau diesem Build enthalten,
+  ausgeschaltet oder nicht enthalten ist; die Rubriken „Windows“ und „HTML5“ tragen „(Runtime fehlt)“
+  nur noch, wenn das stimmt. Ist die Runtime enthalten, erscheint das Spiel als „Experimentell“.
+
 ## 01.006.000 – Universal Runtime Completion
 
 Alles unten ist implementiert, unter Linux getestet und für die PS5 kompiliert; **auf der PS5 gestartet

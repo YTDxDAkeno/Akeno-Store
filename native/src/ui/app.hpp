@@ -121,6 +121,7 @@ class App
     // What the entry's status really is: games Akeno cannot run yet show as not compatible.
     Compat shown_compat(const Game &game, std::string *note) const;
     std::string runtime_label(const Game &game) const;
+    std::string needed_runtime(const Game &game) const; // the Akeno runtime a catalog game needs, "" when none
     int game_index_by_title(const std::string &title_id) const;
     int game_index_by_id(const std::string &id) const;
     int game_index_for(const InstalledTitle &title) const;

@@ -137,6 +137,11 @@ int main(int argc, char **argv)
         guard::note_return(request.returned); // play mode restarted into the hub itself: a clean end
     guard::recover();
     // --- end guard ---
+    // Play mode is a fresh process: the console keeps its boot splash over the title until the title
+    // hides it. The hub does that after its first frame; a runtime never did, so games ran under an
+    // opaque black splash (console test 29.11.2026, RPG Maker games "black screen").
+    if (!request.game.empty() || request.gl_test)
+        platform::first_frame_shown();
 #ifdef AKENO_WITH_GL
     // --- GL foundation: the GPU diagnostic from Diagnose (fresh process, before any SDL video) ---
     if (request.gl_test)

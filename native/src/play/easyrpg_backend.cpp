@@ -11,6 +11,12 @@
 extern "C" int akeno_easyrpg_run(const char *game, const char *saves, const char *config, const char *rtp,
                                  const char *encoding, int fullscreen, int console);
 
+extern "C" void akeno_easyrpg_log(int level, const char *message)
+{
+    static const char *const names[] = {"Fehler", "Warnung", "Info", "Debug"};
+    akeno::platform::log("[easyrpg] %s: %s", level >= 0 && level < 4 ? names[level] : "?", message ? message : "");
+}
+
 namespace akeno::play
 {
 
