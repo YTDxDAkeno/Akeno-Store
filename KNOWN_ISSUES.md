@@ -3,6 +3,11 @@
 - **Schwarzes Bild im Spielmodus (`01.006.000`):** behoben in `01.006.001` (Startbildschirm wurde nicht
   ausgeblendet); auf der Konsole noch nicht bestätigt. Bleibt es schwarz, zeigen die
   `[play] heartbeat`- und `[easyrpg]`-Zeilen in `akeno.log`, ob das Spiel Bilder liefert.
+- **RPG Maker stürzt nach der Pfadprüfung ab (`01.006.003`):** wahrscheinliche Ursache gefunden – der
+  Player las auf der PS5 `getenv("HOME")` ohne Prüfung (ein Titel hat kein `HOME`). Behoben mit
+  `player-ps5-platform.patch` und `HOME` im Spielmodus; auf der Konsole noch nicht bestätigt. Stürzt es
+  weiter ab, nennt die letzte `[play] easyrpg stage:`-Zeile in `akeno.log` die Stelle, und der nächste
+  Start läuft einmal ohne Ton ([docs/runtimes/easyrpg.md](docs/runtimes/easyrpg.md)).
 - **Konsolentest:** Der `01.005.000`-Build ohne Windows-Runtime startet auf der PS5 und lädt alle
   Kataloge (29. November 2026). Alles Neue in `01.006.000` und der Standard-Build mit Windows-Runtime
   sind auf der Konsole ungeprüft.
