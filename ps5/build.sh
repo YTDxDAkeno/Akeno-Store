@@ -58,6 +58,9 @@ if [[ $gl == 1 ]]; then
     done
     runtime_libs+=("$src/build/opengl/ps5/libakeno-gl-shims.a")
     gl_flags=(-DAKENO_WITH_GL=1 -isystem "$gl_sdk/include")
+    # Akeno's SDL with ps5-opengl's EGL driver as second video driver "ps5gl" (play mode only).
+    bash "$root/tools/build-sdl.sh" gl "$src/build/opengl/src/ps5-opengl" "$gl_sdk" | sed 's/^/    /'
+    sdl_lib="$root/.deps/ps5-gl/lib/libSDL2.a"
     # One AGC import stub per module with the functions both GL and Wine import.
     bash "$src/tools/opengl.sh" stubs "$build/agc-stubs" $wine_stubs
     wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
@@ -107,7 +110,7 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 echo "==> [4/6] Linking and signing eboot.bin"
 # With Wine the image goes above 4 GiB, as Prospero Win's title does (32-bit programs load low).
 PS5_LINK_HIGH=$wine PS5_LINK_STUBS="$wine_stubs" \
-    "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "$prefix/lib/libSDL2.a" -o "$build/eboot.elf"
+    "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "${sdl_lib:-$prefix/lib/libSDL2.a}" -o "$build/eboot.elf"
 mkdir -p "$build/tile"
 "$root/tools/ps5-cc" -std=gnu11 -O2 -c "$root/tile/main.c" -o "$build/tile/main.o"
 "$root/tools/ps5-link" "$build/tile/main.o" -o "$build/tile/eboot.elf"
