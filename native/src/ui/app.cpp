@@ -9,11 +9,13 @@
 #include "play/components.hpp"
 #include "play/play.hpp"
 #include "runtime/launch.hpp"
+#include "stores/age_gate.hpp" // --- itch
 
 #include "qrcodegen.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <map>
 #include <cmath>
 #include <ctime>
@@ -1488,10 +1490,22 @@ void App::press_settings(Button button)
     }
     else if (settings_focus_ == 2)
     {
-        settings_.adult = !settings_.adult;
-        itch_store_->set_allow_adult(settings_.adult);
-        toast("Jugendschutz", settings_.adult ? "Wird nach dem nächsten Start wirksam (Inhalte ab 18 sichtbar)"
-                                              : "Inhalte für Erwachsene werden ausgeblendet");
+        // --- itch: age confirmation (stores/age_gate.hpp) ---
+        static AgeGate age_gate;
+        const auto now_ms = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                           std::chrono::steady_clock::now().time_since_epoch())
+                                                           .count());
+        const AgeGate::Step step = age_gate.press(settings_.adult, now_ms);
+        if (step == AgeGate::Step::Confirm)
+            toast("Jugendschutz", AgeGate::kStatement);
+        else
+        {
+            settings_.adult = step == AgeGate::Step::On;
+            itch_store_->set_allow_adult(settings_.adult);
+            toast("Jugendschutz", settings_.adult ? "Bestätigt: Inhalte ab 18 werden angezeigt (voll wirksam nach dem nächsten Start)"
+                                                  : "Inhalte für Erwachsene werden ausgeblendet");
+        }
+        // --- end itch
     }
     else if (settings_focus_ == 3)
         settings_.reduce_motion = !settings_.reduce_motion;
