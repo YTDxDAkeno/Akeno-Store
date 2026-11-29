@@ -35,13 +35,17 @@ namespace
 constexpr const char *kRequests[] = {"/download0/etahen_jailbreak", "/download0/onionhen_jailbreak"};
 constexpr const char *kCrashMarker = "/download0/akeno_unlock_attempt";
 
+// Full access as the hub has it: /data can be listed AND examined with lstat(). A process started
+// by sceSystemServiceLoadExec could list /data but lstat() answered EPERM (console test
+// 29.11.2026: Wine moved its prefix away, EasyRPG crashed), so listing alone is not enough.
 bool listable()
 {
     DIR *d = opendir("/data");
     if (!d)
         return false;
     closedir(d);
-    return true;
+    struct stat st;
+    return lstat("/data", &st) == 0 && lstat("/data/akeno", &st) == 0;
 }
 
 bool file_exists(const char *path)
@@ -138,7 +142,7 @@ bool wait_listable(int polls)
 std::string ensure_data_listable()
 {
     if (listable())
-        return "already listable";
+        return "full access (list and lstat)";
     if (file_exists(kCrashMarker))
     {
         unlink(kCrashMarker);

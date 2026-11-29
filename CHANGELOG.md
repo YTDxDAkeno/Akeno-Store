@@ -1,5 +1,12 @@
 # Änderungen
 
+## 01.006.003 – Volle Rechte im Spielmodus
+
+- Der Spielmodus prüft jetzt `lstat()` auf `/data` (nicht nur das Auflisten) und fordert sonst bei etaHEN
+  bzw. LegacyJB/OnionHEN die volle Freigabe an; Protokollzeile `[akeno] /data access:`.
+- Das Protokoll der letzten Spielsitzung bleibt in `/data/akeno/launch/last-play.log` erhalten.
+- Die ersten 200 Zeilen von Wine stehen als `[wine-out]` in `akeno.log`.
+
 ## 01.006.002 – RPG-Maker-Start auf der PS5, Windows-Spiele installierbar
 
 Nach dem Konsolentest von `01.006.001` (Protokoll: „Invalid --project-path“):

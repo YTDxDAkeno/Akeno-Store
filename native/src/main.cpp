@@ -124,7 +124,15 @@ int main(int argc, char **argv)
     // (play mode) may not list /data, which every runtime needs for its game folder.
     const std::string data_access = platform::ensure_data_listable();
     platform::init();
-    platform::log("[akeno] /data listing: %s", data_access.c_str());
+    platform::log("[akeno] /data access: %s", data_access.c_str());
+    // The log of the last play session survives the following restarts (akeno.prev.log is replaced
+    // at every start): /data/akeno/launch/last-play.log, for console tests.
+    if (const auto previous = fs::read_file(fs::join(platform::data_dir(), "akeno.prev.log"), 4 * 1024 * 1024);
+        previous && previous->find("[play] ") != std::string::npos)
+    {
+        fs::make_dirs(fs::join(platform::data_dir(), "launch"));
+        fs::write_atomic(fs::join(platform::data_dir(), "launch/last-play.log"), *previous);
+    }
     // Play mode: the hub restarted this title to run one game with an integrated runtime,
     // or a home-screen tile asked for a game (argument, or the payload's hand-over file).
     play::Request request = play::parse_arguments(argc, argv);

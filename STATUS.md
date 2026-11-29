@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 29. November 2026, Version `01.006.002` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.006.003` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
@@ -8,6 +8,17 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 **Architektur seit `01.004.000`:** Spiele laufen in Akeno selbst. Akeno startet seinen eigenen Titel
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
+
+**Konsolentest `01.006.002` (Nutzer, 29. November 2026):**
+
+- **Windows-Runtime auf der Konsole eingerichtet:** Komponente geladen, der Präfix entstand im Hub ohne PC
+  (`prefix ready: 1555 modules, 548 registered, 20 manifests, 16092 keys, 379833974 bytes, 0 notes`).
+- **Sonic Robo Blast 2 über die GitHub-Route heruntergeladen und installiert** („SDL (Windows) · startet in
+  Akeno“).
+- **Spielmodus hat weniger Rechte als der Hub:** `lstat` auf `/data` → EPERM (Wine wich auf einen
+  Notfall-Präfix aus und blieb hängen); RPG-Maker-Spiele starten jetzt, der Titel stürzt danach ab.
+  `01.006.003` fordert im Spielmodus die volle Freigabe bei etaHEN an, sobald `lstat` scheitert.
+- Ren'Py-6/7-Spiele (z. B. Doki Doki Literature Club) werden erkannt und abgelehnt: Akeno hat nur Ren'Py 8.
 
 **Konsolentest `01.006.001` (Nutzer, 29. November 2026):**
 

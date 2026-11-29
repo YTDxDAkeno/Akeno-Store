@@ -46,9 +46,16 @@ void log_line(const char *line)
         std::fputc('\n', wine_log);
         std::fflush(wine_log);
     }
-    // Akeno's own log keeps the runtime's status lines, not Wine's channels.
+    // Akeno's own log keeps the runtime's status lines and, for console tests, the first 200 of
+    // Wine's own lines (errors and fixmes say where a game stops); the full output is in wine.log.
+    static int mirrored = 0;
     if (std::strncmp(line, "akeno-wine", 10) == 0)
         platform::log("[wine] %s", line);
+    else if (mirrored < 200)
+    {
+        ++mirrored;
+        platform::log("[wine-out] %s", line);
+    }
 }
 
 [[noreturn]] void leave(const char *reason)
