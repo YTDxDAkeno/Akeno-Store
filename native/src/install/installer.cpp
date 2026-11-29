@@ -16,6 +16,7 @@
 #include "platform/platform.hpp"
 #include "play/components.hpp"
 #include "play/library.hpp"
+#include "play/tiles.hpp"
 #include "runtime/runtimes.hpp"
 
 #include <algorithm>
@@ -506,8 +507,18 @@ bool Installer::do_install(Entry &entry, std::string &error)
 bool Installer::do_uninstall(Entry &entry, std::string &error)
 {
     update(entry.job.id, [](Job &job) { job.state = JobState::Finishing; });
+    // --- tiles: a game's home-screen tiles go with it, and off the home screen (play/tiles.hpp) ---
+    std::vector<std::string> roots;
+    for (const auto &root : platform::install_roots())
+        roots.push_back(root.path);
     if (entry.job.library)
-        return remove_profile(entry.job.profile, false, error);
+    {
+        if (!remove_profile(entry.job.profile, false, error))
+            return false;
+        tiles::remove_tiles_for_game(roots, receipts_, entry.job.profile);
+        return true;
+    }
+    // --- end tiles ---
     const std::string folder = entry.job.root;
     const std::string root = fs::parent(folder);
     if (title_running(entry.job.title_id))
@@ -529,6 +540,12 @@ bool Installer::do_uninstall(Entry &entry, std::string &error)
     }
     fs::remove_tree(trash);
     library_.remove_receipt(entry.job.title_id);
+    // --- tiles: take the removed title off the home screen now, as ProsperoStore does ---
+    std::string unregister_error;
+    if (!tiles::request_unregister({entry.job.title_id}, roots, unregister_error))
+        platform::log("[install] %s stays on the home screen until ShadowMountPlus scans (%s)",
+                      entry.job.title_id.c_str(), unregister_error.c_str());
+    // --- end tiles ---
     return true;
 }
 
