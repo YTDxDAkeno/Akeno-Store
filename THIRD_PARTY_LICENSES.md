@@ -55,6 +55,23 @@ geprüft übernommen. Designvorlagen ohne Codeübernahme: MihawkOS/PS5_RetroArch
 | [OpenGNM PSBC](https://github.com/PS4-OpenGNM/opengnm-psbc) | `a92a122` + ps5-opengl-Patch | Shader-Compiler (ACO) | MIT |
 | [OpenGNM](https://github.com/PS4-OpenGNM/opengnm) | `4b295ca` | GPU-Register und Pakete | MIT |
 
+<!-- Ren'Py 7 (native/tools/renpy7.sh) -->
+### Nur mit `AKENO_GL=1 AKENO_RENPY=1` (Ren'Py 7, Standard: aus)
+
+| Komponente | Version / Commit | Verwendung | Lizenz |
+| --- | --- | --- | --- |
+| [Oliv3rmoon/Dulcamara](https://github.com/Oliv3rmoon/Dulcamara) | v2.1.5 | Build-Rezept Ren'Py 7 (Pins, CPython-/FFmpeg-Patches, `Setup.local`, `wheels.txt` in `native/tools/renpy7/`), Start `renpy7_main.c`/`renpy7_boot.py` angepasst aus `src/core/renpy/python2.c`/`boot2.py`, libc-Ersatz nach `ps5_libc.c` | GPL-3.0-or-later |
+| [Ren'Py](https://github.com/renpy/renpy) | 7.8.7.25031702 (`b38cc6a`) | Motor `assets/renpy7` und Cython-Module | MIT (Teile LGPL) |
+| [pygame_sdl2](https://github.com/renpy/pygame_sdl2) | Zweig `fix-7` (`567424f`) | SDL-Anbindung | zlib, Teile LGPL-2.1 |
+| [CPython](https://github.com/python/cpython) | v2.7.18 (`8d21aa2`) | Interpreter, Standardbibliothek | PSF-2.0 |
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg) | n4.3.1 (`6b6b9e5`), nur LGPL-Teile | Ton und Film | LGPL-2.1-or-later |
+| FreeType 2.13.2 (`920c550`), HarfBuzz 8.3.0, FriBidi 1.0.13, SDL2_image 2.8.2, libpng 1.6.43 (`ed217e3`), libjpeg-turbo 3.0.2, libwebp 1.3.2 (`ca33220`), bzip2 1.0.8 | SHA-256 bzw. Commit in `native/tools/renpy7.sh` | Schrift, Bidi, Bilder, Kompression | FTL, MIT, LGPL-2.1, zlib, libpng, IJG/BSD, BSD-3-Clause, bzip2 |
+| Python-Pakete (six, future, rsa, pyasn1, ecdsa, urllib3, certifi, idna, requests, chardet, typing, PySocks) | `native/tools/renpy7/wheels.txt` (SHA-256) | im Motor `lib/site-packages`, je mit Lizenz | MIT, BSD, Apache-2.0, MPL-2.0, LGPL-2.1 (chardet) |
+
+Lizenztexte im Titel: `licenses/renpy7-*`. Die LGPL-Teile sind statisch in den GPL-3.0-Titel gelinkt, dessen
+Quelltext vollständig veröffentlicht ist; sie lassen sich ersetzen und neu linken.
+<!-- end Ren'Py 7 -->
+
 Die mkxp-z-Runtime (GPL-2.0-or-later, Ruby BSD-2-Clause/Ruby) ist bisher nur ein Host-Testweg
 und in keinem PS5-Titel enthalten.
 <!-- end GL foundation -->
