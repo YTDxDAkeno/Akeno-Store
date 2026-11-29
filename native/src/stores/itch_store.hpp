@@ -27,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace akeno::itch
@@ -66,6 +67,7 @@ struct Upload
     bool demo = false, preorder = false;
     Platforms platforms; // windows/linux/osx from traits; html for "html" uploads
     bool zip() const;    // an archive the installer unpacks
+    bool windows_exe() const; // --- Windows runtime: a Windows program/installer as one .exe
 };
 
 struct Verdict
@@ -134,6 +136,8 @@ bool parse_feed(std::string_view rss, bool allow_adult, const std::string &engin
 std::string game_id_for(const std::string &page_url);
 // A tag slug for a search text ("Dating Sim" -> "dating-sim"), the feeds' closest match to a search.
 std::string tag_slug(std::string_view text);
+// "$3.39" + "USD" -> "$3.39 USD" (the feeds name the currency; the API does not).
+std::string price_with_currency(const std::string &price, const std::string &currency);
 std::string profile_for(const std::string &page_url);
 // Fills runtime/access/compat/profile of `entry.game` from its verdict.
 void apply_verdict(Entry &entry);
@@ -244,6 +248,48 @@ class PagedList
 };
 
 // ---------------------------------------------------------------------------------------
+// The catalog walk: itch.io ends every feed after 200 pages (7200 games, measured
+// 2026-11-29: ?page=200 answers 200, ?page=201 answers 404). To reach beyond that, the
+// "Gesamtkatalog" list walks one feed ("shard") after the other: newest overall, then every
+// genre and tag that itch.io's own browse sitemap (robots.txt: Sitemap) lists. A global page
+// number maps to (shard, page) as the walk goes; games seen on an earlier page are dropped
+// so the walk shows each game once. Reloading an evicted page gives the same entries.
+
+// The feed paths of https://itch.io/sitemaps/browse.xml that are game lists
+// ("games/genre-rpg", "games/tag-horror" ...), adult ones only with `allow_adult`.
+std::vector<std::string> parse_browse_sitemap(std::string_view xml, bool allow_adult);
+// The built-in shards when the sitemap cannot be loaded: newest overall and every genre.
+std::vector<std::string> default_shards();
+// "games/tag-horror" -> https://itch.io/games/newest/tag-horror.xml?page=N (page from 0).
+std::string shard_url(const std::string &path, int page);
+bool adult_facet(std::string_view path);
+
+class CatalogWalk
+{
+  public:
+    void set_shards(std::vector<std::string> shards);
+    const std::vector<std::string> &shards() const { return shards_; }
+    bool ready() const { return !shards_.empty(); }
+    // Where global page `page` reads from; false while the page before it is not mapped yet.
+    bool locate(int page, int &shard, int &local);
+    // The shard behind `page` has nothing at its local page: `page` moves to the next shard's
+    // first page. False when no shard is left (the walk is complete).
+    bool advance(int page);
+    // A short page: the walk continues with the next shard after `page`.
+    void ended_after(int page);
+    // Drops games already shown on another page; stable for reloads of the same page.
+    void dedupe(int page, std::vector<Entry> &entries);
+    std::size_t seen() const { return first_page_.size(); }
+    int shard_count() const { return static_cast<int>(shards_.size()); }
+
+  private:
+    std::vector<std::string> shards_;
+    std::vector<std::pair<int, int>> map_; // global page -> (shard, local page)
+    std::vector<bool> ends_after_;          // global page was the last of its shard
+    std::unordered_map<std::uint64_t, int> first_page_;
+};
+
+// ---------------------------------------------------------------------------------------
 // Rate limits
 
 class RateGate
@@ -298,6 +344,7 @@ struct ListSpec
         Feed,   // a feed with filters
         Search, // global search: the API with a key, else the closest tag feed
         Owned,  // the player's purchases and claims (API)
+        Catalog, // the whole reachable catalog: one feed after the other (CatalogWalk)
     } kind = Kind::Feed;
     Query query;
     std::string text; // search text
@@ -383,6 +430,7 @@ class Store
         std::string note;
         std::int64_t loaded_at = 0; // first page from the network or the cache (unix time)
         int empty_run = 0;          // filtered pages in a row without a match
+        CatalogWalk walk;           // Kind::Catalog only
         List(ListSpec s, std::size_t window) : spec(std::move(s)), pages(36, window) {}
     };
     struct Detail

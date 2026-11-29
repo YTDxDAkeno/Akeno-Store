@@ -62,12 +62,12 @@ ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_C
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
-	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp \
-	src/play/rpgmaker.cpp \
+	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp src/play/wine_prefix.cpp src/play/wine_setup.cpp \
+	src/play/rpgmaker.cpp src/play/guard.cpp src/play/tiles.cpp src/play/host/host_core.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
 	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
-	src/play/java_backend.cpp
+	src/play/java_backend.cpp src/play/host/host_sdl.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c
@@ -103,6 +103,14 @@ $(BUILD)/akeno-tests: $(CORE_OBJECTS) $(call obj,tests/core_tests.cpp)
 
 test: $(BUILD)/akeno-tests
 	$(BUILD)/akeno-tests
+
+# --- host layer (src/play/host): its own unit tests, `make host-test` ---
+.PHONY: host-test
+$(BUILD)/akeno-host-tests: $(CORE_OBJECTS) $(call obj,tests/host_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+host-test: $(BUILD)/akeno-host-tests
+	$(BUILD)/akeno-host-tests
+# --- end host layer
 
 $(BUILD)/obj/tests/core_tests.cpp.o: ALL_CXXFLAGS += -DAKENO_FIXTURES='"$(CURDIR)/tests/fixtures"'
 
@@ -155,3 +163,30 @@ java-test:
 	$(MAKE) JAVA=1 BUILD=build/host-java app
 	bash tests/java/run.sh $(CURDIR)/build/host-java/akeno
 # ---- end Java runtime tests
+# ---- itch.io store tests (tests/itch_tests.cpp)
+$(BUILD)/akeno-itch-tests: $(CORE_OBJECTS) $(call obj,tests/itch_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+itch-unit: $(BUILD)/akeno-itch-tests
+	$(BUILD)/akeno-itch-tests
+.PHONY: itch-unit
+test: itch-unit
+# ---- end itch.io store tests
+# ---- stability tests (tests/stability_tests.cpp): crash guard, runtime switches, tiles, image fetch, own-dump imports
+$(BUILD)/akeno-stability-tests: $(CORE_OBJECTS) $(call obj,tests/stability_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+stability-unit: $(BUILD)/akeno-stability-tests
+	$(BUILD)/akeno-stability-tests
+.PHONY: stability-unit
+test: stability-unit
+# ---- end stability tests
+
+# ---- Windows runtime unit tests (prefix builder, installers, settings): part of `make test`.
+# AKENO_WINE_RUNTIME=<unpacked component> also builds a prefix from Wine's real modules.
+.PHONY: wine-unit
+$(BUILD)/akeno-wine-tests: $(CORE_OBJECTS) $(call obj,tests/wine_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+$(BUILD)/obj/tests/wine_tests.cpp.o: ALL_CXXFLAGS += -DAKENO_ASSETS='"$(CURDIR)/assets"'
+wine-unit: $(BUILD)/akeno-wine-tests
+	$(BUILD)/akeno-wine-tests
+test: wine-unit
+# ---- end Windows runtime unit tests

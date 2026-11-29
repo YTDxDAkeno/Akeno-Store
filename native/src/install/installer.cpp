@@ -12,10 +12,13 @@
 #include "core/hash.hpp"
 #include "core/util.hpp"
 #include "core/json.hpp"
+#include "core/tar.hpp"
 #include "core/zip.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/wine_launch.hpp" // --- Windows runtime: shared prefix after the component
 #include "play/library.hpp"
+#include "play/tiles.hpp"
 #include "runtime/runtimes.hpp"
 
 #include <algorithm>
@@ -506,8 +509,18 @@ bool Installer::do_install(Entry &entry, std::string &error)
 bool Installer::do_uninstall(Entry &entry, std::string &error)
 {
     update(entry.job.id, [](Job &job) { job.state = JobState::Finishing; });
+    // --- tiles: a game's home-screen tiles go with it, and off the home screen (play/tiles.hpp) ---
+    std::vector<std::string> roots;
+    for (const auto &root : platform::install_roots())
+        roots.push_back(root.path);
     if (entry.job.library)
-        return remove_profile(entry.job.profile, false, error);
+    {
+        if (!remove_profile(entry.job.profile, false, error))
+            return false;
+        tiles::remove_tiles_for_game(roots, receipts_, entry.job.profile);
+        return true;
+    }
+    // --- end tiles ---
     const std::string folder = entry.job.root;
     const std::string root = fs::parent(folder);
     if (title_running(entry.job.title_id))
@@ -529,6 +542,12 @@ bool Installer::do_uninstall(Entry &entry, std::string &error)
     }
     fs::remove_tree(trash);
     library_.remove_receipt(entry.job.title_id);
+    // --- tiles: take the removed title off the home screen now, as ProsperoStore does ---
+    std::string unregister_error;
+    if (!tiles::request_unregister({entry.job.title_id}, roots, unregister_error))
+        platform::log("[install] %s stays on the home screen until ShadowMountPlus scans (%s)",
+                      entry.job.title_id.c_str(), unregister_error.c_str());
+    // --- end tiles ---
     return true;
 }
 
@@ -618,6 +637,29 @@ bool Installer::finish_component(Entry &entry, const std::string &archive, const
         if (old.directory && fs::join(dir, old.name) != destination)
             fs::remove_tree(fs::join(dir, old.name));
     update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · von allen Spielen geteilt"; });
+    // --- Windows runtime: the shared Wine prefix, made by Akeno (no PC, no wineboot) ---
+    if (std::string(spec->id) == "wine" && !play::wine_prefix_ready(play::shared_wine_prefix()))
+    {
+        update(id, [](Job &job) {
+            job.state = JobState::Finishing;
+            job.note = "Wine-Präfix wird angelegt (einmalig)";
+            job.done = 0;
+        });
+        std::string prefix_error;
+        if (!play::ensure_wine_prefix(play::shared_wine_prefix(), destination, false,
+                                      [&](std::uint64_t done, std::uint64_t total) {
+                                          update(id, [&](Job &job) {
+                                              job.done = done;
+                                              job.total = total;
+                                          });
+                                          return !entry.cancel->requested.load();
+                                      },
+                                      prefix_error))
+            // The runtime stays installed; the play mode tries again before the first start.
+            platform::log("[install] wine prefix: %s", prefix_error.c_str());
+        update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · Präfix bereit"; });
+    }
+    // --- end Windows runtime ---
     return true;
 }
 
@@ -629,8 +671,42 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
 {
     const int id = entry.job.id;
     const Game &game = entry.game;
+    const std::string unpacked = fs::join(job_dir, "game");
+    // --- Windows runtime: one Windows program or installer (an itch.io "setup.exe") is the game
+    // folder's only file; the play mode runs an installer silently (play/wine_launch.cpp).
+    if (game.format == "exe")
+    {
+        std::string name = fs::leaf(game.asset_name);
+        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ".exe") || name.find('\\') != std::string::npos)
+            name = "setup.exe";
+        if (!fs::make_dirs(unpacked) || !fs::rename(archive, fs::join(unpacked, name)))
+        {
+            error = "Das Programm kann nicht in den Spielordner gelegt werden";
+            return false;
+        }
+    }
+    else // --- end Windows runtime
+    {
     std::string zip_error;
-    const auto contents = zip::inspect(archive, zip_error);
+    // --- itch: .tar / .tar.gz uploads besides ZIP (core/tar.hpp) ---
+    const tar::Format tar_format = tar::sniff(archive);
+    std::string tar_file;
+    if (tar_format == tar::Format::TarGz)
+    {
+        update(id, [](Job &job) { job.state = JobState::Unpacking; job.note = "tar.gz wird entpackt"; });
+        tar_file = archive + ".tar";
+        if (!tar::gunzip(archive, tar_file, zip_error))
+        {
+            fs::remove_tree(tar_file);
+            error = zip_error;
+            return false;
+        }
+        fs::remove_tree(archive);
+    }
+    else if (tar_format == tar::Format::Tar)
+        tar_file = archive;
+    // --- end itch
+    const auto contents = tar_file.empty() ? zip::inspect(archive, zip_error) : tar::inspect(tar_file, zip_error);
     if (!contents)
     {
         error = zip_error;
@@ -641,18 +717,18 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
         job.done = 0;
         job.total = contents->bytes;
     });
-    const std::string unpacked = fs::join(job_dir, "game");
-    if (!zip::extract(archive, contents->prefix, unpacked,
-                      [&](std::uint64_t done, std::uint64_t total) {
-                          update(id, [&](Job &job) {
-                              job.done = done;
-                              job.total = total;
-                          });
-                          return !entry.cancel->requested.load();
-                      },
-                      error))
+    const zip::Progress unpack_progress = [&](std::uint64_t done, std::uint64_t total) {
+        update(id, [&](Job &job) {
+            job.done = done;
+            job.total = total;
+        });
+        return !entry.cancel->requested.load();
+    };
+    if (tar_file.empty() ? !zip::extract(archive, contents->prefix, unpacked, unpack_progress, error)
+                         : !tar::extract(tar_file, contents->prefix, unpacked, unpack_progress, error))
         return false;
-    fs::remove_tree(archive);
+    fs::remove_tree(tar_file.empty() ? archive : tar_file);
+    }
 
     // Engine, architecture and runtime come from the files themselves, not from the store.
     update(id, [](Job &job) {

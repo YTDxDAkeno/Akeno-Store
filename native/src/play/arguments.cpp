@@ -51,7 +51,8 @@ Request parse_handover(const std::string &text, std::int64_t now)
         return request;
     const std::string id = trim(lines[0]);
     const std::int64_t when = std::strtoll(lines[1].c_str(), nullptr, 10);
-    if (valid_library_id(id) && when > 0 && now - when >= 0 && now - when <= 60)
+    // At most a minute old; a few seconds "in the future" are clock steps between the payload and Akeno.
+    if (valid_library_id(id) && when > 0 && now - when >= -5 && now - when <= 60)
         request.game = id;
     return request;
 }

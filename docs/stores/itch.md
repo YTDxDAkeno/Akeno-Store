@@ -9,6 +9,131 @@ was sie **nicht** liefern. Akeno nutzt ausschließlich die öffentlichen RSS-Fee
 offizielle API unter `api.itch.io` und die öffentliche `data.json` einer Spielseite. Es gibt
 kein Auslesen von HTML-Seiten und keine Nachahmung des Download-Ablaufs im Browser.
 
+## 0. Nachmessung und Neuerungen 01.006.000 (2026-11-29)
+
+### 0.1 Gemessene Anfragen (aus diesem Container, curl, je ≥ 1 s Abstand)
+
+| Anfrage | Antwort |
+|---|---|
+| `GET https://itch.io/robots.txt` | 200, 249 B. `Disallow: /search`, `/embed/`, `/checkout/`, `/game/download/`, `/bundle/download/` …; `Sitemap: https://itch.io/sitemap.xml` |
+| `GET /games.xml`, `?page=50`, `?page=100`, `?page=200` | 200, je ~28–29 KB, **36** `<item>` |
+| `GET /games.xml?page=201` (und 206, 212, 225, 250, 278–300, 500) | **404**, 7989 B |
+| `GET /games/newest.xml?page=200` / `?page=201` | 200 (36) / **404** |
+| `GET /games/genre-visual-novel.xml?page=200` / `?page=201` | 200 (36) / **404** |
+| `GET /games/tag-visual-novel.xml` | 301 → `genre-visual-novel` |
+| `GET /games/newest/platform-linux/tag-dating-sim.xml?page=30` | 200, 36 |
+| `GET /games/nsfw.xml`, `/games/tag-dating-sim.xml`, `/games/on-sale.xml` | 200, je 36 |
+| `GET /games/on-sale.xml` (Inhalt) | `<price>$3.39</price><currency>USD</currency><discountpercent>15</discountpercent><fullPrice>$3.99</fullPrice><saleends>…` |
+| `GET /sitemap.xml` | 200, 9855 B: Index mit `sitemaps/games*.xml` (49 Dateien), `browse.xml`, `jam_games*`, `users*` … |
+| `GET /sitemaps/games_2.xml`, `games_48.xml` | 200, ~3,2–3,4 MB, je **50 000** `<loc>` (nur Adressen `https://<dev>.itch.io/<spiel>`, keine Metadaten) |
+| `GET /sitemaps/browse.xml` | 200, 67 KB, 1165 Listen-Adressen, davon 1006 unter `games/` (10 `genre-*`, 672 `tag-*`, 8 `platform-*`, 186 `lang-*` …) |
+| `GET /games/newest?page=2&format=json` | 200, 51 KB JSON `{"num_items":36,"page":2,"content":"<div class=\"game_cell …"}` – HTML-Schnipsel für das Endlos-Scrollen der Website |
+| `GET https://api.itch.io/profile`, `/search/games?query=tux` ohne Schlüssel | **401** `{"errors":["authentication required"]}` |
+| `GET https://img.itch.zone/…/315x250%23c/….png` | 200, `image/png`, 30 277 B, `cache-control: max-age=315360000` |
+| `GET https://<dev>.itch.io/<spiel>/data.json` | vom Proxy dieses Containers gesperrt (403 connect_rejected) |
+| `GET https://itch.io/docs/api/serverside` | 200, 68 KB; dokumentiert nur `/profile`, `/profile/games`, `/profile/owned-keys`, `/profile/collections`, `/credentials/info`, `/wharf/latest`, Download-Schlüssel-Prüfung |
+
+**Ratenlimit-Header:** Weder Feeds noch API senden `X-RateLimit-*` oder `Retry-After` bei
+normalen Antworten (Feeds: nur `cf-cache-status`, `x-cache-status`). Die Grenze zeigt sich nur
+als HTTP 429; Akeno hält 1,6 s Abstand bei Feeds und 300 ms bei der API und wertet
+`Retry-After` aus, falls er bei 429 kommt. go-itchio drosselt sich selbst auf 8 Anfragen/s
+(Burst 15) – das ist die einzige veröffentlichte Zahl.
+
+**go-itchio (Klon 2026-11-29), alle Pfade:** `/games/%d`, `/games/%d/uploads`,
+`/games/%d/download-sessions`, `/uploads/%d`, `/uploads/%d/builds`, `/builds/%d`,
+`/search/games`, `/search/users`, `/users/%d`, `/profile`, `/profile/owned-keys`,
+`/profile/owned-bundles`, `/profile/collections`, `/collections/%d/collection-games`,
+`/bundles/%d/bundle-games`, `/oauth/device`, `/oauth/token`, `/wharf/*`. **Kein** Endpunkt
+liefert Screenshots, lange Beschreibungen, Bewertungen oder eine Währung (`min_price` in
+Cent). Alle brauchen einen Schlüssel/OAuth-Token; mit dem eigenen Schlüssel des Spielers sind
+sie nutzbar (die itch-App tut genau das), `/search/games` ist aber nicht Teil der
+öffentlichen Doku.
+
+### 0.2 Was daraus folgt
+
+- **Jede Feed-Liste endet nach 200 Seiten = 7200 Spielen.** Das ist eine Grenze von itch.io,
+  nicht von Akeno. Akeno lädt jede Rubrik ohne eigene Obergrenze bis zu diesem Ende (das
+  Seitenfenster hält 6 Seiten im Speicher, ältere werden verworfen und beim Zurückscrollen
+  neu geladen, aus dem Disk-Cache wenn möglich).
+- **Gesamtkatalog:** Die neue Rubrik „Gesamtkatalog (alle Feeds)“ geht nacheinander
+  `newest`, dann alle Genres, dann alle Tags aus `sitemaps/browse.xml` durch (je bis zu 7200),
+  jedes Spiel erscheint nur einmal (`CatalogWalk`). Theoretisch bis zu 683 × 7200 ≈ 4,9 Mio.
+  Plätze; tatsächlich erreichbar sind alle Spiele, die neu genug sind, um in mindestens einer
+  Genre-/Tag-Liste unter den neuesten 7200 zu stehen. **Ältere Spiele in großen Tags ohne
+  kleinen Tag sind über Feeds nicht erreichbar.** Das sind die rund 2,4 Mio. Projekte aus der
+  Sitemap (inkl. Assets, Bücher, Tools) nicht alle.
+- Die Spiele-Sitemap (2,4 Mio. Adressen) wird **nicht** genutzt: Sie enthält nur Adressen, und
+  jede Metadaten-Abfrage ginge an die Subdomain (`data.json`) – 2,4 Mio. Anfragen wären
+  Massen-Abruf gegen die Absicht der Sitemap (Suchmaschinen).
+- `?format=json` und `/search` sind **Website-intern** (HTML-Schnipsel bzw. robots.txt
+  `Disallow: /search`). Akeno nutzt beides nicht.
+- **Suche:** mit Konto `api.itch.io/search/games` (Volltext, seitenweise). Ohne Konto ist die
+  einzige erlaubte Näherung der Tag-Feed des Suchbegriffs (z. B. „Dating Sim“ →
+  `tag-dating-sim`); die Liste trägt den Hinweis „Ohne itch.io-Konto gibt es keine
+  Volltextsuche“.
+- **Preise mit Währung:** Feeds nennen `<currency>` → Akeno zeigt z. B. „$3.39 USD (−15 %,
+  statt $3.99)“. Die API nennt keine Währung → dort weiter „ab 4,99“.
+- Screenshots, Bewertung, Autoren: nur aus `data.json` der Spielseite (auf der Konsole
+  erreichbar, hier gesperrt, also **nur mit Testdaten geprüft**). Bilder kommen von
+  `img.itch.zone` (jetzt hier erreichbar, gemessen).
+
+### 0.3 Bild-Cache
+
+Neues Modul `native/src/net/image_cache.{hpp,cpp}` (`ImageDiskCache`): LRU über die
+Dateigröße (Standard 256 MiB, Einzelbild ≤ 8 MiB), überlebt Neustarts, merkt sich
+fehlgeschlagene Adressen (neuer Versuch nach 10 min, höchstens 3 Versuche), damit die Kachel
+den Platzhalter zeigt statt jede Sekunde neu zu laden. **Noch nicht in `ui/images.cpp`
+eingebunden** – das gehört Agent 8 (Kacheln/Cover-Cache); die bisherige Disk-Ablage dort ist
+unbegrenzt.
+
+### 0.4 Jugendschutz (Deutschland, JMStV) – kurz
+
+- Standard: **aus**. Erwachsenen-Inhalte (Stichwörter, Feeds `nsfw`, Tags wie `tag-adult`)
+  werden ausgeblendet, auch im Gesamtkatalog und in den Sitemap-Tags.
+- Einschalten verlangt jetzt eine **ausdrückliche Altersbestätigung**: erster Druck zeigt
+  „Ich bin mindestens 18 Jahre alt …“, erst ein zweiter Druck innerhalb von 10 s (frühestens
+  nach 0,3 s) schaltet ein. Ausschalten wirkt sofort (`stores/age_gate.hpp`).
+- Rechtliche Einordnung (keine Rechtsberatung): Nach § 5 JMStV genügt für
+  entwicklungsbeeinträchtigende Inhalte („ab 18“) ein technisches Mittel oder eine
+  Alterskennzeichnung, die von Jugendschutzprogrammen bzw. der Gerätekontrolle ausgewertet
+  wird. **Pornografische und schwer jugendgefährdende Inhalte** (§ 4 Abs. 2 JMStV) dürfen
+  nur in geschlossenen Benutzergruppen mit Altersverifikation (persönliche Identifizierung)
+  angeboten werden; eine Selbstbestätigung reicht dafür **nicht**. Akeno ist kein Anbieter
+  dieser Inhalte (es zeigt itch.io-Feeds an), kann aber keine KJM-konforme
+  Altersverifikation leisten. Deshalb: Standard aus, Bestätigung durch den Nutzer, Hinweis
+  auf die PS5-Kindersicherung, und Akeno lädt solche Inhalte nie ohne diese Einstellung.
+  itch.io selbst blendet als „adult“ markierte Projekte in anonymen Feeds weitgehend aus.
+
+### 0.5 Formate
+
+| Format | Status |
+|---|---|
+| `.zip` | wie bisher (miniz) |
+| `.tar`, `.tar.gz`, `.tgz` | **neu**: eigener Leser `core/tar.{hpp,cpp}` (ustar, pax-`path`, GNU-Langnamen; gzip mit miniz `tinfl`, CRC-Prüfung). Links, Geräte, `..`, doppelte Namen werden abgelehnt. |
+| `.tar.xz`, `.7z`, `.rar` | **nicht** installierbar: kein Decoder im Build. libarchive (BSD) könnte alle drei lesen, braucht aber für `.xz` liblzma und eine PS5-Portierung; das ist offen. unrar hat eine GPL-inkompatible Lizenz und kommt nicht in Frage. Solche Uploads zählen in der Upload-Auswahl als „nicht installierbar“. |
+
+Upload-Auswahl und Kaufprüfung bleiben wie in Abschnitt 6: ein kostenpflichtiges Spiel wird nur
+mit einem `download_key_id` aus `/profile/owned-keys` geladen, sonst höchstens eine Demo.
+
+### 0.6 Andere Anbieter
+
+| Anbieter | Schnittstelle | Befund |
+|---|---|---|
+| Game Jolt | `gamejolt.com/site-api/web/discover/games?section=hot` (200) | Das ist die **Website-interne** API; die dokumentierte `api.gamejolt.com/api/game/v1` ist nur für Trophäen/Punkte und hat keinen Katalog. Katalog und Kompatibilität sind getrennt (Browser-Spiele → HTML5-Runtime, Rest → extern). Nur eine Seite „hot“. Empfehlung: bei Game Jolt nachfragen, ob die site-api für Clients erlaubt ist, bevor sie tiefer genutzt wird. |
+| GOG | `catalog.gog.com/v1/catalog` (200, keine Ratenlimit-Header) | Öffentlich, seitenweise: `limit=48&page=2` → `"pages":139,"productCount":6657`, enthält `screenshots`. Akeno lädt bisher nur Seite 1 der Gratisspiele (Provider-Schnittstelle ohne Seiten). Download nur über GOG-Konto → extern. Nicht geändert. |
+| Epic | Gratis-Aktion (statisch) | nur Hinweise, kein Download. |
+
+### 0.7 Stufen (01.006.000)
+
+| Funktion | Stufe |
+|---|---|
+| Gesamtkatalog über alle Feeds, Dedupe, 200-Seiten-Ende | Implementiert · Unter Linux getestet (Tests mit Testdaten; Feed-Grenzen live gemessen) |
+| Preise mit Währung und Vollpreis | Implementiert · Unter Linux getestet |
+| `.tar`/`.tar.gz`-Installation | Implementiert · Unter Linux getestet (Leser), Installer-Pfad nur kompiliert |
+| `ImageDiskCache` | Implementiert · Unter Linux getestet · nicht eingebunden |
+| Altersbestätigung | Implementiert · Unter Linux getestet (Logik), UI kompiliert |
+| PS5 | Für PS5 kompiliert (`bash ps5/build.sh`, BUILD_JOBS=2, eboot signiert, PPSA90410.zip) · nicht auf PS5 gestartet |
+
 ## 1. Quellen der Recherche
 
 | Quelle | Was daraus stammt |
@@ -21,8 +146,8 @@ kein Auslesen von HTML-Seiten und keine Nachahmung des Download-Ablaufs im Brows
 | github.com/DragoonAethis/itch-dl | Bestätigung: `owned_keys`/`per_page`, `download_key_id`, `storage: "external"` ist nicht ladbar; `data.json` liefert verlässlich nur `id` |
 | Eigene Messungen gegen https://itch.io (dieser Container) | Feed-Seiten, Filterpfade, Weiterleitungen, HTTP 429 |
 
-Aus diesem Container nicht erreichbar: `*.itch.io` (also `data.json`), `img.itch.zone`
-(Cover) und `api.itch.io` mit einem echten Schlüssel. Alles, was davon abhängt, ist nach
+Aus diesem Container nicht erreichbar: `*.itch.io` (also `data.json`) und `api.itch.io` mit
+einem echten Schlüssel (`img.itch.zone` und `static.itch.io` sind seit 2026-11-29 erreichbar). Alles, was davon abhängt, ist nach
 Quellcode und Doku implementiert und **nur mit Testdaten geprüft**.
 
 ## 2. RSS-Feeds (ohne Konto)

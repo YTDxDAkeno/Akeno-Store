@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "stores/itch_store.hpp"
 
+#include "core/tar.hpp"
+
 #include "core/fs.hpp"
 #include "core/json.hpp"
 #include "core/util.hpp"
@@ -90,6 +92,24 @@ bool zero_price(const std::string &price)
     }
     return digit;
 }
+
+} // namespace
+
+// "$3.39" + "USD" -> "$3.39 USD"; a code already in the text or an odd code is not repeated.
+std::string price_with_currency(const std::string &price, const std::string &currency)
+{
+    if (currency.size() != 3 || price.empty())
+        return price;
+    for (char c : currency)
+        if (c < 'A' || c > 'Z')
+            return price;
+    if (price.find(currency) != std::string::npos)
+        return price;
+    return price + " " + currency;
+}
+
+namespace
+{
 
 // The API states prices in cents but no currency: Akeno shows the amount only.
 std::string cents_text(std::int64_t cents)
@@ -244,6 +264,13 @@ Verdict derive_fit(const Platforms &listed, const std::string &engine_id, const 
             if (u.storage == "external" || u.preorder)
                 continue;
             any_hosted = true;
+            // --- Windows runtime: a Windows .exe (portable program or silent installer) counts too
+            if (u.windows_exe() && (u.type == "default" || u.type == "unity"))
+            {
+                any_zip = true;
+                p.windows = true;
+                continue;
+            }
             if (!u.zip())
                 continue;
             if (u.type == "html")
@@ -544,11 +571,17 @@ bool parse_feed(std::string_view rss, bool allow_adult, const std::string &engin
         const std::string price = sanitize_text(trim(xml_text(item, "price")), 24);
         const bool free_bracket = raw_title.find("[Free]") != std::string::npos;
         g.free = free_bracket || price.empty() || zero_price(price);
-        g.price = g.free ? "Kostenlos" : price;
+        // The feed names the currency (<currency>USD</currency>) and, during a sale, the full price.
+        const std::string currency = sanitize_text(trim(xml_text(item, "currency")), 3);
+        g.price = g.free ? "Kostenlos" : price_with_currency(price, currency);
         const std::string discount = trim(xml_text(item, "discountpercent"));
         if (!g.free && !discount.empty() && discount != "0")
         {
-            g.price += " (−" + sanitize_text(discount, 4) + " %)";
+            g.price += " (−" + sanitize_text(discount, 4) + " %";
+            const std::string full = sanitize_text(trim(xml_text(item, "fullPrice")), 24);
+            if (!full.empty() && full != price)
+                g.price += ", statt " + full;
+            g.price += ")";
             g.tags.push_back("sale");
         }
         g.tags.push_back(g.free ? "free" : "paid");
@@ -755,7 +788,15 @@ Entry entry_from_owned(const OwnedKey &key, IntegratedFn integrated)
     return e;
 }
 
-bool Upload::zip() const { return ends_with(lower(filename), ".zip"); }
+// ZIP, .tar, .tar.gz/.tgz: the formats the installer unpacks (core/zip, core/tar). .tar.xz, .7z
+// and .rar have no decoder in the build (docs/stores/itch.md, "Formate").
+bool Upload::zip() const
+{
+    return ends_with(lower(filename), ".zip") || tar::format_of(filename) != tar::Format::None;
+}
+// --- Windows runtime: a single .exe tagged for Windows (a portable game or an NSIS/MSI installer
+// the play mode runs silently in the game's Wine prefix).
+bool Upload::windows_exe() const { return platforms.windows && ends_with(lower(filename), ".exe"); }
 
 bool parse_uploads(std::string_view text, std::vector<Upload> &out, std::string &error)
 {
@@ -805,7 +846,8 @@ const Upload *pick_upload(const std::vector<Upload> &uploads, const std::string 
     int zips = 0, demos_only = 0;
     for (const Upload &u : uploads)
     {
-        if (u.storage == "external" || u.preorder || !u.zip())
+        const bool exe = u.windows_exe() && (runtime.empty() || runtime == "windows"); // --- Windows runtime
+        if (u.storage == "external" || u.preorder || (!u.zip() && !exe))
             continue;
         const bool launchable = u.type == "default" || u.type == "html" || u.type == "unity" || u.type == "java";
         if (!launchable)
@@ -831,6 +873,8 @@ const Upload *pick_upload(const std::vector<Upload> &uploads, const std::string 
             score = u.platforms.linux ? 4 : u.platforms.windows ? 3 : untagged ? 2 : 0;
         else // easyrpg, windows, or an engine that is analysed after the download
             score = u.type == "html" ? 0 : u.platforms.windows ? 4 : untagged ? 2 : 0;
+        if (exe)
+            score = 1; // --- Windows runtime: a ZIP of the game is always preferred to an installer
         if (score == 0)
             continue;
         // Full games before demos, then the larger archive.
@@ -950,7 +994,10 @@ bool resolve_install(ProviderContext &context, Game &game, std::string &error)
     game.upload_id = std::to_string(upload->id);
     game.asset_name = upload->filename;
     game.size = upload->size;
-    game.format = "zip";
+    game.format = !upload->zip()                                                  ? "exe" // --- Windows runtime
+                  : tar::format_of(upload->filename) == tar::Format::TarGz ? "tar.gz"
+                  : tar::format_of(upload->filename) == tar::Format::Tar   ? "tar"
+                                                                            : "zip";
     if (!upload->version.empty())
         game.version = upload->version;
     // The API answers with a redirect to a short-lived signed address on itch's storage; the
@@ -970,6 +1017,131 @@ bool resolve_install(ProviderContext &context, Game &game, std::string &error)
     game.sha256.clear(); // itch.io publishes none; the size is checked and the files are only interpreted
     game.resolved = true;
     return true;
+}
+
+// ---------------------------------------------------------------------------------------
+// The catalog walk
+
+bool adult_facet(std::string_view path)
+{
+    static const char *words[] = {"adult", "nsfw", "erotic", "hentai", "porn", "sexual", "nudity", "lewd", "18"};
+    for (const char *word : words)
+        if (contains_folded(path, word))
+            return true;
+    return false;
+}
+
+std::vector<std::string> parse_browse_sitemap(std::string_view xml, bool allow_adult)
+{
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    const std::string_view prefix = "<loc>https://itch.io/";
+    std::size_t at = 0;
+    while ((at = xml.find(prefix, at)) != std::string_view::npos && out.size() < 5000)
+    {
+        at += prefix.size();
+        const std::size_t end = xml.find("</loc>", at);
+        if (end == std::string_view::npos || end - at > 120)
+            break;
+        const std::string path(xml.substr(at, end - at));
+        // Game lists by genre or tag only; one level, plain slug characters.
+        if (!starts_with(path, "games/genre-") && !starts_with(path, "games/tag-"))
+            continue;
+        bool plain = true;
+        for (char c : path.substr(6))
+            plain &= (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        if (!plain || (!allow_adult && adult_facet(path)))
+            continue;
+        if (seen.insert(path).second)
+            out.push_back(path);
+    }
+    // Genres first (large, broad lists), tags after them.
+    std::stable_partition(out.begin(), out.end(), [](const std::string &p) { return starts_with(p, "games/genre-"); });
+    out.insert(out.begin(), "games");
+    return out;
+}
+
+std::vector<std::string> default_shards()
+{
+    std::vector<std::string> out = {"games"};
+    for (const Genre &genre : kGenres)
+        out.push_back(std::string("games/genre-") + genre.tag);
+    return out;
+}
+
+std::string shard_url(const std::string &path, int page)
+{
+    // "games" -> games/newest; "games/tag-x" -> games/newest/tag-x
+    std::string url = "https://itch.io/games/newest" + (path.size() > 5 ? path.substr(5) : std::string()) + ".xml";
+    if (page > 0)
+        url += "?page=" + std::to_string(page + 1);
+    return url;
+}
+
+void CatalogWalk::set_shards(std::vector<std::string> shards)
+{
+    shards_ = std::move(shards);
+    map_.clear();
+    ends_after_.clear();
+    first_page_.clear();
+}
+
+bool CatalogWalk::locate(int page, int &shard, int &local)
+{
+    if (page < 0 || shards_.empty())
+        return false;
+    const auto p = static_cast<std::size_t>(page);
+    if (p < map_.size())
+    {
+        shard = map_[p].first;
+        local = map_[p].second;
+        return shard < shard_count();
+    }
+    if (p != map_.size())
+        return false; // the walk is sequential: the page before must be mapped first
+    std::pair<int, int> next{0, 0};
+    if (p > 0)
+        next = ends_after_[p - 1] ? std::pair<int, int>{map_[p - 1].first + 1, 0}
+                                  : std::pair<int, int>{map_[p - 1].first, map_[p - 1].second + 1};
+    map_.push_back(next);
+    ends_after_.push_back(false);
+    shard = next.first;
+    local = next.second;
+    return shard < shard_count();
+}
+
+bool CatalogWalk::advance(int page)
+{
+    const auto p = static_cast<std::size_t>(page);
+    if (page < 0 || p >= map_.size())
+        return false;
+    map_[p] = {map_[p].first + 1, 0};
+    // Later pages were mapped from the old position; they are mapped again.
+    map_.resize(p + 1);
+    ends_after_.resize(p + 1);
+    ends_after_[p] = false;
+    return map_[p].first < shard_count();
+}
+
+void CatalogWalk::ended_after(int page)
+{
+    const auto p = static_cast<std::size_t>(page);
+    if (page >= 0 && p < ends_after_.size() && !ends_after_[p])
+    {
+        ends_after_[p] = true;
+        map_.resize(p + 1);
+        ends_after_.resize(p + 1);
+    }
+}
+
+void CatalogWalk::dedupe(int page, std::vector<Entry> &entries)
+{
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [&](const Entry &e) {
+                                     const auto [it, inserted] = first_page_.emplace(fnv1a(e.game.id), page);
+                                     return !inserted && it->second != page;
+                                 }),
+                  entries.end());
 }
 
 // ---------------------------------------------------------------------------------------

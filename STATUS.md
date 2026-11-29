@@ -9,6 +9,13 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 
+**Konsolentest `01.005.000` (Nutzer, 29. November 2026):** Der Ausweichbuild **ohne Windows-Runtime**
+(`AKENO_WINE=0`) **startet auf der PS5**; alle sieben Kataloge laden über HTTPS (Akeno 38, ProsperoStore
+251, GOG 48, Game Jolt 36, Epic 2, itch.io 134, RecompStore 162 Einträge; `akeno.log` des Nutzers).
+Diagnose → „Netzwerk testen“ lief auf der Konsole: ProsperoStore, GitHub-API, Akeno-Katalog, RecompStore,
+itch.io, Game Jolt, GOG und Epic antworten mit HTTP 200 (`akeno.prev.log`). Installiert und gespielt wurde noch nichts. Offen: ob der Standard-Build mit Windows-Runtime (eboot
+oberhalb von 4 GiB) startet.
+
 **Konsolentests (Nutzer, 27. November 2026):**
 
 1. `01.002.000` (erster Build) endete mit **CE-107750-0**: Der gepinnte Modul-Konverter legte das
@@ -27,7 +34,7 @@ Dateien) · **PS5-verifiziert** (auf der Konsole bestätigt). Nichts in dieser T
 | Runtime | Kompiliert (Standard-Build) | Linux-getestet | PS5-verifiziert | Fehlt bis spielbar |
 | --- | --- | --- | --- | --- |
 | RPG Maker 2000/2003 (EasyRPG 0.8.1.1) mit OGG/MP3, CJK-Codepages, RTP-Erkennung, DualSense, Speicherverwaltung | ✅ | ✅ | ⬜ | Konsolentest |
-| Windows x86/x64 (Wine aus Prospero Win v0.3.0, Komponente ~171 MB einmalig) | ✅ | ✅ (wine-check, Ladepfad) | ⬜ | Konsolentest; Prefix muss am PC erzeugt werden |
+| Windows x86/x64 (Wine aus Prospero Win v0.3.0, Komponente ~171 MB einmalig) | ✅ | ✅ (wine-check, Ladepfad) | ⬜ | Konsolentest; Präfix legt Akeno selbst an (Linux-getestet), NSIS/MSI still, wine.json |
 | Linux-ELF (Loader + Linux-ABI aus PokeMMO Prospero), PokeMMO-Modul | ✅ | ✅ | ⬜ | Konsolentest; OpenGL für grafische Programme |
 | OpenGL (ps5-opengl v1.0.2 / Mesa 26.2) | nur `AKENO_GL=1` | ✅ (`--gl-test`) | ⬜ | Konsolentest, SDL-GL-Fenster |
 | RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | ⬜ | ✅ (Testspiel) | ⬜ | PS5-Build von Ruby/mkxp-z, SDL-GL |

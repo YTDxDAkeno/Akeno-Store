@@ -73,6 +73,29 @@ int main()
     // What Prospero Win refuses, Akeno never writes: a path one character longer.
     CHECK(play::wine_dos_path("/" + std::string(253, 'a') + ".exe").empty());
     CHECK(!parse(play::wine_profile_text(profile, "Z:\\" + std::string(253, 'a') + ".exe", dir, false), game));
+    // wine.json settings: what the parser makes of them.
+    wine::GameSettings settings;
+    std::string settings_error;
+    CHECK(wine::parse_game_settings("{\"schema\":1,\"dll_overrides\":\"d3d9=n,b;dinput8=b\",\"resolution\":\"1280x720\","
+                                    "\"graphics\":\"opengl\",\"view\":\"desktop\"}",
+                                    settings, settings_error));
+    CHECK(parse(play::wine_profile_text(profile, exe, dir, true, settings, "-windowed -lang de"), game));
+    CHECK(std::strcmp(game.app.dll_overrides, "d3d9=n,b;dinput8=b") == 0 && game.app.graphics == PW_APP_GRAPHICS_ZINK);
+    CHECK(game.display.width == 1280 && game.display.height == 720 && game.display.view == PW_GAME_VIEW_DESKTOP);
+    CHECK(std::strcmp(game.app.arguments, "-windowed -lang de") == 0);
+    settings.input = "keyboard";
+    settings.input_preset = "dinput-pad";
+    CHECK(parse(play::wine_profile_text(profile, exe, dir, true, settings, ""), game));
+    CHECK(game.input.mode == PW_GAME_INPUT_KEYBOARD && std::strcmp(game.input.preset, "dinput-pad") == 0);
+    for (const char *graphics : {"dxvk", "gdi"})
+    {
+        settings.graphics = graphics;
+        CHECK(parse(play::wine_profile_text(profile, exe, dir, true, settings, ""), game));
+    }
+    // A silent installer launch: msiexec from system32 is a valid executable for the parser.
+    CHECK(parse(play::wine_profile_text(profile, "C:\\windows\\system32\\msiexec.exe", "C:\\windows\\system32", true,
+                                        wine::GameSettings{}, "/i \"Z:\\data\\akeno\\runtimes\\wine-deps\\m.msi\" /qn"),
+                game));
     std::printf("%d checks, %d failures (Prospero Win v0.3.0 parser)\n", checks, failures);
     return failures ? 1 : 0;
 }

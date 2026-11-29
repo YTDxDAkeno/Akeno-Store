@@ -5,6 +5,7 @@
 // /data/homebrew (and the same folder on extended and USB drives). ShadowMountPlus 1.7+
 // mounts /data into a title's sandbox; without it Akeno keeps its data in /download0
 // and offers browsing only.
+#include "core/util.hpp"
 #include "platform/platform.hpp"
 
 #include "core/fs.hpp"
@@ -51,6 +52,13 @@ void init()
     log_file = std::fopen(log_path.c_str(), "w");
     if (log_file)
         std::setvbuf(log_file, nullptr, _IOLBF, 0);
+    log("[akeno] version " AKENO_VERSION
+#ifdef AKENO_WITH_WINE
+        " (mit Windows-Runtime)"
+#else
+        " (ohne Windows-Runtime)"
+#endif
+    );
     log("[akeno] data folder %s", data_root.c_str());
 }
 
