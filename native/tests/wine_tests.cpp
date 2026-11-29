@@ -8,6 +8,8 @@
 #include "play/wine_prefix.hpp"
 #include "play/wine_setup.hpp"
 #include "stores/itch_store.hpp"
+#include "play/library.hpp"
+#include "play/wine_launch.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -338,9 +340,63 @@ static void test_itch_exe_uploads()
     CHECK(!pick_upload({mac}, "windows", reason)); // an .exe not tagged for Windows is not taken
 }
 
+// A library game that is only an NSIS installer: the launch becomes a silent installation
+// into <game>/_installed; once a program is there, the next launch takes it.
+static void test_setup_launch()
+{
+    const std::string data = temp_dir("data");
+    ::setenv("AKENO_DATA_DIR", data.c_str(), 1);
+    GameProfile profile;
+    profile.id = "itch-setup-game";
+    profile.title = "Setup Game";
+    profile.runtime = "windows";
+    profile.folder = fs::join(library_dir(profile.id), "game");
+    profile.saves = fs::join(library_dir(profile.id), "saves");
+    fs::make_dirs(profile.folder);
+    std::string nsis = wine::placeholder_dll("setup.exe", false);
+    nsis += std::string(16, '\0') + "\xEF\xBE\xAD\xDE" "NullsoftInst" + std::string(64, '\0');
+    fs::write_atomic(fs::join(profile.folder, "SetupGame-Setup.exe"), nsis);
+    CHECK(write_profile(profile));
+    play::WineLaunch launch;
+    std::string error;
+    CHECK(play::prepare_wine_launch(profile, launch, error, false));
+    if (!error.empty())
+        std::fprintf(stderr, "setup launch: %s\n", error.c_str());
+    CHECK(launch.setup && has(launch.program, "SetupGame-Setup.exe"));
+    CHECK(launch.arguments.size() == 2 && launch.arguments[0] == "/S" &&
+          launch.arguments[1] == "/D=" + play::wine_dos_path(fs::join(profile.folder, "_installed")));
+    CHECK(has(launch.profile_text, "arguments = /S /D=Z:\\"));
+    // the installer has run: a program in _installed is taken and remembered
+    fs::make_dirs(fs::join(profile.folder, "_installed"));
+    fs::write_atomic(fs::join(profile.folder, "_installed/SetupGame.exe"), wine::placeholder_dll("SetupGame.exe", true));
+    play::WineLaunch game;
+    CHECK(play::prepare_wine_launch(profile, game, error, false));
+    CHECK(!game.setup && has(game.program, "_installed\\SetupGame.exe"));
+    const auto saved = read_profile(profile.id);
+    CHECK(saved && saved->program == "_installed/SetupGame.exe");
+    // wine.json reaches the profile text; an invalid one stops the start with a German reason
+    fs::write_atomic(fs::join(library_dir(profile.id), "wine.json"),
+                     "{\"schema\":1,\"windows_version\":\"winxp\",\"resolution\":\"1280x720\",\"arguments\":\"-w\"}");
+    CHECK(play::prepare_wine_launch(*saved, game, error, false) && has(game.profile_text, "desktop = 1280x720") &&
+          has(game.profile_text, "arguments = -w"));
+    fs::write_atomic(fs::join(library_dir(profile.id), "wine.json"), "{\"schema\":1,\"prefix\":\"elsewhere\"}");
+    CHECK(!play::prepare_wine_launch(*saved, game, error, false) && has(error, "wine.json"));
+    // An Inno Setup installer is refused with the reason (it needs a second process).
+    fs::remove_tree(fs::join(library_dir(profile.id), "wine.json"));
+    GameProfile inno = profile;
+    inno.id = "itch-inno-game";
+    inno.folder = fs::join(library_dir(inno.id), "game");
+    fs::make_dirs(inno.folder);
+    fs::write_atomic(fs::join(inno.folder, "setup.exe"),
+                     wine::placeholder_dll("setup.exe", false) + "Inno Setup Setup Data (6.2.0)" + std::string(32, '\0'));
+    CHECK(write_profile(inno));
+    CHECK(!play::prepare_wine_launch(inno, game, error, false) && has(error, "zweiten Prozess"));
+}
+
 int main()
 {
     test_itch_exe_uploads();
+    test_setup_launch();
     test_registry_format();
     test_wow64_redirection();
     test_inf();

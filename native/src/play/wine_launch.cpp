@@ -264,7 +264,7 @@ bool prepare_wine_launch(const GameProfile &profile_in, WineLaunch &out, std::st
             if (const WindowsProgram found = find_windows_program(where); !found.path.empty())
             {
                 program = found.path.substr(profile.folder.size() + 1);
-                if (where == installed)
+                if (starts_with(found.path, installed + "/"))
                 {
                     // remember it, so the installer is not offered again
                     profile.program = program;
