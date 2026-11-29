@@ -3,13 +3,19 @@
 #include "play/wine_setup.hpp"
 
 #include "core/fs.hpp"
+#include "core/hash.hpp"
+#include "net/http.hpp"
+#include "platform/platform.hpp"
 #include "core/json.hpp"
 #include "core/util.hpp"
 #include "play/library.hpp"
 #include "play/wine_prefix.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
+#include <mutex>
+#include <thread>
 
 namespace akeno::wine
 {
@@ -235,6 +241,111 @@ const Dependency *dependency(const std::string &id)
         if (id == d.id)
             return &d;
     return nullptr;
+}
+
+const char *dependency_mirror(const Dependency &d)
+{
+    // checked: these bytes have the SHA-256 Wine pins (2026-11-29)
+    if (std::string(d.id) == "mono")
+        return "https://github.com/madewokherd/wine-mono/releases/download/wine-mono-11.3.0/wine-mono-11.3.0-x86.msi";
+    return nullptr;
+}
+
+namespace
+{
+
+std::string deps_dir() { return fs::join(fs::join(platform::data_dir(), "runtimes"), "wine-deps"); }
+
+std::atomic<bool> downloading{false};
+std::mutex error_mutex;
+std::string download_error;
+
+bool fetch(net::Client &http, const Dependency &d, const std::string &url, std::string &error)
+{
+    const std::string final_path = fs::join(deps_dir(), d.file), part = final_path + ".part";
+    fs::make_dirs(deps_dir());
+    std::FILE *out = std::fopen(part.c_str(), "wb");
+    if (!out)
+    {
+        error = "Kein Schreibzugriff auf " + deps_dir();
+        return false;
+    }
+    Sha256 hash;
+    bool write_ok = true;
+    const net::Response r = http.download(
+        url,
+        [&](std::string_view chunk, std::uint64_t, int status) {
+            if (status != 200)
+                return true;
+            hash.update(chunk);
+            write_ok = write_ok && std::fwrite(chunk.data(), 1, chunk.size(), out) == chunk.size();
+            return write_ok;
+        },
+        nullptr, 512ull * 1024 * 1024);
+    write_ok = std::fclose(out) == 0 && write_ok;
+    if (!r.ok() || !write_ok)
+    {
+        error = std::string(d.name) + ": Download fehlgeschlagen (" + (r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error) + ")";
+        fs::remove_tree(part);
+        return false;
+    }
+    if (!digest_equal(hash.hex(), d.sha256))
+    {
+        error = std::string(d.name) + ": SHA-256 stimmt nicht mit Wines Prüfsumme überein; verworfen";
+        fs::remove_tree(part);
+        return false;
+    }
+    return fs::rename(part, final_path);
+}
+
+} // namespace
+
+std::vector<const Dependency *> missing_dependencies(const std::string &id)
+{
+    std::vector<const Dependency *> out;
+    GameSettings settings;
+    std::string error;
+    if (!read_game_settings(id, settings, error))
+        return out;
+    for (const std::string &dep : settings.dependencies)
+        if (const Dependency *d = dependency(dep); d && !fs::is_file(fs::join(deps_dir(), d->file)))
+            out.push_back(d);
+    return out;
+}
+
+bool start_dependency_downloads(std::vector<const Dependency *> list)
+{
+    if (list.empty() || downloading.exchange(true))
+        return false;
+    std::thread([list] {
+        net::Client http(net::make_platform_transport());
+        std::string error;
+        for (const Dependency *d : list)
+        {
+            std::string first;
+            if (fetch(http, *d, d->url, first))
+                continue;
+            const char *mirror = dependency_mirror(*d);
+            std::string second;
+            if (!mirror || !fetch(http, *d, mirror, second))
+                error = second.empty() ? first : second;
+        }
+        {
+            std::lock_guard lock(error_mutex);
+            download_error = error;
+        }
+        platform::log("[wine] dependency downloads done%s%s", error.empty() ? "" : ": ", error.c_str());
+        downloading = false;
+    }).detach();
+    return true;
+}
+
+bool dependency_downloads_running() { return downloading.load(); }
+
+std::string last_dependency_error()
+{
+    std::lock_guard lock(error_mutex);
+    return download_error;
 }
 
 } // namespace akeno::wine

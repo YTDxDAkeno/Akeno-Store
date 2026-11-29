@@ -83,5 +83,16 @@ struct Dependency
 };
 const std::vector<Dependency> &dependencies();
 const Dependency *dependency(const std::string &id);
+// The same bytes from the maintainer's GitHub releases (Wine Mono only), when WineHQ is
+// unreachable; the SHA-256 decides, not the address.
+const char *dependency_mirror(const Dependency &dependency);
+
+// The packages of `id`'s wine.json that are not downloaded yet.
+std::vector<const Dependency *> missing_dependencies(const std::string &id);
+// Downloads them in the background (one run at a time) into <data>/runtimes/wine-deps/,
+// each checked against Wine's SHA-256 before it is kept. False when a run is active already.
+bool start_dependency_downloads(std::vector<const Dependency *> list);
+bool dependency_downloads_running();
+std::string last_dependency_error();
 
 } // namespace akeno::wine

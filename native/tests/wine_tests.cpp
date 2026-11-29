@@ -393,8 +393,29 @@ static void test_setup_launch()
     CHECK(!play::prepare_wine_launch(inno, game, error, false) && has(error, "zweiten Prozess"));
 }
 
+// AKENO_WINE_NET=1: Wine Mono from WineHQ or its maintainer's GitHub release, checked against
+// the SHA-256 Wine pins (83 MB).
+static void test_dependency_download()
+{
+    if (!std::getenv("AKENO_WINE_NET"))
+        return;
+    const std::string data = temp_dir("deps");
+    ::setenv("AKENO_DATA_DIR", data.c_str(), 1);
+    fs::make_dirs(fs::join(library_dir("mono-game"), ""));
+    fs::write_atomic(fs::join(library_dir("mono-game"), "wine.json"), "{\"schema\":1,\"dependencies\":[\"mono\"]}");
+    const auto missing = wine::missing_dependencies("mono-game");
+    CHECK(missing.size() == 1);
+    CHECK(wine::start_dependency_downloads(missing));
+    CHECK(!wine::start_dependency_downloads(missing)); // one run at a time
+    while (wine::dependency_downloads_running())
+        ::usleep(200000);
+    std::printf("  mono download: %s\n", wine::last_dependency_error().empty() ? "ok" : wine::last_dependency_error().c_str());
+    CHECK(wine::missing_dependencies("mono-game").empty());
+}
+
 int main()
 {
+    test_dependency_download();
     test_itch_exe_uploads();
     test_setup_launch();
     test_registry_format();
