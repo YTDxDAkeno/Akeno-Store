@@ -164,6 +164,9 @@ if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
     cp "$src/build/wine/src/prospero-win/LICENSE" "$app/licenses/Prospero-Win-LGPL-2.1.txt"
     cp "$src/build/wine/src/prospero-win/LICENSING.md" "$app/licenses/Prospero-Win-LICENSING.md"
+    # --- Windows runtime: Wine's setup script (LGPL-2.1-or-later, Wine 490f6d5) for the prefixes Akeno makes
+    mkdir -p "$app/assets/wine"
+    cp "$src/assets/wine/wine.inf" "$app/assets/wine/wine.inf"
 fi
 chmod -R 0777 "$app"
 "$tool" self --inspect --file "$app/eboot.bin" | sed 's/^/    /'

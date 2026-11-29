@@ -15,6 +15,7 @@
 #include "core/zip.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/wine_launch.hpp" // --- Windows runtime: shared prefix after the component
 #include "play/library.hpp"
 #include "runtime/runtimes.hpp"
 
@@ -618,6 +619,29 @@ bool Installer::finish_component(Entry &entry, const std::string &archive, const
         if (old.directory && fs::join(dir, old.name) != destination)
             fs::remove_tree(fs::join(dir, old.name));
     update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · von allen Spielen geteilt"; });
+    // --- Windows runtime: the shared Wine prefix, made by Akeno (no PC, no wineboot) ---
+    if (std::string(spec->id) == "wine" && !play::wine_prefix_ready(play::shared_wine_prefix()))
+    {
+        update(id, [](Job &job) {
+            job.state = JobState::Finishing;
+            job.note = "Wine-Präfix wird angelegt (einmalig)";
+            job.done = 0;
+        });
+        std::string prefix_error;
+        if (!play::ensure_wine_prefix(play::shared_wine_prefix(), destination, false,
+                                      [&](std::uint64_t done, std::uint64_t total) {
+                                          update(id, [&](Job &job) {
+                                              job.done = done;
+                                              job.total = total;
+                                          });
+                                          return !entry.cancel->requested.load();
+                                      },
+                                      prefix_error))
+            // The runtime stays installed; the play mode tries again before the first start.
+            platform::log("[install] wine prefix: %s", prefix_error.c_str());
+        update(id, [&](Job &job) { job.note = std::string(spec->name) + " " + version + " · Präfix bereit"; });
+    }
+    // --- end Windows runtime ---
     return true;
 }
 
