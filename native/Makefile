@@ -59,6 +59,13 @@ ifeq ($(RENPY),1)
 RUNTIME_FLAGS += -DAKENO_WITH_RENPY=1 -DAKENO_RENPY_PYTHON='"$(CURDIR)/build/renpy/host/venv/bin/python"' \
 	-DAKENO_RENPY_MAIN='"$(CURDIR)/build/renpy/src/renpy/renpy.py"'
 endif
+# --- Ren'Py 7 (tools/renpy7.sh host): RENPY7=1 plays Ren'Py 6.99/7 games with Ren'Py 7.8.7 on CPython 2.7.18 ---
+RENPY7 ?= 0
+ifeq ($(RENPY7),1)
+RUNTIME_FLAGS += -DAKENO_WITH_RENPY7=1 -DAKENO_RENPY7_BIN='"$(CURDIR)/build/renpy7/host/akeno-renpy7"' \
+	-DAKENO_RENPY7_ENGINE='"$(CURDIR)/build/renpy7/host/engine/renpy7"'
+endif
+# --- end Ren'Py 7
 # ---- end LÖVE / Ren'Py
 # ---- Java runtime (src/play/java_backend.cpp). JAVA=1: host test path, the JDK of this PC through
 # dlopen(libjvm.so); `make java-test` builds it into build/host-java and plays test JARs.
@@ -257,4 +264,10 @@ love-test:
 renpy-test:
 	$(MAKE) RENPY=1 BUILD=build/host-renpy app
 	bash tests/renpy/run.sh $(CURDIR)/build/host-renpy/akeno
+.PHONY: renpy7-test renpy7-unit
+renpy7-test: # Ren'Py 7 host path (tools/renpy7.sh host first)
+	$(MAKE) RENPY7=1 BUILD=build/host-renpy7 app
+	bash tests/renpy7/run.sh $(CURDIR)/build/host-renpy7/akeno
+renpy7-unit: # detection/version selection with the Ren'Py 7 runtime built in
+	$(MAKE) RENPY7=1 BUILD=build/host-renpy7 engines-unit
 # ---- end LÖVE / Ren'Py / Godot / .NET

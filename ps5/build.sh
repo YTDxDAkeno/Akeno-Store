@@ -119,9 +119,23 @@ if [[ $java == 1 ]]; then
 fi
 # ---- end Java
 
+# ---- Ren'Py 7 (native/tools/renpy7.sh, docs/runtimes/renpy.md): AKENO_RENPY=1 links Ren'Py 7.8.7 (MIT) on
+# CPython 2.7.18 (PSF) with pygame_sdl2 (zlib/LGPL), FFmpeg 4.3.1 (LGPL) and its libraries, for Ren'Py 6.99/7 games,
+# and packs the engine as assets/renpy7. Needs the GL build (Ren'Py draws only with OpenGL). Off by default until it
+# is checked on a console; play mode only.
+renpy=${AKENO_RENPY:-0}
+renpy_flags=()
+if [[ $renpy == 1 ]]; then
+    [[ $gl == 1 ]] || { echo "AKENO_RENPY=1 needs AKENO_GL=1 (Ren'Py draws only with OpenGL)" >&2; exit 1; }
+    bash "$src/tools/renpy7.sh" ps5 | tail -2 | sed 's/^/    /'
+    runtime_libs+=("$src/build/renpy7/ps5/libakeno-renpy7.a")
+    renpy_flags=(-DAKENO_WITH_RENPY7=1)
+fi
+# ---- end Ren'Py 7
+
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine gl=$gl linux=$linux html5=$html5 java=$java mkxpz=$mkxpz"
+stamp="wine=$wine gl=$gl linux=$linux html5=$html5 java=$java mkxpz=$mkxpz renpy=$renpy"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -141,7 +155,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} ${linux_flags[@]+"${linux_flags[@]}"} ${html5_flags[@]+"${html5_flags[@]}"} ${java_flags[@]+"${java_flags[@]}"} ${mkxpz_flags[@]+"${mkxpz_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} ${linux_flags[@]+"${linux_flags[@]}"} ${html5_flags[@]+"${html5_flags[@]}"} ${java_flags[@]+"${java_flags[@]}"} ${mkxpz_flags[@]+"${mkxpz_flags[@]}"} ${renpy_flags[@]+"${renpy_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -238,6 +252,12 @@ if [[ $mkxpz == 1 ]]; then
     cp -r "$src/build/mkxpz-ps5/rubylib" "$app/assets/mkxpz/ruby" # Ruby's .rb standard library parts
 fi
 # ---- end RPG Maker XP/VX/VX Ace
+if [[ $renpy == 1 ]]; then
+    # --- Ren'Py 7: the engine folder (Ren'Py's and pygame_sdl2's Python, the standard library zip, the packages
+    # with their licences) and the licences of what libakeno-renpy7.a contains
+    cp -r "$src/build/renpy7/host/engine/renpy7" "$app/assets/renpy7"
+    bash "$src/tools/renpy7.sh" licenses "$app/licenses"
+fi
 if [[ $linux == 1 ]]; then
     # Linux runtime: the loader's MIT notice; the C++ runtime the guest sees as /lib (GCC Runtime Library Exception).
     cp "$src/src/play/linux/loader/LICENSES/PokeMMO-NX-MIT.txt" "$app/licenses/PokeMMO-NX-MIT.txt"

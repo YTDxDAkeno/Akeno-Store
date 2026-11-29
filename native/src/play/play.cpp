@@ -66,7 +66,7 @@ bool runtime_built(const std::string &runtime)
     if (runtime == "love")
         return true;
 #endif
-#ifdef AKENO_WITH_RENPY
+#if defined(AKENO_WITH_RENPY) || defined(AKENO_WITH_RENPY7) // Ren'Py 8 and/or Ren'Py 7
     if (runtime == "renpy")
         return true;
 #endif
@@ -150,7 +150,7 @@ int run(const std::string &id, std::string &error)
     if (profile->runtime == "love")
         return run_love(*profile, error);
 #endif
-#ifdef AKENO_WITH_RENPY
+#if defined(AKENO_WITH_RENPY) || defined(AKENO_WITH_RENPY7) // Ren'Py 8 and/or Ren'Py 7
     if (profile->runtime == "renpy")
         return run_renpy(*profile, error);
 #endif

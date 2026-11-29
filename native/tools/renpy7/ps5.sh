@@ -1,0 +1,261 @@
+# Akeno Gaming Hub - the PS5 stages of native/tools/renpy7.sh (sourced by stages.sh's main).
+# Libraries for Ren'Py's modules, CPython 2.7 for the PS5, the modules, one archive and a link check. Adapted from
+# Dulcamara's tools/renpy/ps5.sh and tools/renpy7/ps5.sh (GPL-3.0-or-later); Akeno builds the libraries Dulcamara
+# takes from PacBrew itself with ps5/tools/ps5-cc (the payload SDK's clang 18 for x86_64-sie-ps5).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+cc="$repo/ps5/tools/ps5-cc"
+cxx="$repo/ps5/tools/ps5-c++"
+prefix="$ps5/prefix"
+sdl_prefix="$repo/ps5/.deps/ps5"
+zlib_dir="$repo/ps5/.deps/native-app/.deps/native/zlib/zlib-1.3.2"
+ps5_flags="-O2 -fPIC -ffunction-sections -fdata-sections"
+ps5_log="$ps5/logs"
+[[ -x $cc ]] || { echo "ps5/tools/ps5-cc missing" >&2; exit 1; }
+[[ -f $sdl_prefix/lib/libSDL2.a ]] || { echo "Akeno's SDL2 for the PS5 is missing: run bash ps5/build.sh once" >&2; exit 1; }
+[[ -f $zlib_dir/libz.a ]] || { echo "zlib for the PS5 is missing: run bash ps5/build.sh once" >&2; exit 1; }
+unset CC CXX CFLAGS CXXFLAGS LDFLAGS CPPFLAGS
+export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH=""
+
+# A CMake toolchain: Akeno's (ps5/cmake/ps5.cmake), searching this prefix and Akeno's SDL.
+write_toolchain() {
+    mkdir -p "$ps5"
+    cat >"$ps5/toolchain.cmake" <<EOF
+include("$repo/ps5/cmake/ps5.cmake")
+set(CMAKE_FIND_ROOT_PATH "$prefix;$sdl_prefix")
+set(CMAKE_PREFIX_PATH "$prefix;$sdl_prefix")
+set(ENV{PKG_CONFIG_LIBDIR} "$prefix/lib/pkgconfig")
+set(CMAKE_C_FLAGS_INIT "$ps5_flags")
+set(CMAKE_CXX_FLAGS_INIT "$ps5_flags")
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+EOF
+}
+
+cmake_lib() { # cmake_lib <name> <source> <cmake args...>
+    local name=$1 source=$2 l="$ps5_log/$1.log"
+    shift 2
+    log "$name (PS5)"
+    rm -rf "$ps5/work/$name-build"
+    cmake -S "$source" -B "$ps5/work/$name-build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ps5/toolchain.cmake" \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON "$@" >"$l" 2>&1 || fail "$name cmake" "$l"
+    { cmake --build "$ps5/work/$name-build" -j"$jobs" && cmake --install "$ps5/work/$name-build"; } >>"$l" 2>&1 ||
+        fail "$name build" "$l"
+}
+
+zlib_args=(-DZLIB_INCLUDE_DIR="$prefix/include" -DZLIB_LIBRARY="$prefix/lib/libz.a")
+
+build_ps5_base() {
+    mkdir -p "$prefix/include" "$prefix/lib/pkgconfig"
+    # zlib 1.3.2 and SDL2: Akeno's own builds for the title
+    cp "$zlib_dir/zlib.h" "$zlib_dir/zconf.h" "$prefix/include/"
+    cp "$zlib_dir/libz.a" "$prefix/lib/"
+    printf 'prefix=%s\nName: zlib\nDescription: zlib\nVersion: 1.3.2\nLibs: -L${prefix}/lib -lz\nCflags: -I${prefix}/include\n' \
+        "$prefix" >"$prefix/lib/pkgconfig/zlib.pc"
+    printf 'prefix=%s\nName: sdl2\nDescription: Akeno SDL2 for the PS5\nVersion: 2.30.0\nLibs: -L${prefix}/lib -lSDL2\nCflags: -I${prefix}/include/SDL2 -D_THREAD_SAFE\n' \
+        "$sdl_prefix" >"$prefix/lib/pkgconfig/sdl2.pc"
+    # bzip2 (bzip2-1.0.6 licence): the library's C files
+    log "bzip2 (PS5)"
+    unpack bzip2-1.0.8.tar.gz "$ps5/work/bzip2"
+    local b=("$ps5"/work/bzip2/bzip2-*) f objs=()
+    for f in blocksort huffman crctable randtable compress decompress bzlib; do
+        "$cc" $ps5_flags -w -D_FILE_OFFSET_BITS=64 -c "$b/$f.c" -o "$b/$f.o" || exit 1
+        objs+=("$b/$f.o")
+    done
+    rm -f "$prefix/lib/libbz2.a" && llvm-ar-18 rcs "$prefix/lib/libbz2.a" "${objs[@]}"
+    cp "$b/bzlib.h" "$prefix/include/"
+}
+
+build_ps5_images() {
+    cmake_lib libpng "$src/libpng" -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF \
+        -DPNG_FRAMEWORK=OFF -DPNG_HARDWARE_OPTIMIZATIONS=OFF "${zlib_args[@]}"
+    unpack libjpeg-turbo-3.0.2.tar.gz "$ps5/work/jpeg"
+    cmake_lib libjpeg-turbo "$ps5/work/jpeg/libjpeg-turbo-3.0.2" -DENABLE_SHARED=OFF -DENABLE_STATIC=ON \
+        -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF -DCMAKE_INSTALL_LIBDIR=lib
+    cmake_lib libwebp "$src/libwebp" -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF \
+        -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF \
+        -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF -DWEBP_BUILD_LIBWEBPMUX=ON -DWEBP_USE_THREAD=ON \
+        -DCMAKE_INSTALL_LIBDIR=lib
+}
+
+build_ps5_text() {
+    cmake_lib freetype "$src/freetype" -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_BZIP2=ON \
+        -DFT_DISABLE_PNG=ON -DFT_REQUIRE_ZLIB=ON "${zlib_args[@]}" -DCMAKE_INSTALL_LIBDIR=lib
+    unpack harfbuzz-8.3.0.tar.xz "$ps5/work/harfbuzz"
+    cmake_lib harfbuzz "$ps5/work/harfbuzz/harfbuzz-8.3.0" -DHB_HAVE_FREETYPE=ON -DHB_HAVE_GLIB=OFF \
+        -DHB_HAVE_ICU=OFF -DHB_HAVE_GOBJECT=OFF -DHB_BUILD_SUBSET=OFF -DHB_BUILD_UTILS=OFF \
+        -DFREETYPE_INCLUDE_DIRS="$prefix/include/freetype2" -DFREETYPE_LIBRARY="$prefix/lib/libfreetype.a" \
+        -DCMAKE_INSTALL_LIBDIR=lib
+    # FriBidi (LGPL-2.1-or-later): the library's C files; its tables are generated by programs built for this PC
+    log "fribidi (PS5)"
+    unpack fribidi-1.0.13.tar.xz "$ps5/work/fribidi"
+    local f="$ps5/work/fribidi/fribidi-1.0.13" l="$ps5_log/fribidi.log"
+    (cd "$f" && ./configure --host=x86_64-pc-freebsd13 --build=x86_64-pc-linux-gnu --prefix="$prefix" \
+        --disable-shared --enable-static --disable-debug CC="$cc" CC_FOR_BUILD=cc CFLAGS="$ps5_flags") >"$l" 2>&1 ||
+        fail "fribidi configure" "$l"
+    { make -C "$f/gen.tab" CC=cc CFLAGS=-O1 && make -C "$f/lib" -j"$jobs" && make -C "$f/lib" install &&
+        make -C "$f" install-pkgconfigDATA; } >>"$l" 2>&1 || fail fribidi "$l"
+}
+
+build_ps5_sdl_image() {
+    unpack SDL2_image-2.8.2.tar.gz "$ps5/work/sdl_image"
+    cmake_lib SDL2_image "$ps5/work/sdl_image/SDL2_image-2.8.2" -DSDL2_DIR="$sdl_prefix/lib/cmake/SDL2" \
+        -DSDL2IMAGE_VENDORED=OFF -DSDL2IMAGE_SAMPLES=OFF -DSDL2IMAGE_TESTS=OFF -DSDL2IMAGE_DEPS_SHARED=OFF \
+        -DSDL2IMAGE_BACKEND_STB=OFF -DSDL2IMAGE_PNG=ON -DSDL2IMAGE_JPG=ON -DSDL2IMAGE_WEBP=ON -DSDL2IMAGE_AVIF=OFF \
+        -DSDL2IMAGE_TIF=OFF -DSDL2IMAGE_JXL=OFF -DSDL2IMAGE_LBM=OFF -DSDL2IMAGE_PCX=OFF -DSDL2IMAGE_XCF=OFF \
+        -DSDL2IMAGE_QOI=OFF -DSDL2IMAGE_INSTALL=ON "${zlib_args[@]}" -DCMAKE_INSTALL_LIBDIR=lib
+}
+
+# FFmpeg 4.3.1 (LGPL-2.1-or-later): Ren'Py's version, its two fixes and the decoders/demuxers Ren'Py's own build
+# enables, LGPL options only (as Dulcamara's build).
+build_ps5_ffmpeg() {
+    log "FFmpeg 4.3.1 (PS5)"
+    local f="$ps5/work/ffmpeg" l="$ps5_log/ffmpeg.log" p
+    copy_tree "$src/ffmpeg" "$f"
+    : >"$l"
+    for p in "$recipes"/patches/ffmpeg-4.3.1-*.diff; do patch -d "$f" -p1 <"$p" >>"$l" 2>&1 || fail "patch $p" "$l"; done
+    local decoders=flac,mp2,mp3,mp3on4,mpeg1video,mpeg2video,mpegvideo,msmpeg4v1,msmpeg4v2,msmpeg4v3,mpeg4,pcm_dvd
+    decoders+=,pcm_s16be,pcm_s16le,pcm_s8,pcm_u16be,pcm_u16le,pcm_u8,theora,vorbis,opus,vp3,vp8,vp9
+    local demuxers=au,avi,flac,m4v,matroska,mov,mp3,mpegps,mpegts,mpegtsraw,mpegvideo,ogg,wav
+    local parsers=mpegaudio,mpegvideo,mpeg4video,vp3,vp8,vp9
+    (cd "$f" && ./configure --prefix="$prefix" --enable-cross-compile --target-os=freebsd --arch=x86_64 \
+        --cc="$cc" --cxx="$cxx" --ar=llvm-ar-18 --ranlib=llvm-ranlib-18 --nm=llvm-nm-18 \
+        --extra-cflags="$ps5_flags -I$prefix/include" --extra-ldflags="-L$prefix/lib" \
+        --enable-static --disable-shared --enable-pic --disable-programs --disable-doc --disable-everything \
+        --disable-autodetect --disable-network --disable-avdevice --disable-avfilter --disable-postproc \
+        --disable-x86asm --enable-zlib --enable-pthreads --enable-avcodec --enable-avformat --enable-swresample \
+        --enable-swscale --enable-decoder="$decoders" --enable-demuxer="$demuxers" --enable-parser="$parsers") \
+        >>"$l" 2>&1 || fail "FFmpeg configure" "$l"
+    grep -q '^#define CONFIG_GPL 0' "$f/config.h" && grep -q '^#define CONFIG_NONFREE 0' "$f/config.h" ||
+        { echo "FFmpeg was configured with GPL or non-free parts" >&2; exit 1; }
+    { make -C "$f" -j"$jobs" && make -C "$f" install; } >>"$l" 2>&1 || fail "FFmpeg make" "$l"
+}
+
+stage_ps5_deps() {
+    mkdir -p "$ps5_log" "$ps5/work"
+    write_toolchain
+    local key
+    key="base-1 $(recipe build_ps5_base) $(sha256 "$zlib_dir/libz.a")"
+    fresh "$ps5" base "$key" || { build_ps5_base; stamp "$ps5" base "$key"; }
+    key="images-1 $key $(recipe build_ps5_images cmake_lib write_toolchain)"
+    fresh "$ps5" images "$key" || { build_ps5_images; stamp "$ps5" images "$key"; }
+    key="text-1 $key $(recipe build_ps5_text cmake_lib)"
+    fresh "$ps5" text "$key" || { build_ps5_text; stamp "$ps5" text "$key"; }
+    key="sdl_image-1 $key $(recipe build_ps5_sdl_image cmake_lib) $(sha256 "$sdl_prefix/lib/libSDL2.a")"
+    fresh "$ps5" sdl_image "$key" || { build_ps5_sdl_image; stamp "$ps5" sdl_image "$key"; }
+    key="ffmpeg-1 $(recipe build_ps5_ffmpeg) $(digest "$recipes"/patches/ffmpeg-4.3.1-*.diff) ${pins[3]}"
+    fresh "$ps5" ffmpeg "$key" || { build_ps5_ffmpeg; stamp "$ps5" ffmpeg "$key"; }
+    log "PS5 libraries in $prefix"
+}
+
+# ---- CPython 2.7 for the PS5: a FreeBSD host (the SDK's headers are FreeBSD's) with the console's libc.
+build_ps5_python() {
+    log "CPython $python_version (PS5)"
+    local work="$ps5/work/python" l="$ps5_log/python.log" p
+    copy_tree "$src/cpython2" "$work"
+    : >"$l"
+    for p in "$recipes"/patches/python-2.7.18-*.diff; do patch -d "$work" -p1 <"$p" >>"$l" 2>&1 || fail "patch $p" "$l"; done
+    cp "$recipes/Setup.local" "$work/Modules/Setup.local"
+    printf '%s\n' ac_cv_file__dev_ptmx=no ac_cv_file__dev_ptc=no ac_cv_buggy_getaddrinfo=no \
+        ac_cv_have_long_long_format=yes ac_cv_little_endian_double=yes ac_cv_x87_double_rounding=no \
+        ac_cv_tanh_preserves_zero_sign=yes ac_cv_wchar_t_signed=yes ac_cv_rshift_extends_sign=yes \
+        ac_cv_have_size_t_format=yes ac_cv_func_fork=no ac_cv_func_forkpty=no ac_cv_func_openpty=no \
+        ac_cv_func_dlopen=no ac_cv_lib_dl_dlopen=no ac_cv_func_system=no >"$work/config.site"
+    local headers="$ps5/work/python-include" h
+    mkdir -p "$headers"
+    for h in zlib.h zconf.h bzlib.h; do ln -sf "$prefix/include/$h" "$headers/$h"; done
+    (cd "$work" && CONFIG_SITE=config.site ./configure --host=x86_64-unknown-freebsd11 --build=x86_64-pc-linux-gnu \
+        --prefix="$ps5/python" --disable-shared --enable-unicode=ucs4 --without-ensurepip --disable-ipv6 \
+        CC="$cc" CFLAGS="$ps5_flags -I$headers -Wno-error=implicit-function-declaration -Wno-error=int-conversion \
+-Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types" LDFLAGS="-L$prefix/lib" \
+        AR=llvm-ar-18 RANLIB=llvm-ranlib-18 PYTHON_FOR_BUILD="$hostpy") >>"$l" 2>&1 || fail "CPython configure" "$l"
+    # os.major/minor need _Py_Dev_Converter, which 2.7 only defines with mknod (the console has none)
+    sed -i 's|^#define HAVE_DEVICE_MACROS 1|/* HAVE_DEVICE_MACROS off: no mknod on the PS5 */|' "$work/pyconfig.h"
+    make -C "$work" -j"$jobs" libpython2.7.a >>"$l" 2>&1 || fail "CPython make" "$l"
+    rm -rf "$ps5/python" && mkdir -p "$ps5/python/include/python2.7" "$ps5/python/lib"
+    cp -R "$work/Include/." "$ps5/python/include/python2.7/"
+    cp "$work/pyconfig.h" "$ps5/python/include/python2.7/"
+    cp "$work/libpython2.7.a" "$ps5/python/lib/"
+}
+
+stage_ps5_python() {
+    mkdir -p "$ps5_log"
+    local key
+    key="python-1 $(recipe build_ps5_python) $(digest "$recipes/Setup.local" "$recipes"/patches/python-2.7.18-*.diff)"
+    fresh "$ps5" python "$key" || { build_ps5_python; stamp "$ps5" python "$key"; }
+    log "CPython for the PS5: $ps5/python/lib/libpython2.7.a"
+}
+
+build_ps5_modules() {
+    log "Ren'Py's and pygame_sdl2's modules (PS5)"
+    compile_modules "$cc" "$ps5/modules" "$ps5/libakeno-renpy7-modules.a" llvm-ar-18 "$ps5_log/modules.log" \
+        $ps5_flags -w -fno-strict-aliasing $(module_includes) -I"$ps5/python/include/python2.7" \
+        -I"$prefix/include/SDL2" -I"$sdl_prefix/include/SDL2" -D_THREAD_SAFE -I"$prefix/include/freetype2" \
+        -I"$prefix/include/harfbuzz" -I"$prefix/include/fribidi" -I"$prefix/include/libpng16" -I"$prefix/include"
+}
+
+# One archive with everything Ren'Py 7 needs but SDL2 (Akeno's title links its own) and GL (ps5-opengl, AKENO_GL=1).
+build_ps5_archive() {
+    log "libakeno-renpy7.a"
+    local l="$ps5_log/archive.log" o="$ps5/archive"
+    rm -rf "$o" && mkdir -p "$o"
+    "$cc" $ps5_flags -Wall -Wextra -isystem "$ps5/python/include/python2.7" -I"$sdl_prefix/include/SDL2" \
+        -c "$native/src/play/renpy/renpy7_main.c" -o "$o/renpy7_main.o" >"$l" 2>&1 || fail renpy7_main "$l"
+    "$cc" $ps5_flags -w -I"$ps5/python/include/python2.7" -c "$host/gen/inittab.c" -o "$o/inittab.o" >>"$l" 2>&1 ||
+        fail inittab "$l"
+    "$cc" $ps5_flags -Wall -c "$native/src/play/renpy/ps5_python2_shims.c" -o "$o/shims.o" >>"$l" 2>&1 || fail shims "$l"
+    "$cc" $ps5_flags -Wall -c "$native/src/play/renpy/ps5_python_shims.c" -o "$o/shims3.o" >>"$l" 2>&1 || fail shims "$l"
+    # an MRI script merges the archives into one (GNU ar's format, llvm-ar understands it)
+    {
+        echo "create $ps5/libakeno-renpy7.a"
+        echo "addmod $o/renpy7_main.o"
+        echo "addmod $o/inittab.o"
+        echo "addmod $o/shims.o"
+        echo "addmod $o/shims3.o"
+        echo "addlib $ps5/libakeno-renpy7-modules.a"
+        echo "addlib $ps5/python/lib/libpython2.7.a"
+        local a
+        for a in libavformat libavcodec libswscale libswresample libavutil libSDL2_image libharfbuzz libfreetype \
+            libfribidi libpng16 libjpeg libwebpdemux libwebp libsharpyuv libbz2 libz; do
+            [[ -f $prefix/lib/$a.a ]] || { echo "missing $prefix/lib/$a.a" >&2; exit 1; }
+            echo "addlib $prefix/lib/$a.a"
+        done
+        echo save
+        echo end
+    } >"$o/merge.mri"
+    rm -f "$ps5/libakeno-renpy7.a"
+    llvm-ar-18 -M <"$o/merge.mri" >>"$l" 2>&1 || fail "archive merge" "$l"
+}
+
+# Link check: a test program that calls akeno_renpy7_main, linked like the title (ps5-link: the console's libc
+# stubs, Akeno's SDL2, ps5-opengl when built), then check-module.py on the result.
+build_ps5_link_check() {
+    log "link check (PS5)"
+    local l="$ps5_log/link.log" o="$ps5/archive" gl=() a
+    local gl_sdk="$native/build/opengl/ps5/sdk"
+    if [[ -f $gl_sdk/lib/libPS5OpenGL.a ]]; then
+        for a in $(sed -n 's/^  \(lib[A-Za-z0-9_.]*\.a\)$/\1/p' "$gl_sdk/lib/libPS5OpenGL.a"); do gl+=("$gl_sdk/lib/$a"); done
+        [[ -f $native/build/opengl/ps5/libakeno-gl-shims.a ]] && gl+=("$native/build/opengl/ps5/libakeno-gl-shims.a")
+    fi
+    local sdl="$sdl_prefix/lib/libSDL2.a"
+    [[ -f $repo/ps5/.deps/ps5-gl/lib/libSDL2.a ]] && sdl="$repo/ps5/.deps/ps5-gl/lib/libSDL2.a"
+    "$cc" $ps5_flags -c "$native/tests/renpy7/renpy7_ps5_link.c" -o "$o/link_main.o" >"$l" 2>&1 || fail "link main" "$l"
+    # the AGC calls of ps5-opengl through one import stub per module (as ps5/build.sh does)
+    local stubs=
+    if ((${#gl[@]})); then
+        bash "$native/tools/opengl.sh" stubs "$ps5/agc-stubs" >>"$l" 2>&1 || fail "AGC stubs" "$l"
+        stubs="$ps5/agc-stubs/libSceAgc.so $ps5/agc-stubs/libSceAgcDriver.so"
+    fi
+    PS5_LINK_STUBS="$stubs" "$repo/ps5/tools/ps5-link" "$o/link_main.o" "$ps5/libakeno-renpy7.a" "$sdl" "${gl[@]}" -o "$ps5/renpy7_link.elf" \
+        >>"$l" 2>&1 || { grep -o "undefined symbol: [^ ]*" "$l" | sort -u | head -80; fail "link" "$l"; }
+    python3 -I "$repo/ps5/tools/check-module.py" "$ps5/renpy7_link.elf" | tail -5
+}
+
+stage_ps5_modules() {
+    local key
+    key="modules-1 $(cat "$host/.generate") $(cat "$ps5/.python") $(cat "$ps5/.ffmpeg") $(recipe build_ps5_modules compile_modules module_includes)"
+    fresh "$ps5" modules "$key" || { build_ps5_modules; stamp "$ps5" modules "$key"; }
+    build_ps5_archive
+    build_ps5_link_check
+    log "PS5: $ps5/libakeno-renpy7.a ($(du -h "$ps5/libakeno-renpy7.a" | cut -f1)), engine $host/engine/renpy7"
+}
