@@ -269,8 +269,10 @@ namespace
 {
 bool copy_file(const std::string &from, const std::string &to)
 {
+#ifndef __PROSPERO__ // the PS5 libc has no link(): the title copies
     if (::link(from.c_str(), to.c_str()) == 0) // same file system: no second copy of a 512 MB ROM
         return true;
+#endif
     const std::string part = to + ".part";
     const int in = ::open(from.c_str(), O_RDONLY);
     const int out = in >= 0 ? ::open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666) : -1;

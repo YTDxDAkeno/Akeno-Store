@@ -35,7 +35,7 @@ Dateien) · **PS5-verifiziert** (auf der Konsole bestätigt). Nichts in dieser T
 | --- | --- | --- | --- | --- |
 | RPG Maker 2000/2003 (EasyRPG 0.8.1.1) mit OGG/MP3, CJK-Codepages, RTP-Erkennung, DualSense, Speicherverwaltung | ✅ | ✅ | ⬜ | Konsolentest |
 | Windows x86/x64 (Wine aus Prospero Win v0.3.0, Komponente ~171 MB einmalig) | ✅ | ✅ (wine-check, Ladepfad) | ⬜ | Konsolentest; Prefix muss am PC erzeugt werden |
-| Linux-ELF (Loader + Linux-ABI aus PokeMMO Prospero), PokeMMO-Modul | ✅ | ✅ | ⬜ | Konsolentest; OpenGL für grafische Programme |
+| Linux-ELF (Loader + Linux-ABI aus PokeMMO Prospero), virtuelles SDL2, PokeMMO-Modul | ⬜ (nur mit `AKENO_LINUX=1`; davor war die Runtime gar nicht im PS5-Build) | ✅ (C, C++, SDL2-Testprogramm, glibc-Funktionen echter Spiele) | ⬜ | Konsolentest; OpenGL (ps5-opengl) für PokeMMO und GL-Spiele; Bibliotheken der Spiele |
 | OpenGL (ps5-opengl v1.0.2 / Mesa 26.2) | nur `AKENO_GL=1` | ✅ (`--gl-test`) | ⬜ | Konsolentest, SDL-GL-Fenster |
 | RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | ⬜ | ✅ (Testspiel) | ⬜ | PS5-Build von Ruby/mkxp-z, SDL-GL |
 | Java (JVM im Akeno-Prozess, Komponente aus ProsperoCraft) | teilweise (ohne HotSpot) | ✅ (15/15 mit JDK 21) | ⬜ | HotSpot in Akenos eboot linken, java.home-Patch, Arc/LWJGL-Natives |

@@ -25,7 +25,6 @@
 #include "linux_semaphore.h"
 #include "linux_stdio.h"
 
-#include <ctype.h>
 #include <math.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -35,7 +34,6 @@
 #include <strings.h>
 #include <time.h>
 #include <wchar.h>
-#include <wctype.h>
 
 static int refuse(int error) {
     *linuxAbiErrnoLocation() = error;
@@ -79,6 +77,38 @@ static size_t strlcatA(char *target, const char *source, size_t size) {
     if (used == size) return size + strlen(source);
     return used + strlcpyA(target + used, source, size - used);
 }
+// C-locale ctype of our own: the PS5 libc implements these inline over its rune tables (___tolower, __getCurrentRuneLocale).
+static int cUpper(int c) { return c >= 0x41 && c <= 0x5A; }
+static int cLower(int c) { return c >= 0x61 && c <= 0x7A; }
+static int cAlpha(int c) { return cUpper(c) || cLower(c); }
+static int cDigit(int c) { return c >= 0x30 && c <= 0x39; }
+static int cAlnum(int c) { return cAlpha(c) || cDigit(c); }
+static int cXdigit(int c) { return cDigit(c) || (c >= 0x41 && c <= 0x46) || (c >= 0x61 && c <= 0x66); }
+static int cCntrl(int c) { return (c >= 0 && c < 0x20) || c == 0x7F; }
+static int cPrint(int c) { return c >= 0x20 && c < 0x7F; }
+static int cGraph(int c) { return c > 0x20 && c < 0x7F; }
+static int cPunct(int c) { return cGraph(c) && !cAlnum(c); }
+static int cSpace(int c) { return c == 0x20 || (c >= 0x09 && c <= 0x0D); }
+static wint_t wLower(wint_t c) { return cUpper((int)c) ? c + 0x20 : c; }
+static wint_t wUpper(wint_t c) { return cLower((int)c) ? c - 0x20 : c; }
+static int wSpace(wint_t c) { return c < 0x80 && cSpace((int)c); }
+static int wAlpha(wint_t c) { return c < 0x80 ? cAlpha((int)c) : c >= 0xC0; } // non-ASCII letters: treated as letters
+
+// Own wide helpers: the PS5 libc lacks wcsnlen, wcscasecmp and wcsncasecmp.
+static size_t wcsnlenA(const wchar_t *text, size_t limit) {
+    size_t length = 0;
+    while (length < limit && text[length]) ++length;
+    return length;
+}
+static int wcsncasecmpA(const wchar_t *a, const wchar_t *b, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        wint_t x = wLower((wint_t)a[i]), y = wLower((wint_t)b[i]);
+        if (x != y) return x < y ? -1 : 1;
+        if (!x) return 0;
+    }
+    return 0;
+}
+static int wcscasecmpA(const wchar_t *a, const wchar_t *b) { return wcsncasecmpA(a, b, (size_t)-1); }
 static size_t wcslcpyA(wchar_t *target, const wchar_t *source, size_t size) {
     size_t length = wcslen(source);
     if (size) {
@@ -89,7 +119,7 @@ static size_t wcslcpyA(wchar_t *target, const wchar_t *source, size_t size) {
     return length;
 }
 static size_t wcslcatA(wchar_t *target, const wchar_t *source, size_t size) {
-    size_t used = wcsnlen(target, size);
+    size_t used = wcsnlenA(target, size);
     if (used == size) return size + wcslen(source);
     return used + wcslcpyA(target + used, source, size - used);
 }
@@ -466,12 +496,12 @@ static const struct {
     // C-locale strings and ctype (pure)
     B("strtod", strtod), B("strtof", strtof), B("strncasecmp", strncasecmp), B("strcasecmp", strcasecmp), B("strcasestr", strcasestr),
     B("strtok", strtok), B("strtok_r", strtok_r), B("strpbrk", strpbrk), B("strlcpy", strlcpyA), B("strlcat", strlcatA),
-    B("strsignal", strsignalA), B("isalpha", isalpha), B("isalnum", isalnum), B("iscntrl", iscntrl), B("isprint", isprint),
-    B("isxdigit", isxdigit), B("isupper", isupper), B("islower", islower), B("ispunct", ispunct), B("isgraph", isgraph),
+    B("strsignal", strsignalA), B("isalpha", cAlpha), B("isalnum", cAlnum), B("iscntrl", cCntrl), B("isprint", cPrint),
+    B("isxdigit", cXdigit), B("isupper", cUpper), B("islower", cLower), B("ispunct", cPunct), B("isgraph", cGraph),
     B("srand", srand), B("atoi", atoi), B("atol", atol), B("atof", atof), B("abs", abs), B("labs", labs), B("bsearch", bsearch),
     B("wcscpy", wcscpy), B("wcsncpy", wcsncpy), B("wcsncmp", wcsncmp), B("wcsstr", wcsstr), B("wcschr", wcschr), B("wcsrchr", wcsrchr),
-    B("wcscasecmp", wcscasecmp), B("wcsncasecmp", wcsncasecmp), B("wcsdup", wcsdupA), B("wcslcpy", wcslcpyA), B("wcslcat", wcslcatA),
-    B("mbstowcs", mbstowcsA), B("towlower", towlower), B("towupper", towupper), B("iswspace", iswspace), B("iswalpha", iswalpha),
+    B("wcscasecmp", wcscasecmpA), B("wcsncasecmp", wcsncasecmpA), B("wcsnlen", wcsnlenA), B("wcsdup", wcsdupA), B("wcslcpy", wcslcpyA), B("wcslcat", wcslcatA),
+    B("mbstowcs", mbstowcsA), B("towlower", wLower), B("towupper", wUpper), B("iswspace", wSpace), B("iswalpha", wAlpha),
     // fortified
     B("__longjmp_chk", longjmpChk), B("__fdelt_chk", fdeltChk), B("__strncpy_chk", strncpyChk), B("__strncat_chk", strncatChk),
     B("__wmemcpy_chk", wmemcpyChk), B("__wmemset_chk", wmemsetChk), B("__mbstowcs_chk", mbstowcsChk),
