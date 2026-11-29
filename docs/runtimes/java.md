@@ -126,7 +126,8 @@ Bibliotheken plus OpenGL. ProsperoCraft hat LWJGL 3.4.3 mit GLFW für Vulkan/Zin
   `tests/java/src/` mit `javac --release 17`, legt Profile in einem temporären Datenordner an und
   startet `akeno --play=<id>`: Ausgabe in `java.log` und im Akeno-Protokoll, Argumente, Class-Path der
   Manifest-Datei, `user.home` = Spielstände, Warten auf Nicht-Daemon-Threads, `System.exit(7)` über den
-  Hook, Ausnahme → Code 1, fehlende JAR → `launch/play-error.txt`. Ergebnis siehe Abschlussbericht.
+  Hook, Ausnahme → Code 1, fehlende JAR → klare Fehlermeldung und Rückkehr in den Hub.
+  **Ergebnis 29.11.2026: 15 von 15 Prüfungen bestanden** (OpenJDK 21.0.13 des Hosts, im Akeno-Prozess).
 - PS5: `java.cpp` und `components.cpp` sind Teil jedes PS5-Builds (kompiliert). `java_backend.cpp`
   kompiliert mit `ps5-c++ -DAKENO_WITH_JAVA -DAKENO_JAVA_EMBEDDED`; einzig `JNI_CreateJavaVM` bleibt
   offen. **PS5 ungetestet.**
