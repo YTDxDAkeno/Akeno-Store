@@ -15,7 +15,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 native=$(cd "$here/.." && pwd)
 root="$native/build/easyrpg"
 src="$root/src"
-build_revision=3 # 2: OGG Vorbis, MP3, speexdsp; 3: code pages
+build_revision=4 # 2: OGG Vorbis, MP3, speexdsp; 3: code pages; 4: PS5 platform patch (system.h)
 jobs=${BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}
 
 # name url commit (annotated tags resolve to these commits)

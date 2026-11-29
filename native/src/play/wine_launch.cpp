@@ -161,10 +161,19 @@ std::string wine_inf_path()
 
 std::string sandbox_wine_prefix() { return "/download0/akeno/wine-prefix"; }
 
+#ifdef __PROSPERO__
+// The system's own lstat: the title's lstat() falls back to stat() (ps5/runtime/sandbox.c), but
+// Wine's ntdll.prx is a module of its own and gets the system's answer, so that one counts here.
+extern "C" int __real_lstat(const char *path, struct stat *st);
+#define AKENO_SYSTEM_LSTAT __real_lstat
+#else
+#define AKENO_SYSTEM_LSTAT ::lstat
+#endif
+
 bool lstat_refused(const std::string &path)
 {
     struct stat st;
-    return ::lstat(path.c_str(), &st) != 0 && errno == EPERM;
+    return AKENO_SYSTEM_LSTAT(path.c_str(), &st) != 0 && errno == EPERM;
 }
 
 bool ensure_wine_prefix(const std::string &prefix, const std::string &runtime, bool placeholders,
@@ -315,6 +324,13 @@ bool prepare_wine_launch(const GameProfile &profile_in, WineLaunch &out, std::st
         // wineserver's socket folder, goes to the title's own /download0, which a title may
         // always use. 512 MiB there: placeholders only.
         bool placeholders = own;
+        // --- stability: one line with the rights Wine will meet (console tests) ---
+        platform::log("[wine] stage: rights (system lstat) data=%s runtimes=%s prefix-folder=%s game=%s",
+                      lstat_refused(platform::data_dir()) ? "refused" : "ok",
+                      lstat_refused(components_root()) ? "refused" : "ok",
+                      lstat_refused(fs::parent(launch.prefix)) ? "refused" : "ok",
+                      lstat_refused(profile.folder) ? "refused" : "ok");
+        // --- end stability ---
         if (lstat_refused(components_root()) || lstat_refused(fs::parent(launch.prefix)))
         {
             launch.prefix = own ? sandbox_wine_prefix() + "-" + profile.id : sandbox_wine_prefix();
