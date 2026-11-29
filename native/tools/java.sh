@@ -63,10 +63,14 @@ fetch() {
 }
 
 # The port's java25_cc.py: C++ compilations through the C++ driver (libc++ headers first).
+# With clang 18 the SDK driver appends crt1.o to every command without -c, -E included (the
+# port's clang 22 does not); under "-x c" the preprocessor then reads crt1.o as C source and
+# OpenJDK's generated SocketOptionRegistry.java gets its bytes. So -E adds -nostartfiles.
 wrapper() {
     mkdir -p "$root/bin"
     cat >"$root/bin/ps5-cc" <<EOF
 #!/bin/sh
+for a; do if [ "\$a" = -E ]; then set -- -nostartfiles "\$@"; break; fi; done
 for a; do case \$a in -std=c++*|-std=gnu++*|c++|c++-header|*.cpp|*.cc|*.cxx|*.hpp) exec "$sdk/bin/prospero-clang++" "\$@";; esac; done
 exec "$sdk/bin/prospero-clang" "\$@"
 EOF
@@ -92,6 +96,7 @@ configure() {
 }
 
 build() {
+    wrapper
     (unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS; make -C "$jdk" CONF=$conf JOBS="$jobs" hotspot java.base-java java.base-libs) >"$root/build.log" 2>&1 \
         || { tail -40 "$root/build.log"; exit 1; }
     echo "  build ok ($root/build.log)"
