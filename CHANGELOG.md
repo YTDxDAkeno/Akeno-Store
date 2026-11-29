@@ -1,5 +1,37 @@
 # Änderungen
 
+## 01.006.000 – Universal Runtime Completion
+
+Alles unten ist implementiert, unter Linux getestet und für die PS5 kompiliert; **auf der PS5 gestartet
+ist davon nichts.** Neue Runtimes sind einzeln abschaltbar (Build-Schalter und Runtimes-Menü) und
+starten nur im Spielmodus ihres Spiels.
+
+- **Windows ohne PC:** Akeno legt den Wine-Präfix selbst an (Wines `wine.inf`, Registrierung, COM,
+  Manifeste – ohne wineboot und ohne Microsoft-Dateien), direkt nach dem einmaligen Laden der Runtime.
+  Rückfall nach `/download0` bei fehlenden Rechten unter `/data`. `wine.json` je Spiel, Wine Mono/Gecko
+  mit Wines Prüfsummen, NSIS- und MSI-Installer still, itch.io-`.exe`-Uploads installierbar.
+- **itch.io:** „Gesamtkatalog" über alle Feeds, Genres und 672 Tags (jeder itch-Feed endet nach 200
+  Seiten), Preise mit Währung und Rabatt, `.tar`/`.tar.gz`, Altersbestätigung für 18+-Inhalte, gemessene
+  Limits in `docs/stores/itch.md`.
+- **Stabilität:** Runtime-Schalter, automatisches Abschalten nach zwei frühen Abstürzen, Diagnose je
+  Runtime; Kachel-Start bei laufendem Akeno zählt nicht als Absturz.
+- **Hauptmenü:** optional automatische Kachel nach jeder Installation mit dem Cover als Symbol; beim
+  Deinstallieren verschwindet die Kachel (Loader-Payload wie ProsperoStore).
+- **Cover:** begrenzter Cache (256 MiB, LRU, ETag, offline nutzbar, Platzhalter bei Fehlern).
+- **Recompilation:** RecompStore vollständig gelesen (SM64, Ship of Harkinian, 2 Ship 2 Harkinian,
+  Perfect Dark, GoldenEye …), eigene ROMs per Prüfsumme erkannt und an die richtige Stelle kopiert.
+- **Linux/PokeMMO** (`AKENO_LINUX=1`): rund 230 weitere glibc-Funktionen, virtuelles SDL2, PokeMMO-Menü
+  mit Zustimmung vor dem Download, eigene ROMs; Fehler beim Entpacken des Clients behoben. Korrektur:
+  `01.005.000` enthielt die Linux-Runtime entgegen STATUS.md nicht.
+- **OpenGL** (`AKENO_GL=1`): gemeinsame Host-Schicht für Fenster, Ton, DualSense, Spielstände und
+  Rückkehr; SDL-Treiber „ps5gl“; OpenGL-Test über SDL.
+- **HTML5** (`AKENO_HTML5=1`): eigene Spiel-Runtime ohne Browser (QuickJS-ng, Canvas 2D, DOM,
+  Gamepad, localStorage, WAV/OGG).
+- **Java** (`AKENO_JAVA=1`): HotSpot und JDK-Natives des OpenJDK-25-Ports für die PS5 gebaut und gelinkt.
+- **Weitere Engines (Host):** LÖVE 11.5 und Ren'Py 8.5 laufen unter Linux im Spielmodus; LuaJIT,
+  CPython und Ruby sind für die PS5 kompiliert. Erkennung mit Version für LÖVE, Ren'Py, Godot, .NET.
+- **Protokoll:** die erste Zeile nennt Version und ob die Windows-Runtime enthalten ist.
+
 ## 01.005.000 – Universal-Runtime-Update
 
 Alle Teile sind kompiliert und unter Linux getestet; **nichts davon ist auf der PS5 bestätigt.**

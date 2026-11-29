@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 29. November 2026, Version `01.005.000` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.006.000` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
@@ -26,27 +26,34 @@ oberhalb von 4 GiB) startet.
    zu groß – GitHub-Weiterleitungen tragen lange Header). Behoben in `01.003.000`, auf der Konsole noch
    nicht bestätigt.
 
-## Stufen der Runtimes in `01.005.000`
+## Stufen der Runtimes in `01.006.000`
 
-Stufen: **kompiliert** (Teil des PS5-Builds) · **Linux-getestet** (läuft auf dem Host mit echten
-Dateien) · **PS5-verifiziert** (auf der Konsole bestätigt). Nichts in dieser Tabelle ist PS5-verifiziert.
+Spalten: **Impl.** implementiert · **Linux** unter Linux getestet (echte Dateien über `akeno --play`) ·
+**PS5-Build** für PS5 kompiliert, gelinkt und signiert · **Gestartet** auf PS5 gestartet · **Gameplay**
+auf PS5 verifiziert · **MP** Mehrspieler verifiziert. ✅ belegt · ⬜ offen · — nicht zutreffend.
+Ein Linux-Test ist kein PS5-Nachweis. Der Schalter nennt, wie die Runtime in den PS5-Build kommt;
+jede Runtime lässt sich zusätzlich unter Runtimes abschalten und startet nur im Spielmodus ihres Spiels.
 
-| Runtime | Kompiliert (Standard-Build) | Linux-getestet | PS5-verifiziert | Fehlt bis spielbar |
-| --- | --- | --- | --- | --- |
-| RPG Maker 2000/2003 (EasyRPG 0.8.1.1) mit OGG/MP3, CJK-Codepages, RTP-Erkennung, DualSense, Speicherverwaltung | ✅ | ✅ | ⬜ | Konsolentest |
-| Windows x86/x64 (Wine aus Prospero Win v0.3.0, Komponente ~171 MB einmalig) | ✅ | ✅ (wine-check, Ladepfad) | ⬜ | Konsolentest; Präfix legt Akeno selbst an (Linux-getestet), NSIS/MSI still, wine.json |
-| Linux-ELF (Loader + Linux-ABI aus PokeMMO Prospero), virtuelles SDL2, PokeMMO-Modul | ⬜ (nur mit `AKENO_LINUX=1`; davor war die Runtime gar nicht im PS5-Build) | ✅ (C, C++, SDL2-Testprogramm, glibc-Funktionen echter Spiele) | ⬜ | Konsolentest; OpenGL (ps5-opengl) für PokeMMO und GL-Spiele; Bibliotheken der Spiele |
-| OpenGL (ps5-opengl v1.0.2 / Mesa 26.2) | nur `AKENO_GL=1` | ✅ (`--gl-test`) | ⬜ | Konsolentest, SDL-GL-Fenster |
-| RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | ⬜ | ✅ (Testspiel) | ⬜ | PS5-Build von Ruby/mkxp-z, SDL-GL |
-| Java (JVM im Akeno-Prozess, Komponente aus ProsperoCraft) | teilweise (ohne HotSpot) | ✅ (15/15 mit JDK 21) | ⬜ | HotSpot in Akenos eboot linken, java.home-Patch, Arc/LWJGL-Natives |
-| HTML5 (lokaler Offline-Spielserver) | ⬜ | ✅ (Server, Erkennung) | ⬜ | eigener WebKit-Build und Kiosk-Fenster |
-| LÖVE 11.5 (Lua; `.love`, Ordner, fused Windows-Builds) | ⬜ (nur `LOVE=1` Host) | ✅ (Testspiel über `akeno --play`, 3 Formen) | ⬜ | LÖVE für PS5 bauen (LuaJIT ist für PS5 kompiliert), SDL-GL ([docs/runtimes/love.md](docs/runtimes/love.md)) |
-| Ren'Py 8.5 (CPython 3.12) | ⬜ (nur `RENPY=1` Host) | ✅ („The Question“, Ren'Py-Testlauf `bad_end`) | ⬜ | Stdlib-Module, Ren'Py-Module, FFmpeg für PS5 (CPython ist für PS5 kompiliert) ([docs/runtimes/renpy.md](docs/runtimes/renpy.md)) |
-| Godot, Unity, .NET, GameMaker | ⬜ | ⬜ (Erkennung mit Version) | ⬜ | Godot: Plattformschicht; Unity/.NET über Windows-Runtime ([godot.md](docs/runtimes/godot.md), [dotnet-unity.md](docs/runtimes/dotnet-unity.md)) |
+| Runtime | Schalter (Standard) | Impl. | Linux | PS5-Build | Gestartet | Gameplay | MP | Fehlt bis spielbar |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hub, Kataloge, Diagnose-Netzwerktest | immer | ✅ | ✅ | ✅ | ✅ (Build ohne Wine, 29.11.) | — | — | Downloads/Installation auf der Konsole |
+| RPG Maker 2000/2003 (EasyRPG 0.8.1.1, OGG/MP3, CJK, RTP, DualSense, Spielstände) | an | ✅ | ✅ | ✅ | ⬜ | ⬜ | — | Konsolentest |
+| Windows x86/x64 (Wine aus Prospero Win v0.3.0; Präfix legt Akeno selbst an; NSIS/MSI; `wine.json`) | `AKENO_WINE` an | ✅ | ✅ (Präfix aus echter Release, 1555 Module) | ✅ | ⬜ | ⬜ | ⬜ | Konsolentest (eboot > 4 GiB); DXVK für Unity/D3D11 (u. a. PRO) |
+| Linux-ELF (Loader/ABI aus PokeMMO Prospero, virtuelles SDL2) | `AKENO_LINUX` aus | ✅ | ✅ | ✅ | ⬜ | ⬜ | — | Konsolentest; OpenGL für GL-Spiele |
+| PokeMMO (offizieller Client mit Zustimmung, eigene ROMs, Kachel) | mit Linux | ✅ | ✅ (22 Prüfungen) | ✅ | ⬜ | ⬜ | ⬜ | OpenGL-Anbindung des Clients |
+| OpenGL (ps5-opengl v1.0.2 / Mesa 26.2, SDL-Treiber „ps5gl“) + gemeinsame Host-Schicht | `AKENO_GL` aus | ✅ | ✅ (`--gl-test`) | ✅ | ⬜ | — | — | Konsolentest Diagnose → OpenGL-Test |
+| HTML5 (QuickJS-ng ohne JIT, eigenes Canvas 2D/DOM/Gamepad/localStorage auf SDL) | `AKENO_HTML5` aus | ✅ | ✅ (MDN Breakout) | ✅ | ⬜ | ⬜ | — | WebGL, WebAssembly, WebSockets |
+| Java (HotSpot + JDK-Natives des OpenJDK-25-Ports im eboot) | `AKENO_JAVA` aus | ✅ | ✅ (Host-JVM 15/15; Mindustry, Shattered Pixel Dungeon starten) | ✅ | ⬜ | ⬜ | — | Konsolentest; LWJGL/Arc-Natives; Klassenbibliothek aus denselben Quellen |
+| RPG Maker XP/VX/Ace (mkxp-z 2.4.2, Ruby 3.1) | — | ✅ | ✅ (Testspiel) | ⬜ (Ruby für PS5 gebaut) | ⬜ | ⬜ | — | mkxp-z und Abhängigkeiten für PS5 |
+| LÖVE 11.5 (LuaJIT ohne JIT) | — | ✅ | ✅ (Ordner, `.love`, fused `.exe`) | ⬜ (LuaJIT für PS5 gebaut) | ⬜ | ⬜ | — | LÖVE und Abhängigkeiten für PS5 |
+| Ren'Py 8.5 (CPython 3.12) | — | ✅ | ✅ („The Question“, automatischer Testlauf) | ⬜ (CPython-Kern für PS5 gebaut) | ⬜ | ⬜ | — | Stdlib-, Ren'Py-Module, FFmpeg für PS5 |
+| Godot 3/4, .NET/Mono, Unity | — | Erkennung | ✅ (Erkennung mit Version) | ⬜ | ⬜ | ⬜ | — | Godot-Plattformschicht; Mono; Unity über Windows (DXVK)/Linux |
 
-Der itch.io-Store (alle Feeds seitenweise, 20 Rubriken, Filter, Kompatibilitätsstufen, Kopplung per
-Handy) ist kompiliert und gegen die echten itch.io-Feeds auf dem Host getestet, nicht auf der PS5
-([docs/stores/itch.md](docs/stores/itch.md)).
+**Store und Plattform in `01.006.000`** (alle: implementiert, unter Linux getestet, für PS5 kompiliert,
+auf der PS5 nicht gestartet): itch.io-Gesamtkatalog über alle Feeds (itch.io beendet jeden Feed nach
+200 Seiten/7 200 Spielen), Preise mit Währung, `.tar.gz`-Installation, Altersbestätigung; Runtime-Schalter
+und Absturzschutz; automatische Hauptmenü-Kacheln mit Cover und Entfernen beim Deinstallieren;
+begrenzter Cover-Cache; RecompStore-Importprofile (237 Einträge, 58 mit ROM-Import).
 
 ## Native PS5-App (`native/`, `ps5/`)
 

@@ -1,6 +1,6 @@
 # Abdeckung des Master-Prompts
 
-Stand 29. November 2026, Akeno `01.005.000` (Runtime-Stufen: [STATUS.md](../STATUS.md)). Diese Liste beantwortet „wo ist was" ehrlich: **umgesetzt**
+Stand 29. November 2026, Akeno `01.006.000` (Runtime-Stufen: [STATUS.md](../STATUS.md)). Diese Liste beantwortet „wo ist was" ehrlich: **umgesetzt**
 heißt im Code vorhanden und auf dem Linux-Host getestet; auf der PS5 belegt ist nur, was
 [STATUS.md](../STATUS.md) so ausweist. **Teilweise** und **offen** nennen den Grund.
 

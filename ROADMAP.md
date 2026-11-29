@@ -3,7 +3,7 @@
 Grundsatz: Spiele laufen in Akeno selbst. Jede neue Engine kommt als eingebaute Runtime in Akenos
 Spielmodus, nicht als Weiterleitung an eine andere App. Grundlagen: [docs/RUNTIME_RESEARCH.md](docs/RUNTIME_RESEARCH.md).
 
-1. **Konsolentest von `01.005.000`** nach [INSTALLATION.md](INSTALLATION.md#erster-test-auf-der-ps5):
+1. **Konsolentest von `01.006.000`** nach [INSTALLATION.md](INSTALLATION.md#erster-test-auf-der-ps5):
    Downloads, Spielmodus (Neustart mit `--play`), RPG-Maker-Runtime, Kachel pro Spiel, itch.io-Schlüssel.
    Ergebnisse mit Firmware in STATUS.md.
 2. **RPG-Maker-Runtime vervollständigen:** OGG- und MP3-Musik (libvorbis/Tremor, mpg123 oder minimp3),

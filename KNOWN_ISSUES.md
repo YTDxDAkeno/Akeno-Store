@@ -1,7 +1,10 @@
 # Bekannte Einschränkungen
 
-- **Konsolentest von `01.005.000` läuft.** Der Build ohne Windows-Runtime startet auf der PS5 und lädt
-  alle Kataloge (29. November 2026). Der Standard-Build mit Windows-Runtime ist auf der Konsole ungeprüft. Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
+- **Konsolentest:** Der `01.005.000`-Build ohne Windows-Runtime startet auf der PS5 und lädt alle
+  Kataloge (29. November 2026). Alles Neue in `01.006.000` und der Standard-Build mit Windows-Runtime
+  sind auf der Konsole ungeprüft.
+- **Optionale Runtimes sind im Standard-Build aus:** Linux/PokeMMO, OpenGL, HTML5 und Java kommen nur
+  mit `AKENO_LINUX=1`, `AKENO_GL=1`, `AKENO_HTML5=1`, `AKENO_JAVA=1` in den Build (Test-ZIP). Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
   unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
 - **Windows-Runtime:** Das eboot liegt mit eingebautem Wine oberhalb von 4 GiB; ob der Hub so startet,
   ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Den Wine-Präfix legt Akeno jetzt
