@@ -11,6 +11,7 @@
 #define PS5_bootstrap AKENO_PS5GL_upstream_bootstrap
 #include "SDL_ps5g19.c"
 #undef PS5_bootstrap
+#include "SDL_hints.h"
 
 static SDL_VideoDevice *akeno_ps5gl_create(void)
 {
