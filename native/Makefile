@@ -171,3 +171,11 @@ stability-unit: $(BUILD)/akeno-stability-tests
 .PHONY: stability-unit
 test: stability-unit
 # ---- end stability tests
+# ---- PokeMMO tests (tests/pokemmo_tests.cpp): consent gate, own client zip, ROM identification and import
+$(BUILD)/akeno-pokemmo-tests: $(CORE_OBJECTS) $(call obj,tests/pokemmo_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+pokemmo-unit: $(BUILD)/akeno-pokemmo-tests
+	$(BUILD)/akeno-pokemmo-tests
+.PHONY: pokemmo-unit
+test: pokemmo-unit
+# ---- end PokeMMO tests

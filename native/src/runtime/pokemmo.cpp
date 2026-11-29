@@ -539,6 +539,9 @@ Step feed(Unpack &u, std::uint64_t &position, const unsigned char *&data, std::s
                 error = e.name + ": kein lokaler Kopf, wo das Verzeichnis ihn nennt";
                 return Step::Error;
             }
+            if (u.header.size() >= 30) // the name and extra lengths are known only once the fixed 30 bytes are in
+                need = 30u + le16(reinterpret_cast<const unsigned char *>(u.header.data()) + 26) +
+                       le16(reinterpret_cast<const unsigned char *>(u.header.data()) + 28);
             if (u.header.size() >= 30 && u.header.size() == need)
             {
                 u.data_start = e.offset + need;
