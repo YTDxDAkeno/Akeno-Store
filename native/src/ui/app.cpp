@@ -8,6 +8,7 @@
 #include "platform/platform.hpp"
 #include "play/components.hpp"
 #include "play/play.hpp"
+#include "play/wine_setup.hpp" // --- Windows runtime: dependency downloads
 #include "play/tiles.hpp" // --- tiles
 #include "runtime/launch.hpp"
 #include "stores/age_gate.hpp" // --- itch
@@ -668,6 +669,24 @@ void App::play(const GameProfile &profile)
     }
     if (!ensure_components(profile.runtime))
         return; // the runtime's files are being installed; Play works once they are
+    // --- Windows runtime: Wine Mono/Gecko from wine.json, downloaded once (SHA-256 from Wine) ---
+    if (profile.runtime == "windows")
+    {
+        if (wine::dependency_downloads_running())
+        {
+            toast("Wird noch geladen", "Wine-Zusatzpakete für " + profile.title + " – gleich erneut Spielen", false);
+            return;
+        }
+        if (const auto missing = wine::missing_dependencies(profile.id); !missing.empty())
+        {
+            if (!wine::last_dependency_error().empty())
+                toast("Zusatzpaket fehlgeschlagen", wine::last_dependency_error(), true);
+            wine::start_dependency_downloads(missing);
+            toast("Zusatzpaket wird geladen", std::string(missing.front()->name) + " – danach erneut Spielen");
+            return;
+        }
+    }
+    // --- end Windows runtime
     // Akeno restarts its own title in play mode; the game runs inside Akeno, full screen.
     compat_->set_pending({profile.source.empty() ? "library:" + profile.id : profile.source, profile.title,
                           runtime_name(profile.runtime), platform::unix_time()});

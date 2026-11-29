@@ -4,9 +4,11 @@
   alle Kataloge (29. November 2026). Der Standard-Build mit Windows-Runtime ist auf der Konsole ungeprüft. Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
   unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
 - **Windows-Runtime:** Das eboot liegt mit eingebautem Wine oberhalb von 4 GiB; ob der Hub so startet,
-  ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Der Wine-Prefix muss am PC erzeugt
-  werden (`wineboot` läuft nicht auf der Konsole). Prospero Wins Rechte-Helfer fehlt; Wine kann an den
-  Rechten unter `/data` scheitern.
+  ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Den Wine-Präfix legt Akeno jetzt
+  selbst an (ohne wineboot/PC; unter Linux getestet, auf der Konsole ungeprüft). Prospero Wins
+  Rechte-Helfer fehlt; bei `lstat`-EPERM auf `/data` legt Akeno das Präfix nach `/download0`, die
+  Spieldateien bleiben aber unter `/data`. Inno-Setup-Installer, MSI-Custom-Actions, DirectInput-Pads,
+  DXVK und 7z/RAR fehlen ([docs/runtimes/windows.md](docs/runtimes/windows.md)).
 - **Spielbar sind nur** native PS5-Titel, RPG Maker 2000/2003 und – sobald auf der Konsole bestätigt –
   Windows- und Linux-Programme ohne OpenGL. Java, HTML5, RPG Maker XP/VX/Ace, Godot, Unity, Ren'Py und
   .NET sind „Geplant" (siehe [STATUS.md](STATUS.md)).

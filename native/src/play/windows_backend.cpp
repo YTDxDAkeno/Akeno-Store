@@ -128,6 +128,11 @@ int run_windows(const GameProfile &profile, std::string &error)
     config.leave = leave;
     platform::log("[wine] %s: %s in %s (%s profile), log %s", profile.id.c_str(), launch.program.c_str(),
                   launch.prefix.c_str(), launch.custom_profile ? "own" : "generated", log_path.c_str());
+    if (launch.setup)
+        platform::log("[wine] %s", launch.setup_note.c_str());
+    if (wine_log)
+        std::fprintf(wine_log, "akeno-wine prefix=%s sandbox=%d setup=%d\n%s\n", launch.prefix.c_str(),
+                     launch.sandbox_prefix ? 1 : 0, launch.setup ? 1 : 0, launch.profile_text.c_str());
     const int stage = akeno_wine_run(&config);
     // Only a start that failed comes back.
     error = "Wine konnte nicht gestartet werden (Schritt " + std::to_string(-stage) + "). Protokoll: " + log_path;
