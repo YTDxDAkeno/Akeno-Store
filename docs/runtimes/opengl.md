@@ -8,6 +8,8 @@ Stand 28. November 2026.
 | kompiliert (PS5) | ja: SDK gebaut, `AKENO_GL=1 bash ps5/build.sh` linkt und signiert (`integrity: valid`) |
 | Host getestet | `OpenGL-Test` (`--gl-test`) mit Mesa llvmpipe unter Xvfb: bestanden |
 | PS5 geprüft | **nein** – nichts davon lief bisher auf einer Konsole |
+| SDL-Treiber "ps5gl" (01.006.000) | Implementiert · Für PS5 kompiliert (SDL-Variante `.deps/ps5-gl`, `eboot.bin` signiert) · nicht auf PS5 gestartet |
+| OpenGL-Test über SDL/Host-Schicht | Unter Linux getestet (llvmpipe, Pixel grün) · Für PS5 kompiliert |
 
 ## Was ps5-opengl ist
 
@@ -64,7 +66,7 @@ glslang-tools, spirv-tools.
   (`mkstemps`, `openlog`, `popen`, `pclose`, in `native/src/play/gl/runtime_shims.c`, nach
   ps5-opengls `native-app/runtime_shims.c`).
 - `bash ps5/build.sh` ohne `AKENO_GL` bleibt unverändert und grün.
-- Dauer mit zwei Jobs: rund 1,5 Stunden für das SDK, danach nur noch der Akeno-Build.
+- Dauer mit zwei Jobs: rund 1,5 Stunden für das SDK, danach nur noch der Akeno-Build. Ein fertiges SDK mit gültigem `manifest.sha256` wird ohne Fetch/ninja wiederverwendet (`AKENO_GL_REBUILD=1` erzwingt den Neubau).
 
 ## Verträgt sich GL mit dem Software-Hub?
 
@@ -76,12 +78,19 @@ Ja, weil Spiele in einem **frischen Prozess** laufen (Spielmodus, Neustart des T
 - ps5-opengls EGL öffnet seine eigene Bildausgabe (`eglCreateWindowSurface(display, config, 0, NULL)`,
   natives Fenster 0). Zwei Besitzer der Bildausgabe im selben Prozess sind nicht erlaubt – das
   vermeidet die Trennung nach Prozess.
-- Der `OpenGL-Test` nutzt EGL direkt und SDL gar nicht für Video. Engines, die
-  `SDL_CreateWindow(SDL_WINDOW_OPENGL)` aufrufen (mkxp-z, Ren'Py, FNA), brauchen den SDL-Treiber
-  aus `integration/SDL2/SDL_ps5g19.c`. Upstream ersetzt damit den VideoOut-Treiber des SDL-Forks
-  (gleicher Symbolname `PS5_bootstrap`). Für Akeno, das nur **ein** SDL linkt, muss er als
-  **zweiter** Videotreiber (umbenannt, z. B. `ps5-gl`) eingebaut und im Spielmodus per
-  `SDL_HINT_VIDEODRIVER` gewählt werden. Das ist der nächste Schritt und noch nicht gebaut.
+- **SDL-Treiber "ps5gl" (01.006.000):** Engines, die `SDL_CreateWindow(SDL_WINDOW_OPENGL)`
+  aufrufen (mkxp-z, Ren'Py, FNA), brauchen den SDL-Treiber aus `integration/SDL2/SDL_ps5g19.c`.
+  Upstream ersetzt damit den VideoOut-Treiber (gleicher Symbolname `PS5_bootstrap`). Akeno baut
+  ihn als **zweiten** Treiber ein: `ps5/sdl-gl/SDL_akeno_ps5gl.c` bindet die unveränderte
+  Upstream-Datei ein, benennt deren Bootstrap um und registriert `PS5GL_bootstrap` ("ps5gl")
+  **hinter** "ps5". `ps5/tools/build-sdl.sh gl <ps5-opengl> <sdk>` baut diese SDL-Variante nach
+  `ps5/.deps/ps5-gl` (nur für `AKENO_GL=1`; der normale Build bleibt bei `.deps/ps5`). Der
+  Treiber erzeugt sein Gerät nur, wenn `SDL_VIDEODRIVER=ps5gl` ausdrücklich gesetzt ist – fällt
+  "ps5" im Hub aus, landet SDL also nie bei EGL. Gewählt wird er ausschließlich von der
+  Host-Schicht (`akeno_host_window_open` mit `AKENO_HOST_WINDOW_GL`, [host-layer.md](host-layer.md)).
+- Der `OpenGL-Test` geht jetzt zuerst über die Host-Schicht (`SDL_GL_CreateContext`); fehlt
+  "ps5gl" oder scheitert er, nimmt er wie bisher EGL direkt. `gl-test.txt` nennt den Weg
+  (Zeile `Weg:`).
 - Speicher: Das SDK ersetzt den Allokator nicht. Akenos Heap (`ps5/runtime/heap.c`, alle
   malloc-Funktionen umgeleitet) ist mit der Vorgabe „ganz oder gar nicht umleiten" vereinbar.
   ps5-opengls Testtitel setzen in `param.json` größere Seitentabellen
@@ -114,6 +123,6 @@ SDK in einen ausgelieferten Titel gelinkt wird, kommen die Einträge nach
 
 1. Erledigt: `AKENO_GL=1 bash ps5/build.sh` (Flags, Archive, AGC-Stubs, Lizenztexte).
 2. Auf der Konsole: Diagnose → OpenGL-Test, `gl-test.txt` per FTP holen.
-3. SDL-Patch: `SDL_ps5g19.c` als zweiter Treiber `ps5-gl` in Akenos SDL.
+3. Erledigt (für PS5 kompiliert): `SDL_ps5g19.c` als zweiter Treiber "ps5gl" in Akenos SDL; Konsolentest: Diagnose → OpenGL-Test, `Weg:` muss „SDL_GL_CreateContext über die Host-Schicht" zeigen.
 4. Erledigt: gemeinsamer AGC-Stub für GL + Wine (`opengl.sh stubs`).
 5. `param.json`: größere Seitentabellen wie ps5-opengls Testtitel, falls der Konsolentest das verlangt.

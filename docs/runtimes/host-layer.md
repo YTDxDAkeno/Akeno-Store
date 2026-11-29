@@ -31,8 +31,40 @@ ps5-opengls SDL-Treiber; Akeno trägt ihn als **zweiten** Treiber ein (siehe ope
 und die Host-Schicht wählt ihn per `SDL_HINT_VIDEODRIVER` nur, wenn eine GL-Runtime ein
 GL-Fenster öffnet. Der Hub selbst nutzt ihn nie.
 
+## Dateien
+
+- `native/src/play/host/akeno_host.h` – die öffentliche C-Schnittstelle (für C- und C++-Runtimes)
+- `host_core.cpp/.hpp` – ohne SDL: `disabled.txt`, RTP-Arten, Rückkehr-Kombination, Letterbox,
+  Pad-Mapping (Unit-Tests: `make -C native host-test`, `tests/host_tests.cpp`)
+- `host_sdl.cpp` – die SDL-Umsetzung (Fenster, GL-Kontext, Audio, Pad, Rückkehr)
+- `play.cpp` prüft `disabled.txt` vor **jeder** Runtime (kleiner Block `// --- host layer ---`).
+
+## Benutzung (Beispiel)
+
+```c
+AkenoHostGame g = {"mkxpz", profile_id, title, folder, saves};
+if (akeno_host_begin(&g) != 0) return report(akeno_host_error());
+AkenoHostWindowSpec w = {AKENO_HOST_WINDOW_GL, 640, 480, 3, 3, 0, 1};
+if (!akeno_host_window_open(&w)) return report(akeno_host_error());
+while (akeno_host_poll()) { draw(); akeno_host_present_gl(); }
+akeno_host_return_to_hub(0);
+```
+
+Einschränkungen des "ps5gl"-Treibers (aus ps5-opengl übernommen): genau **ein** Fenster
+1920x1080, nicht skalierbar, doppelt gepuffert RGBA8 ohne MSAA/sRGB, genau ein GL-Kontext
+(Core 3.3–4.6 oder Compatibility bis 4.6), Swap-Intervall 0 oder 1, kein Fenster-Resize.
+Runtimes rendern in ihre logische Größe und skalieren selbst (mkxp-z tut das).
+
+EasyRPG nutzt die Schicht bisher nur über die gemeinsame An/Aus-Prüfung in `play.cpp`; Fenster,
+Audio und Pad öffnet EasyRPGs eigener SDL-Code wie bisher (Umstellung wäre riskant, weil dessen
+Hauptschleife SDL selbst verwaltet).
+
 ## Stufen
 
 | Funktion | Stufe |
 |---|---|
-| Header veröffentlicht | Implementiert |
+| Header (API 1) veröffentlicht | Implementiert |
+| Laufzeit an/aus (`disabled.txt`) für alle Runtimes | Unter Linux getestet (`--play` mit ausgeschalteter Runtime → Fehlerdatei, Hub startet) |
+| GL-Fenster + `SDL_GL_CreateContext` über die Schicht | Unter Linux getestet (OpenGL-Test unter Xvfb/llvmpipe bestanden) · Für PS5 kompiliert (`AKENO_GL=1`) |
+| Software-Fenster, Audio, Pad, Rückkehr-Kombination | Implementiert · Für PS5 kompiliert; Kombination und Letterbox per Unit-Test geprüft, kein echtes Pad |
+| Auf PS5 gestartet | nein (keine Konsole) |
