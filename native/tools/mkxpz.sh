@@ -93,7 +93,26 @@ build_ps5_ruby() {
     repo=$(cd "$native/.." && pwd)
     cc="$repo/ps5/tools/ps5-cc"
     [[ -x $cc ]] || { echo "ps5/tools/ps5-cc missing" >&2; exit 1; }
-    command -v ruby >/dev/null || { echo "a host ruby (baseruby) is needed" >&2; exit 1; }
+    mkdir -p "$out"
+    # Cross builds want a baseruby of the same version (3.1.3): the host build (mkxpz.sh host)
+    # when it is there, else the system's ruby.
+    local baseruby
+    baseruby=$(command -v ruby || true)
+    if [[ -x $root/host/bin/ruby ]]; then
+        # The cache may have been built under another path: library and load path given explicitly.
+        local rl="$root/host/lib/ruby/3.1.0"
+        printf '#!/bin/sh\nLD_LIBRARY_PATH=%s/host/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} RUBYLIB=%s:%s/x86_64-linux exec %s/host/bin/ruby "$@"\n' \
+            "$root" "$rl" "$rl" "$root" >"$out/baseruby"
+        chmod +x "$out/baseruby"
+        if "$out/baseruby" -e 'exit RUBY_VERSION == "3.1.3"'; then baseruby="$out/baseruby"; fi
+    fi
+    [[ -n $baseruby ]] || { echo "a host ruby (baseruby) is needed" >&2; exit 1; }
+    # zlib for ext/zlib (Pokémon Essentials uses Zlib): the payload SDK's build from ps5/build.sh.
+    local zlib="$repo/ps5/.deps/native-app/.deps/native/zlib/zlib-1.3.2"
+    [[ -f $zlib/libz.a ]] || { echo "PS5 zlib missing ($zlib): run bash ps5/build.sh once" >&2; exit 1; }
+    mkdir -p "$out/zlib/include" "$out/zlib/lib"
+    cp "$zlib/zlib.h" "$zlib/zconf.h" "$out/zlib/include/"
+    cp "$zlib/libz.a" "$out/zlib/lib/"
     # Out-of-tree; the shared source may hold a configured host build, so use a clean copy.
     if [[ ! -f $out/src/ruby/.akeno-clean ]]; then
         rm -rf "$out/src/ruby" && mkdir -p "$out/src"
@@ -101,30 +120,60 @@ build_ps5_ruby() {
         (cd "$out/src/ruby" && { make distclean >/dev/null 2>&1 || true; })
         touch "$out/src/ruby/.akeno-clean"
     fi
-    mkdir -p "$out/ruby-build"
-    if [[ ! -f $out/ruby-build/Makefile ]]; then
-        (cd "$out/ruby-build" && CC="$cc" CXX="$repo/ps5/tools/ps5-c++" AR=llvm-ar-18 RANLIB=llvm-ranlib-18 \
+    # Extensions linked into the interpreter (no dlopen on the console): what RGSS scripts and
+    # Pokémon Essentials use, the list tsukuru-player's build-ruby.sh (GPL-3.0-or-later) links.
+    local exts=zlib,stringio,strscan,date,json,monitor,digest,digest/md5,digest/sha1,digest/sha2,pathname,cgi/escape,rbconfig/sizeof,fcntl,etc
+    local b="$out/ruby-build" stamp
+    stamp="2 $exts $baseruby"
+    [[ $(cat "$b/.akeno-config" 2>/dev/null) == "$stamp" ]] || rm -rf "$b"
+    mkdir -p "$b"
+    if [[ ! -f $b/Makefile ]]; then
+        (cd "$b" && CC="$cc" CXX="$repo/ps5/tools/ps5-c++" AR=llvm-ar-18 RANLIB=llvm-ranlib-18 \
             CFLAGS="-O2 -ffunction-sections -fdata-sections" \
             ac_cv_func_fork=no ac_cv_func_vfork=no ac_cv_func_daemon=no ac_cv_func_qsort_s=no \
             ac_cv_func_crypt=yes ac_cv_func_crypt_r=no ac_cv_func_dladdr=no rb_cv_binary_elf=no \
             ac_cv_func_dlopen=no ac_cv_lib_dl_dlopen=no \
             "$out/src/ruby/configure" -q --host=x86_64-pc-freebsd13 --build=x86_64-pc-linux-gnu \
             --prefix="$out/prefix" --disable-shared --enable-static --disable-install-doc --disable-rubygems \
-            --disable-jit-support --disable-dln --with-static-linked-ext --without-gmp --with-baseruby="$(command -v ruby)" \
-            --with-out-ext=openssl,readline,dbm,gdbm,fiddle,pty,syslog,etc,socket,io/console,win32ole,nkf,psych,ripper,objspace,-test- \
+            --disable-jit-support --disable-dln --with-static-linked-ext --without-gmp --with-baseruby="$baseruby" \
+            --with-ext="$exts" --with-zlib-dir="$out/zlib" \
             >"$out/ruby-configure.log" 2>&1) || { tail -30 "$out/ruby-configure.log"; exit 1; }
+        echo "$stamp" >"$b/.akeno-config"
     fi
-    make -C "$out/ruby-build" -j"$jobs" libruby-static.a >"$out/ruby-make.log" 2>&1 ||
+    make -C "$b" -j"$jobs" libruby-static.a >"$out/ruby-make.log" 2>&1 ||
         { grep 'error:' "$out/ruby-make.log" | sort -u | head -20; exit 1; }
+    # Extensions and encodings (mkmf runs on the baseruby with the cross configuration).
+    make -C "$b" -j"$jobs" exts libencs >>"$out/ruby-make.log" 2>&1 ||
+        { grep -E 'error:|Error|rror ' "$out/ruby-make.log" | sort -u | head -20; exit 1; }
+    # libruby-static.a carries dummy Init_ext/Init_enc (dmyext.o, dmyenc.o): the full archive swaps
+    # them for the real ones and holds every extension and encoding (as tsukuru-player does).
+    local full="$out/libruby-full.a" a
+    local inc=(-I"$out/src/ruby/include" -I"$b/.ext/include/x86_64-freebsd13" -I"$b" -I"$out/src/ruby")
+    [[ -f $b/ext/extinit.c ]] || { echo "ext/extinit.c missing: no static extensions built" >&2; exit 1; }
+    "$cc" -O2 "${inc[@]}" -c "$b/ext/extinit.c" -o "$b/ext/extinit.o"
+    if [[ -f $b/enc/encinit.c ]]; then "$cc" -O2 "${inc[@]}" -I"$out/src/ruby/enc" -c "$b/enc/encinit.c" -o "$b/enc/encinit.o"; fi
+    rm -f "$full"
+    {
+        echo "CREATE $full"
+        echo "ADDLIB $b/libruby-static.a"
+        for a in "$b"/enc/libenc.a "$b"/enc/libtrans.a "$b"/ext/*/*.a "$b"/ext/*/*/*.a; do
+            if [[ -f $a ]]; then echo "ADDLIB $a"; fi
+        done
+        echo "SAVE"
+        echo "END"
+    } | llvm-ar-18 -M
+    llvm-ar-18 d "$full" dmyext.o dmyenc.o
+    llvm-ar-18 q "$full" "$b/ext/extinit.o"
+    if [[ -f $b/enc/encinit.o ]]; then llvm-ar-18 q "$full" "$b/enc/encinit.o"; fi
+    llvm-ar-18 s "$full"
     # libc gaps (ps5_ruby_shims.c) and a link + module check of an embedding test program.
-    local inc=(-I"$out/src/ruby/include" -I"$out/ruby-build/.ext/include/x86_64-freebsd13")
     "$cc" -O2 -Wall -ffunction-sections -fdata-sections -c "$native/src/play/mkxpz/ps5_ruby_shims.c" -o "$out/ps5_ruby_shims.o"
     rm -f "$out/libakeno-ruby-shims.a" && llvm-ar-18 rcs "$out/libakeno-ruby-shims.a" "$out/ps5_ruby_shims.o"
     "$cc" -O2 "${inc[@]}" -c "$native/tests/mkxpz/ruby_ps5_link.c" -o "$out/ruby_ps5_link.o"
-    "$repo/ps5/tools/ps5-link" "$out/ruby_ps5_link.o" "$out/libakeno-ruby-shims.a" "$out/ruby-build/libruby-static.a" \
+    "$repo/ps5/tools/ps5-link" "$out/ruby_ps5_link.o" "$out/libakeno-ruby-shims.a" "$full" "$out/zlib/lib/libz.a" \
         -o "$out/ruby_ps5_link.elf"
     python3 -I "$repo/ps5/tools/check-module.py" "$out/ruby_ps5_link.elf"
-    echo "Ruby (PS5): $out/ruby-build/libruby-static.a (links: $out/ruby_ps5_link.elf)"
+    echo "Ruby (PS5): $full ($(llvm-ar-18 t "$full" | wc -l) objects, extensions: $(cd "$b/ext" && ls -d */ | tr -d / | tr '\n' ' '))"
 }
 
 case ${1:-} in
