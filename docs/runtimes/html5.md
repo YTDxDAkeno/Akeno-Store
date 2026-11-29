@@ -162,29 +162,59 @@ mit WebKits Content Rule Lists tun); Daten (localStorage, IndexedDB, Cache) nur 
 dem DualSense (Standard-Mapping); Audio-Autoplay ohne Benutzergeste; Beenden über `window.close()`
 oder das Akeno-Menü, danach zurück in den Hub wie bei den anderen Runtimes.
 
-## 3. Blocker und Aufwand
+## 5. Tests
 
-1. **WPE WebKit für Akeno bauen** (Parallax' `port/deps/build.sh` und `port/webkit/build.sh` als
-   Vorlage, GPL-3.0/LGPL): Abhängigkeiten (GLib, libsoup, Cairo/Skia, ICU 76, GStreamer …), WebKit am
-   Stand 15486a0178 mit Parallax' Patches, libc++ 19, ps5-opengl oder RADV/ANGLE. Rechenzeit und
-   Speicher übersteigen diese Umgebung (4 geteilte CPUs) bei weitem. Aufwand: 1-2 Wochen für einen
-   lauffähigen Kiosk-UIProcess in Akeno, plus Konsolentests.
-2. **Kiosk-Shell in Akenos Spielmodus:** UIProcess ohne Browser-UI (Parallax' `ps5browser.c` ohne
-   Tabs/Menüs, `wpe-ps5`-Backend übernehmen), Gamepad-Modus als Standard, Content-Rule-Liste „nur
-   127.0.0.1:<port>“. 3-5 Tage.
-3. **Hilfsprozesse:** Child-ELF des eigenen Builds im Akeno-Titel mitliefern und über elfldr
-   (127.0.0.1:9021) starten; der Titel muss sich wie Parallax entsperren (etaHEN). Ohne elfldr kein
-   Start – das ist auf etaHEN-Konsolen Standard.
-4. Danach: Bibliotheks-Installer für HTML5-Spiele (itch.io-Web-Builds) – der Installer legt Spiele
-   schon unter `library/<id>/game` ab.
+- `make -C native html5-page` (Teil von `make test`, 84 Prüfungen): Farben; Rasterung
+  (Kantenglättung, Transformationen, Bögen, even-odd, Clip, Verlauf, drawImage mit
+  Quellrechteck, ImageData); HTML-Zerlegung; Umgebung (XHR, fetch, offline-Ablehnung, 404,
+  Timer, rAF, Tasten, Gamepad-Events, localStorage über zwei Starts); Ton (WAV-Dekodierung mit
+  Umtastung 22,05 → 48 kHz, Mischung, Schleife, Stopp); **MDN Breakout**
+  (`native/tests/fixtures/html5/breakout`, CC0, Herkunft in `SOURCE.txt`): Ziegel, Schläger,
+  Text, Ballbahn nach 30 Bildern, Schläger per Pad-Taste, weiter bis zum Game-Over (1064 Bilder)
+  ohne Skriptfehler.
+- `native/tests/html5/play.sh <akeno> <arbeitsordner>`: Breakout durch Akenos echten Spielmodus
+  (`--play=breakout`, SDL-Fenster unter Xvfb, Ton-Treiber dummy), ArrowRight in Bild 40-70
+  gedrückt, Bildschirmfoto nach 90 Bildern: Ziegel, Text „Score: 0 / Lives: 3“ in Inter, Ball, der
+  Schläger ist an den rechten Rand gefahren, grauer Canvas-Hintergrund (#eee aus dem CSS).
+- PS5: QuickJS und alle Dateien unter `native/src/play/html5/` mit `ps5/tools/ps5-cc`/`ps5-c++`
+  übersetzt; ganzer Titel mit `AKENO_HTML5=1 bash ps5/build.sh` siehe Abschlussbericht des Agenten
+  bzw. STATUS.md.
 
-Ein Host-Test mit einer echten Engine (z. B. WPE oder WebKitGTK des Systems) wurde nicht gebaut:
-die Pakete sind hier nicht installiert, und ein Test des PC-Browsers sagt nichts über die PS5-Engine.
+## 6. Nächste Stufen
 
-## 4. Test auf der Konsole (sobald 1-3 erledigt sind)
+1. **Konsolentest** (7.), Bildrate bei 1080p messen. Die Canvas wird pro Bild in Software
+   zusammengesetzt und über den SDL-Software-Renderer skaliert.
+2. **WebGL 1/2** auf GLES über ps5-opengl: `getContext('webgl')` als Bindung an GLES 3 im
+   SDL-GL-/EGL-Fenster, das der OpenGL-Agent bereitstellt (`SDL_GL_*`; auf der PS5 EGL mit
+   nativem Fenster 0). Danach Canvas 2D wahlweise auf GL. Voraussetzung für PixiJS, RPG Maker MZ,
+   Phaser/Construct im WebGL-Modus. Der Haken ist bereits da: `__ak.webgl` (Prelude ruft es, wenn
+   vorhanden).
+3. **WebAssembly** ohne JIT: Interpreter wie WAMR (Apache-2.0, „fast interpreter“) oder wasm3 (MIT)
+   als `WebAssembly`-Objekt – für Godot-, Unity- und Emscripten-Exporte; Threads/SharedArrayBuffer
+   erst danach.
+4. **IndexedDB** auf Dateien in `<saves>/webdata/idb/` (Schlüssel/Wert genügt localforage,
+   Construct und Unitys `/idbfs`).
+5. **WebSockets** nur zu Hosts, die das Spiel selbst verwendet: Liste im Spielprofil, beim
+   Einrichten bestätigt, Verbindung über Akenos HTTP-/TLS-Schicht. Bis dahin meldet `WebSocket`
+   sofort `error`/`close`.
+6. MP3/AAC-Ton, Text/HTML-Overlays (DOM-Text wird nicht gezeichnet), Video.
 
-1. Akeno mit eingebauter Engine bauen, Child-ELF im Titel; etaHEN mit elfldr aktiv.
-2. Ein HTML5-Spiel (z. B. ein RPG-Maker-MV-Projekt oder ein itch.io-Web-Build) in die Bibliothek legen.
-3. Starten: Bild im Vollbild ohne Browser-Elemente, DualSense im Spiel (Gamepad API), Ton ohne
-   Klick, Spielstand nach Neustart noch da (`<saves>/webdata`).
-4. Netzwerk trennen: das Spiel startet trotzdem (nur Loopback). Akeno-Protokoll: `[html5] serving …`.
+Bekannte Grenzen von Stufe 1: `strokeText` füllt; Strichenden immer `butt`, Ecken rund;
+Schatten und `filter` werden ignoriert; `isPointInPath` ist immer `false`; Text nur in Inter (jede
+CSS-Schriftfamilie); Radialverläufe nur konzentrisch genau; `toDataURL` liefert eine leere URL.
+
+## 7. Test auf der Konsole
+
+1. `AKENO_HTML5=1 bash ps5/build.sh`, Titel installieren (etaHEN/elfldr wird **nicht** gebraucht).
+2. Breakout als Spiel anlegen: `native/tests/fixtures/html5/breakout` nach
+   `/data/akeno/library/breakout/game` kopieren und als HTML5-Spiel importieren (oder ein
+   `profile.json` wie in `tests/html5/play.sh` mit `"runtime": "html5"`).
+3. Starten: Bild füllt die Höhe, graue Spielfläche auf weißem Rand, Ball bewegt sich, Steuerkreuz
+   bewegt den Schläger, kein Zeiger, keine Browser-Elemente.
+4. Create + Options zusammen → zurück im Hub. Akeno-Log: `[html5] Seite index.html …`,
+   `[html5] beendet nach N Bildern`; Fehler als `[html5] Fehler: …`.
+5. Bildrate: der Ball läuft 2 px pro Bild; sichtbar langsamer heißt unter 60 Bilder/s – N Bilder
+   und Spieldauer aus dem Log notieren.
+6. Ein Spiel mit `localStorage`-Spielstand zweimal starten: Stand bleibt
+   (`<saves>/webdata/localStorage.json`).
+7. Ein Spiel mit `.ogg`-Ton: Ton ohne Tastendruck.
