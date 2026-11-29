@@ -83,6 +83,11 @@ fetch() {
         git -C "$src/liblcf" apply --whitespace=nowarn "$native/src/play/easyrpg/liblcf-codepage.patch"
         echo "  liblcf: code pages without ICU (liblcf-codepage.patch)"
     fi
+    # The player's Exists() uses access(), which fails for a PS5 title under /data; stat() works.
+    if [[ -f $native/src/play/easyrpg/player-ps5-exists.patch ]] && ! grep -q "__PROSPERO__" "$src/player/src/platform.cpp"; then
+        patch -d "$src/player" -p1 -N -s <"$native/src/play/easyrpg/player-ps5-exists.patch"
+        echo "  player: Exists() through stat() on the PS5 (player-ps5-exists.patch)"
+    fi
 }
 
 # Generated headers shared by both builds.

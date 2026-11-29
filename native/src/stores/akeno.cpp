@@ -11,6 +11,8 @@
 #include "core/fs.hpp"
 #include "core/json.hpp"
 #include "core/util.hpp"
+#include "runtime/runtimes.hpp"
+#include "stores/github.hpp"
 #include "stores/provider.hpp"
 
 #include <algorithm>
@@ -199,11 +201,29 @@ bool akeno_catalog(std::string_view text, std::vector<Game> &out, std::string &e
             game.size = static_cast<std::uint64_t>(std::max<std::int64_t>(0, entry["size"].integer()));
             game.profile = "akeno-" + key;
             game.engine_hint = entry.str("engine");
-            if (!is_https_url(game.artifact_url) || (game.sha256.size() != 64 && game.size == 0))
+            // Or the official GitHub release, resolved on the console when the player installs it
+            // (GitHub's SHA-256 digest; the size GitHub states for older assets without one).
+            const json::Value github = entry["github"];
+            const bool from_github = github.is_object() && !github.str("repo").empty();
+            if (from_github)
+            {
+                game.source_repo = github.str("repo");
+                game.asset_name = github.str("asset");
+            }
+            else if (!is_https_url(game.artifact_url) || (game.sha256.size() != 64 && game.size == 0))
                 return;
+            // A game for a runtime this build lacks is listed, not offered for download.
+            if (const std::string needs = entry.str("needs_runtime"); !needs.empty() && !runtime_integrated(needs))
+            {
+                game.runtime = needs;
+                game.access = Access::External;
+                game.compat = Compat::Incompatible;
+                out.push_back(std::move(game));
+                return;
+            }
             game.runtime = "akeno";
             game.access = Access::Install;
-            game.resolved = true;
+            game.resolved = !from_github;
         }
         else if (route == "external")
         {
@@ -236,6 +256,13 @@ class AkenoCatalog final : public Provider
         return "Kuratierte kostenlose, Online- und Fanspiele mit ehrlichem Kompatibilitätsstatus. Native Ports "
                "kommen aus dem signierten ProsperoStore; alle anderen zeigen, welche Akeno-Runtime sie brauchen "
                "und wie weit sie ist.";
+    }
+
+    bool resolve(ProviderContext &context, Game &game, std::string &error) override
+    {
+        if (game.source_repo.empty())
+            return Provider::resolve(context, game, error);
+        return resolve_github_latest(context, game.source_repo, game.asset_name, game, error, true);
     }
 
     bool refresh(ProviderContext &context, std::vector<Game> &out, std::string &error) override

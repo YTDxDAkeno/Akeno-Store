@@ -64,7 +64,10 @@ bool prosperostore_manifest(std::string_view manifest, std::string_view signatur
 bool prosperostore_index(std::string_view index, std::vector<Game> &out, std::string &error);
 bool prosperostore_app(std::string_view app, Game &game, std::string &error);
 bool recompstore_catalog(std::string_view catalog, std::vector<Game> &out, std::string &error);
-bool github_release(std::string_view release, const std::string &wanted_asset, Game &game, std::string &error);
+// `size_only_ok`: a library game (files a runtime opens, not a PS5 title) may fall back to the size
+// GitHub states when an older asset has no SHA-256 digest; PS5 titles always need the digest.
+bool github_release(std::string_view release, const std::string &wanted_asset, Game &game, std::string &error,
+                    bool size_only_ok = false);
 bool itch_feed(std::string_view rss, bool allow_adult, std::vector<Game> &out, std::string &error,
                const std::string &engine_hint = {});
 // itch.io: a game page's data.json (its numeric id) and a game's upload list.

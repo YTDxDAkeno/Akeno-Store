@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 29. November 2026, Version `01.006.001` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.006.002` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
@@ -8,6 +8,17 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 **Architektur seit `01.004.000`:** Spiele laufen in Akeno selbst. Akeno startet seinen eigenen Titel
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
+
+**Konsolentest `01.006.001` (Nutzer, 29. November 2026):**
+
+- Der **KOMPLETT-Build mit Windows-Runtime** (eboot oberhalb von 4 GiB) **startet auf der PS5**, alle
+  Kataloge laden. Damit ist das größte Risiko der Windows-Runtime ausgeräumt.
+- RPG-Maker-Spiele bleiben schwarz. Das neue Protokoll zeigt die Ursache:
+  `[easyrpg] Fehler: Invalid --project-path /data/akeno/library/<id>/game`, danach 0 Bilder. EasyRPG
+  prüft Ordner mit `access()`, das für einen PS5-Titel unter `/data` scheitert; danach wartet der Player
+  auf eine Taste von stdin, die es auf der Konsole nicht gibt. Außerdem darf ein Prozess nach
+  `sceSystemServiceLoadExec` `/data` womöglich nicht auflisten (Erkenntnis aus Dulcamara).
+  Behoben in `01.006.002` (siehe CHANGELOG), auf der Konsole noch nicht bestätigt.
 
 **Konsolentest `01.006.000`, Testbuild mit Linux, HTML5, OpenGL und Java (Nutzer, 29. November 2026):**
 

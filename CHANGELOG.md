@@ -1,5 +1,21 @@
 # Änderungen
 
+## 01.006.002 – RPG-Maker-Start auf der PS5, Windows-Spiele installierbar
+
+Nach dem Konsolentest von `01.006.001` (Protokoll: „Invalid --project-path“):
+
+- **EasyRPG findet den Spielordner:** `Exists()` prüft auf der PS5 mit `stat()` statt `access()`
+  (`player-ps5-exists.patch`).
+- **/data-Freigabe im Spielmodus:** Akeno fragt als Erstes in `main()` den Homebrew-Enabler (etaHEN über
+  127.0.0.1:9028, LegacyJB/OnionHEN über die Anfragedatei), ob der Prozess `/data` auflisten darf –
+  angepasst aus Dulcamara (GPL-3.0-or-later). Das Ergebnis steht als `[akeno] /data listing:` im Protokoll.
+- **Kein Hängen bei Player-Fehlern:** Meldet EasyRPG einen Fehler, kehrt Akeno in den Hub zurück und
+  zeigt den Grund, statt auf eine Taste von stdin zu warten.
+- **Windows-Spiele installierbar:** itch.io-Windows-Spiele und Sonic Robo Blast 2 (offizielle
+  GitHub-Veröffentlichung, auf der Konsole aufgelöst und mit GitHubs SHA-256 geprüft) lassen sich in
+  Builds mit Windows-Runtime herunterladen. Experimentell; Direct3D-11/Vulkan-Spiele laufen noch nicht.
+- **HTML5-Spiele von itch.io installierbar** in Builds mit HTML5-Runtime (Canvas 2D).
+
 ## 01.006.001 – Schwarzes Bild im Spielmodus behoben
 
 Nach dem ersten Konsolentest von `01.006.000` (RPG-Maker-Spiele zeigten nur Schwarz):

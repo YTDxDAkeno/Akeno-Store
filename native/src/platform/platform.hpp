@@ -40,6 +40,10 @@ std::int64_t unix_time();
 // Console language (1 = English, 4 = German, ...); the host reads $LANG.
 bool prefers_german();
 
+// PS5: ask the homebrew enabler (etaHEN, LegacyJB, OnionHEN) to let this process list /data.
+// Call first thing in main(), before any thread exists. Returns what happened, for the log.
+// The host returns "host".
+std::string ensure_data_listable();
 // Hide the boot splash once the first frame is drawn (PS5).
 void first_frame_shown();
 

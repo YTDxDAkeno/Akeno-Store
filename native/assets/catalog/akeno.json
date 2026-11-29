@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2026112901,
+  "revision": 2026112902,
   "about": "Akeno-Katalog: kuratierte kostenlose, Online- und Fanspiele (Master-Prompt Abschnitt 9). Enthält nur Fakten und Wege. Native PS5-Ports installiert der signierte ProsperoStore; alle anderen Einträge nennen die Akeno-Runtime, die sie brauchen, und deren Stand. Kein Eintrag ist 'verifiziert', bevor er auf einer PS5 getestet wurde.",
   "games": [
     {
@@ -386,7 +386,7 @@
     },
     {
       "id": "srb2",
-      "route": "external",
+      "route": "library",
       "title": "Sonic Robo Blast 2",
       "developer": "Sonic Team Junior",
       "category": "Plattformspiel",
@@ -406,11 +406,15 @@
       "controller": "Gamepad-Unterstützung im Spiel",
       "page": "https://www.srb2.org/",
       "compat": {
-        "status": "incompatible",
-        "note": "Windows-Build (SDL2, OpenGL oder Software-Renderer). Braucht Akenos Windows-Runtime."
+        "status": "experimental",
+        "note": "Offizieller Windows-Build (SDL2, Software-Renderer als Standard) aus der neuesten GitHub-Veröffentlichung von STJr/SRB2; Akeno lädt ihn auf der Konsole und prüft ihn mit GitHubs SHA-256 (ältere Dateien nur über die Größe). Läuft in Akenos Windows-Runtime; auf der PS5 noch nicht getestet."
       },
-      "platform": "windows",
-      "icon": "https://raw.githubusercontent.com/STJr/SRB2/master/srb2.png"
+      "icon": "https://raw.githubusercontent.com/STJr/SRB2/master/srb2.png",
+      "github": {
+        "repo": "STJr/SRB2",
+        "asset": "SRB2-*-Full.zip|*Full*.zip"
+      },
+      "needs_runtime": "windows"
     },
     {
       "id": "ring-racers",

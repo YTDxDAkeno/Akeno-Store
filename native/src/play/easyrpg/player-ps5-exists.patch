@@ -1,0 +1,14 @@
+--- a/src/platform.cpp
++++ b/src/platform.cpp
+@@ -48,6 +48,11 @@
+ #elif defined(__vita__)
+ 	struct SceIoStat sb;
+ 	return (::sceIoGetstat(filename.c_str(), &sb) >= 0);
++#elif defined(__PROSPERO__)
++	// Akeno: access() fails for a PS5 title under /data although the path exists (console test
++	// 29.11.2026: "Invalid --project-path"); stat() works there, as in Akeno's own fs.
++	struct stat sb;
++	return ::stat(filename.c_str(), &sb) == 0;
+ #else
+ 	return ::access(filename.c_str(), F_OK) != -1;
+ #endif

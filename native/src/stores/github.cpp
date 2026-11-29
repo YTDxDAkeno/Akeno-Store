@@ -52,7 +52,8 @@ static bool valid_repository(const std::string &repository)
 
 namespace parse
 {
-bool github_release(std::string_view release, const std::string &wanted_asset, Game &game, std::string &error)
+bool github_release(std::string_view release, const std::string &wanted_asset, Game &game, std::string &error,
+                    bool size_only_ok)
 {
     const json::Document doc = json::Document::parse(release, 8 * 1024 * 1024);
     const json::Value root = doc.root();
@@ -84,13 +85,14 @@ bool github_release(std::string_view release, const std::string &wanted_asset, G
         return false;
     }
     const std::string digest = chosen.str("digest");
-    if (!starts_with(digest, "sha256:") || digest.size() != 7 + 64)
+    const bool has_digest = starts_with(digest, "sha256:") && digest.size() == 7 + 64;
+    if (!has_digest && !(size_only_ok && chosen["size"].integer() > 0))
     {
         error = "GitHub lists no SHA-256 for this asset, so it cannot be verified";
         return false;
     }
-    const std::string sha = lower(digest.substr(7));
-    if (!game.sha256.empty() && !digest_equal(game.sha256, sha))
+    const std::string sha = has_digest ? lower(digest.substr(7)) : std::string();
+    if (has_digest && !game.sha256.empty() && !digest_equal(game.sha256, sha))
     {
         error = "The store's SHA-256 differs from GitHub's digest";
         return false;
@@ -115,7 +117,7 @@ bool github_release(std::string_view release, const std::string &wanted_asset, G
 } // namespace parse
 
 bool resolve_github_latest(ProviderContext &context, const std::string &repository, const std::string &pattern,
-                           Game &game, std::string &error)
+                           Game &game, std::string &error, bool size_only_ok)
 {
     if (!valid_repository(repository))
     {
@@ -132,7 +134,7 @@ bool resolve_github_latest(ProviderContext &context, const std::string &reposito
             error += " (rate limit; try again later)";
         return false;
     }
-    if (!parse::github_release(response.body, pattern, game, error))
+    if (!parse::github_release(response.body, pattern, game, error, size_only_ok))
         return false;
     game.resolved = true;
     return true;

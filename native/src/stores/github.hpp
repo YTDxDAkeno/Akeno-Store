@@ -14,6 +14,6 @@ bool glob_match(std::string_view pattern, std::string_view text);
 // version for the first asset matching `pattern` (or the only title-ID-named ZIP).
 // GitHub publishes a SHA-256 digest for each asset; without one nothing is installable.
 bool resolve_github_latest(ProviderContext &context, const std::string &repository, const std::string &pattern,
-                           Game &game, std::string &error);
+                           Game &game, std::string &error, bool size_only_ok = false);
 
 } // namespace akeno

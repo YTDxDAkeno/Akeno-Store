@@ -33,6 +33,7 @@ std::deque<std::string> log_lines;
 } // namespace
 
 void init() { fs::make_dirs(data_dir()); }
+std::string ensure_data_listable() { return "host"; }
 void shutdown() {}
 const char *name() { return "Linux-Host"; }
 bool is_console() { return false; }

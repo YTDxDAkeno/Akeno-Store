@@ -3,7 +3,7 @@
 #pragma once
 
 // The title's content version (sce_sys/param.json contentVersion).
-#define AKENO_VERSION "01.006.001"
+#define AKENO_VERSION "01.006.002"
 
 #include <cstdint>
 #include <string>

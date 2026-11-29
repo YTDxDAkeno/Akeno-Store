@@ -200,8 +200,17 @@ static void test_other_stores()
       <item><title>Bad link</title><link>https://evil.example/x</link></item></channel></rss>)";
     CHECK(parse::itch_feed(rss, false, itch, error));
     CHECK(itch.size() == 2);
-    CHECK(itch[0].access == Access::Runtime && itch[0].runtime == "web" && itch[0].description == "Fun & fast");
-    CHECK(itch[1].access == Access::External && itch[1].has_tag("visual-novel") && itch[1].runtime == "windows");
+    // Installable through the itch.io API once the build has the runtime, listed otherwise.
+    CHECK(itch[0].description == "Fun & fast");
+    if (runtime_integrated("html5"))
+        CHECK(itch[0].access == Access::Install && itch[0].runtime == "akeno" && itch[0].has_tag("browser"));
+    else
+        CHECK(itch[0].access == Access::Runtime && itch[0].runtime == "web");
+    CHECK(itch[1].has_tag("visual-novel"));
+    if (runtime_integrated("windows"))
+        CHECK(itch[1].access == Access::Install && itch[1].runtime == "akeno" && itch[1].has_tag("pc"));
+    else
+        CHECK(itch[1].access == Access::External && itch[1].runtime == "windows");
     CHECK(!parse::itch_feed("<!DOCTYPE x [<!ENTITY a 'b'>]><rss></rss>", false, itch, error));
 
     std::vector<Game> gj;

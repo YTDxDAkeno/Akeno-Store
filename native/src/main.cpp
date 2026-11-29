@@ -120,7 +120,11 @@ bool save_screenshot(SDL_Renderer *renderer, const std::string &path)
 
 int main(int argc, char **argv)
 {
+    // Before anything else and before any thread: a process started by sceSystemServiceLoadExec
+    // (play mode) may not list /data, which every runtime needs for its game folder.
+    const std::string data_access = platform::ensure_data_listable();
     platform::init();
+    platform::log("[akeno] /data listing: %s", data_access.c_str());
     // Play mode: the hub restarted this title to run one game with an integrated runtime,
     // or a home-screen tile asked for a game (argument, or the payload's hand-over file).
     play::Request request = play::parse_arguments(argc, argv);

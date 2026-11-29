@@ -10,6 +10,7 @@ Startcode), deshalb wird er als Ganzes unter der GPL-3.0 verbreitet.
 | [ps5-native-app-boilerplate](https://github.com/drakmor/ps5-native-app-boilerplate) | `470695e` | `app_crt.cpp`, PIE-Layout, `ps5-native-tool` (Build), `sce_module/libc.prx` | GPL-3.0-or-later |
 | [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | Header, Systemstubs, libc++/libc++abi/libunwind (statisch) | GPL-3.0 (Dateien mit eigenen Hinweisen; libc++ Apache-2.0 WITH LLVM-exception) |
 | [lowbit/ps5-openrct2](https://github.com/lowbit/ps5-openrct2) Runtime | `e2d9a82` | `ps5/runtime/*` | GPL-3.0 |
+| [Oliv3rmoon/Dulcamara](https://github.com/Oliv3rmoon/Dulcamara) (SwanStationPS5) | `6ba3c12` | `native/src/platform/ps5_unlock.cpp`: /data-Freigabe beim Homebrew-Enabler (etaHEN 127.0.0.1:9028, Anfragedatei), angepasst | GPL-3.0-or-later |
 | [ps5-payload-dev/SDL](https://github.com/ps5-payload-dev/SDL) | `ee4c47dc` + OpenRCT2-Patches | Video, Audio, Controller | zlib |
 | [Monocypher](https://github.com/LoupVaillant/Monocypher) | `0d85f98` | Ed25519 | CC0 / BSD-2-Clause |
 | [yyjson](https://github.com/ibireme/yyjson) | `9ddba00` | JSON | MIT |

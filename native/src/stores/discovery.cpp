@@ -9,6 +9,7 @@
 // Nothing here launches another application or an executable from a download.
 #include "core/json.hpp"
 #include "core/util.hpp"
+#include "runtime/runtimes.hpp"
 #include "stores/itch_store.hpp"
 #include "stores/provider.hpp"
 
@@ -107,10 +108,10 @@ bool itch_feed(std::string_view rss, bool allow_adult, std::vector<Game> &out, s
         classify_title(game, raw_title);
         const std::string platforms = xml_text(item, "platforms");
         const bool windows = platforms.find("<windows>yes</windows>") != std::string::npos;
-        if (!engine_hint.empty() && windows)
-        {
-            // An RPG Maker 2000/2003 game: its Windows download carries the game data the
-            // integrated runtime plays (the files decide after the download).
+        const bool html = platforms.find("<html>yes</html>") != std::string::npos;
+        // A game for Akeno's own library: downloaded through the itch.io API (the player's key),
+        // its engine detected from the files, played by an integrated runtime.
+        const auto installable = [&](const char *note) {
             game.runtime = "akeno";
             game.engine_hint = engine_hint;
             game.access = Access::Install;
@@ -122,12 +123,31 @@ bool itch_feed(std::string_view rss, bool allow_adult, std::vector<Game> &out, s
             game.profile = "itch-" + slug.substr(0, 56);
             while (!game.profile.empty() && game.profile.back() == '-')
                 game.profile.pop_back();
+            game.compat = Compat::Experimental;
+            game.compat_note = note;
+        };
+        if (!engine_hint.empty() && windows)
+        {
+            // An RPG Maker 2000/2003 game: its Windows download carries the game data the
+            // integrated runtime plays (the files decide after the download).
+            installable("RPG Maker 2000/2003 über Akenos eingebaute EasyRPG-Runtime; auf der Konsole noch nicht getestet.");
             game.tags.push_back("rpgmaker");
             game.tags.push_back("singleplayer");
-            game.compat = Compat::Experimental;
-            game.compat_note = "RPG Maker 2000/2003 über Akenos eingebaute EasyRPG-Runtime; auf der Konsole noch nicht getestet.";
         }
-        else if (platforms.find("<html>yes</html>") != std::string::npos)
+        else if (windows && runtime_integrated("windows"))
+        {
+            installable("Windows-Download über die itch.io-API; Akeno erkennt die Engine nach dem Download und startet "
+                        "das Spiel in seiner Windows-Runtime (Wine). Experimentell: Spiele mit Direct3D 11/Vulkan "
+                        "(viele Unity-/GameMaker-Spiele) laufen noch nicht.");
+            game.tags.push_back("pc");
+        }
+        else if (html && runtime_integrated("html5"))
+        {
+            installable("HTML5-Download über die itch.io-API, gespielt in Akenos HTML5-Runtime (Canvas 2D). "
+                        "Experimentell: WebGL- und WebAssembly-Spiele laufen noch nicht.");
+            game.tags.push_back("browser");
+        }
+        else if (html)
         {
             game.runtime = "web";
             game.launch_url = link;
