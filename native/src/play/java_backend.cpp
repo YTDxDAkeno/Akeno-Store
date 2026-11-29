@@ -14,6 +14,7 @@
 #include "core/util.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/guard.hpp"
 #include "play/play.hpp"
 
 #include <jni.h>
@@ -427,6 +428,9 @@ bool to_hub = false;
 void finish_play(int code)
 {
     platform::log("[play] Java game %s ended with System.exit(%d)", game_id.c_str(), code);
+    // A JVM that did not come up is a failed start for the guard; System.exit of a running game is not.
+    if (vm_created)
+        guard::mark_clean_exit(); // --- guard: this runtime ends the process itself (play/guard.hpp)
     if (!vm_created)
     {
         fs::make_dirs(fs::join(platform::data_dir(), "launch"));
