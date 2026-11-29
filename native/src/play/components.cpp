@@ -26,6 +26,14 @@ const std::vector<ComponentSpec> &component_specs()
          "win/wine/lib/wine/x86_64-unix/ntdll.prx",
          "LGPL-2.1-or-later (Wine, Prospero Win); weitere in notices/THIRD_PARTY.md",
          "LICENSE,THIRD_PARTY.md,SOURCES.txt,LICENSES/"},
+        // jvm: ProsperoCraft's title folder PPSA99874/ holds the OpenJDK 25 class library of the
+        // ps5-java25-homebrew port under assets/java25/ (lib/modules, conf/, lib/security/, legal/;
+        // package_java25_jni.py:151-167 with package_native.py:105-120), its licences under
+        // licenses/ (OpenJDK LICENSE, ASSEMBLY_EXCEPTION, ADDITIONAL_LICENSE_INFO). HotSpot itself is
+        // linked into ProsperoCraft's eboot and is not part of the component (docs/runtimes/java.md).
+        {"jvm", "Java-Klassenbibliothek (OpenJDK 25 aus ProsperoCraft)", "prosperostore:PPSA99874", "assets/java25/",
+         "assets/java25/lib/modules", "GPL-2.0-only mit Classpath-Ausnahme (OpenJDK); ProsperoCraft GPL-3.0-or-later",
+         "licenses/"},
     };
     return specs;
 }

@@ -76,8 +76,17 @@ const std::vector<RuntimeInfo> &akeno_runtimes()
         },
         {"java", "Java / JVM / LWJGL", "Java-Desktop-Spiele (JAR), libGDX- und LWJGL-Spiele",
          "OpenJDK-25-Port für die PS5 (ps5-java25-homebrew, GPL-2.0 mit Classpath-Ausnahme), Interpreter-Modus",
-         "Geplant: der Port läuft auf der Konsole, die Einbettung in fremde Titel ist dort noch nicht abgeschlossen",
-         RuntimeState::Planned},
+#if defined(AKENO_WITH_JAVA) && defined(AKENO_HOST)
+         "Linux-Host (nur zum Testen): startet JAR-Spiele mit der JVM des installierten JDK im Akeno-Prozess",
+         RuntimeState::Integrated, nullptr},
+#elif defined(AKENO_WITH_JAVA)
+         "In Akeno eingebaut, auf der PS5 ungetestet: HotSpot im eboot, Klassenbibliothek aus der Komponente „jvm“",
+         RuntimeState::Integrated, "jvm"},
+#else
+         "Geplant: HotSpot des Ports muss in Akenos eboot gebaut werden (Java-Home ist im Port fest auf "
+         "/app0/assets/java25); die Klassenbibliothek kommt als Komponente „jvm“ aus ProsperoCraft",
+         RuntimeState::Planned, "jvm"},
+#endif
         {"html5", "HTML5 / JavaScript / WebAssembly", "Heruntergeladene Web-Spiele, RPG Maker MV/MZ, Web-Exporte",
          "WebKit-Engine ohne Browser-Oberfläche, wie in ProsperoWeb und Parallax Browser (LGPL/BSD, GPL-3.0)",
          "Geplant: die Engine muss für Akenos Spielmodus gebaut werden", RuntimeState::Planned},

@@ -20,6 +20,8 @@ int run_windows(const GameProfile &profile, std::string &error);
 int run_linux(const GameProfile &profile, std::string &error);
 // Implemented in mkxpz_backend.cpp when the RPG Maker XP/VX/VX Ace runtime is compiled in.
 int run_mkxpz(const GameProfile &profile, std::string &error);
+// Implemented in java_backend.cpp when the Java runtime is compiled in.
+int run_java(const GameProfile &profile, std::string &error);
 
 bool runtime_built(const std::string &runtime)
 {
@@ -37,6 +39,10 @@ bool runtime_built(const std::string &runtime)
 #endif
 #ifdef AKENO_WITH_LINUX
     if (runtime == "linux")
+        return true;
+#endif
+#ifdef AKENO_WITH_JAVA
+    if (runtime == "java")
         return true;
 #endif
     (void)runtime;
@@ -76,6 +82,10 @@ int run(const std::string &id, std::string &error)
 #ifdef AKENO_WITH_LINUX
     if (profile->runtime == "linux")
         return run_linux(*profile, error);
+#endif
+#ifdef AKENO_WITH_JAVA
+    if (profile->runtime == "java")
+        return run_java(*profile, error);
 #endif
     error = "Die Akeno-Runtime \"" + profile->runtime + "\" ist in diesem Build nicht enthalten";
     return -1;

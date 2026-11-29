@@ -48,6 +48,16 @@ ifeq ($(MKXPZ),1)
 RUNTIME_FLAGS += -DAKENO_WITH_MKXPZ=1 -DAKENO_MKXPZ_BIN='"$(CURDIR)/build/mkxpz/host/bin/mkxp-z"'
 endif
 # ---- end GL / mkxp-z
+# ---- Java runtime (src/play/java_backend.cpp). JAVA=1: host test path, the JDK of this PC through
+# dlopen(libjvm.so); `make java-test` builds it into build/host-java and plays test JARs.
+JAVA ?= 0
+JAVA_HOME_DIR ?= $(shell dirname "$$(dirname "$$(readlink -f "$$(command -v javac)")")" 2>/dev/null)
+ifeq ($(JAVA),1)
+RUNTIME_FLAGS += -DAKENO_WITH_JAVA=1 -I$(JAVA_HOME_DIR)/include -I$(JAVA_HOME_DIR)/include/linux \
+	-DAKENO_JAVA_HOME_DEFAULT='"$(JAVA_HOME_DIR)"'
+RUNTIME_LIBS += -ldl
+endif
+# ---- end Java runtime
 ALL_CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti $(WARN) $(INCLUDES) $(SDL_CFLAGS) -DAKENO_HOST=1 -DAKENO_ASSET_DIR='"$(CURDIR)/assets"' $(RUNTIME_FLAGS) $(CXXFLAGS)
 ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
@@ -56,7 +66,8 @@ CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/ins
 	src/play/rpgmaker.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
-	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp
+	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
+	src/play/java_backend.cpp
 THIRD_PARTY := third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c \
 	third_party/monocypher/monocypher-ed25519.c third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c \
 	third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c third_party/qrcodegen/qrcodegen.c
@@ -127,3 +138,15 @@ wine-check: $(CORE_OBJECTS)
 	$(CXX) $(ALL_CXXFLAGS) -I$(WINE_SRC)/include -I$(WINE_SRC)/src tests/wine_check.cpp $(CORE_OBJECTS) \
 		$(BUILD)/wine-check/*.o $(CURL_LIBS) -pthread -o $(BUILD)/akeno-wine-check
 	$(BUILD)/akeno-wine-check
+
+# ---- Java runtime tests: unit tests run with `make test`; java-test plays real JARs with the host JDK.
+.PHONY: java-unit java-test
+$(BUILD)/akeno-java-tests: $(CORE_OBJECTS) $(call obj,tests/java_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+java-unit: $(BUILD)/akeno-java-tests
+	$(BUILD)/akeno-java-tests
+test: java-unit
+java-test:
+	$(MAKE) JAVA=1 BUILD=build/host-java app
+	bash tests/java/run.sh $(CURDIR)/build/host-java/akeno
+# ---- end Java runtime tests
