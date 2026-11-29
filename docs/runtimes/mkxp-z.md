@@ -6,7 +6,7 @@ Stand 28. November 2026.
 | --- | --- |
 | Erkennung (`runtimes.cpp`) | eingebaut, getestet (`make -C native test`) |
 | Host | **kompiliert, Host getestet**: Ruby 3.1.3 + SDL_sound + mkxp-z 2.4.2; das eigene RGSS1-Testspiel läuft über `akeno --play` (Sprite gezeichnet, Bild zurückgelesen: bestanden) |
-| PS5 | **nicht gebaut** – wartet auf die GL-Grundlage ([opengl.md](opengl.md)) und einen PS5-Build von Ruby |
+| PS5 | **teilweise**: Ruby 3.1.3 für PS5 kompiliert und testgelinkt, GL-Fenster über SDL für PS5 kompiliert; mkxp-z selbst noch nicht gebaut (siehe „PS5-Stand") |
 
 ## Komponenten und Lizenzen
 
@@ -68,6 +68,27 @@ Host-Besonderheiten des Builds: `-Dstatic_executable=false`, `-Dshared_fluid=fal
 FluidSynth nur, wenn zur Laufzeit vorhanden), leere `libiconv.a`/`libcharset.a` (glibc hat
 `iconv`), `-ltheoradec`, Build-Ordner im Quellbaum (eingebettete Assets). Das Skript zeichnet ein Sprite, liest das Bild mit `Graphics.snap_to_bitmap` zurück und
 schreibt das Ergebnis.
+
+## PS5-Stand (01.006.000)
+
+| Baustein | Stufe |
+|---|---|
+| GL-Fenster über SDL (`ps5gl`, Host-Schicht) | Für PS5 kompiliert ([opengl.md](opengl.md), [host-layer.md](host-layer.md)) |
+| Ruby 3.1.3 statisch (`libruby-static.a`, x86_64-sie-ps5) | **Für PS5 kompiliert**: `native/tools/mkxpz.sh ps5-ruby`; ein Einbettungs-Testprogramm (`tests/mkxpz/ruby_ps5_link.c`: `ruby_init`, `rb_eval_string`) linkt mit `ps5-link` und besteht `check-module.py`. Nicht gestartet. |
+| libc-Lücken für Ruby | `native/src/play/mkxpz/ps5_ruby_shims.c` (12 Funktionen: `__flt_rounds`, `nl_langinfo`, `crypt`, `chown`, `umask`, `setgid`, `getpwnam`, `endpwent`, `execl`, `execle`, `popen`, `pclose` – schwach, ENOSYS) |
+| Ruby-Erweiterungen (zlib u. a.) | nicht gebaut: der Testlink nutzt ein leeres `Init_ext`. Essentials braucht `Zlib` → nächster Schritt `ext/zlib` statisch mit der zlib des Payload-SDK |
+| mkxp-z-Abhängigkeiten (SDL_sound, PhysFS, pixman, FreeType, Ogg/Vorbis, OpenAL Soft, SDL2_image/ttf, uchardet) | nicht gebaut |
+| Symbol-Isolation gegen EasyRPG | Verfahren geprüft (Host-Probe): mkxp-z samt Ruby und eigenen Bibliotheken mit `ld.lld -r` zu **einem** Objekt zusammenfassen, dann `llvm-objcopy -G akeno_mkxpz_main` – alle definierten Symbole außer dem Einstieg werden lokal, offene Verweise (libc, SDL, GL) bleiben global. Zwei Klassen `Bitmap` und eine globale Variable gleichen Namens linkten so ohne Konflikt und liefen getrennt. EasyRPG bringt u. a. `Bitmap::*` und pixman mit; eine Umbenennung im Quelltext ist damit nicht nötig. |
+| `AKENO_MKXPZ=1` (setzt `AKENO_GL=1` voraus) | nicht eingebaut (erst wenn mkxp-z selbst für die PS5 baut) |
+| RTP | aus der eigenen Kopie des Spielers: `akeno_host_rtp_dir("xp"/"vx"/"vxace")` → `<data>/rtp/xp|vx|vxace`, an mkxp-z als `RTP` in `mkxp.json` |
+| Auf PS5 gestartet / Gameplay | nein |
+
+Konfiguration des Ruby-Cross-Builds: `--host=x86_64-pc-freebsd13` (die Konsolen-libc ist FreeBSDs),
+`--disable-shared --with-static-linked-ext --disable-dln --disable-jit-support`, ohne
+openssl/readline/dbm/gdbm/fiddle/pty/syslog/etc/socket/io-console/psych/ripper/objspace; Cache-Variablen
+für Dinge, die Configure beim Cross-Build falsch erkennt (`fork`, `vfork`, `daemon`, `qsort_s`,
+`dladdr`, `dlopen`, `crypt_r`, ELF-Backtrace). Baseruby: Host-Ruby. Gebaut wird in
+`native/build/mkxpz-ps5` (nicht im gemeinsamen Cache).
 
 ## Blocker für die PS5 und Aufwand
 

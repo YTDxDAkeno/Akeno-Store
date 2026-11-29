@@ -9,11 +9,6 @@
 namespace akeno::host
 {
 
-// <data>/runtimes/disabled.txt: one runtime id per line, '#' starts a comment, blanks ignored.
-std::set<std::string> parse_disabled(const std::string &text);
-std::string disabled_path(); // <data>/runtimes/disabled.txt
-bool runtime_disabled(const std::string &runtime);
-
 // RTP kinds the player may copy to <data>/rtp/<kind>.
 bool valid_rtp_kind(const std::string &kind);
 

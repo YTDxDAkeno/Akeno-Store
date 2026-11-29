@@ -22,13 +22,6 @@ static int failures = 0, checks = 0;
 
 int main()
 {
-    // disabled.txt
-    const auto off = host::parse_disabled("# comment\nmkxpz\n  Windows  \r\n\njava # broken here\n");
-    CHECK(off.size() == 3);
-    CHECK(off.count("mkxpz") && off.count("windows") && off.count("java"));
-    CHECK(host::parse_disabled("").empty());
-    CHECK(host::parse_disabled("#only\n   \n").empty());
-
     // RTP kinds
     CHECK(host::valid_rtp_kind("xp") && host::valid_rtp_kind("vx") && host::valid_rtp_kind("vxace"));
     CHECK(host::valid_rtp_kind("2000") && host::valid_rtp_kind("2003"));

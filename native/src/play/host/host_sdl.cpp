@@ -5,6 +5,7 @@
 
 #include "core/fs.hpp"
 #include "platform/platform.hpp"
+#include "play/guard.hpp"
 #include "play/play.hpp"
 
 #include <SDL.h>
@@ -106,7 +107,7 @@ int akeno_host_runtime_built(const char *runtime)
 
 int akeno_host_runtime_enabled(const char *runtime)
 {
-    return akeno_host_runtime_built(runtime) && !host::runtime_disabled(runtime) ? 1 : 0;
+    return akeno_host_runtime_built(runtime) && guard::runtime_enabled(runtime) ? 1 : 0;
 }
 
 int akeno_host_begin(const AkenoHostGame *game)
@@ -117,8 +118,8 @@ int akeno_host_begin(const AkenoHostGame *game)
         akeno_host_end();
     if (!akeno_host_runtime_built(game->runtime))
         return fail(std::string("Die Runtime \"") + game->runtime + "\" ist in diesem Build nicht enthalten");
-    if (host::runtime_disabled(game->runtime))
-        return fail(std::string("Die Runtime \"") + game->runtime + "\" ist ausgeschaltet (" + host::disabled_path() + ")");
+    if (!guard::runtime_enabled(game->runtime))
+        return fail(std::string("Die Runtime \"") + game->runtime + "\" ist ausgeschaltet (Runtimes)");
     session = Session{};
     session.runtime = game->runtime;
     session.game_id = game->game_id ? game->game_id : "";
@@ -416,6 +417,7 @@ void akeno_host_return_to_hub(int exit_code)
 {
     const std::string game = session.game_id;
     akeno_host_end();
+    guard::mark_clean_exit(); // the runtime ends the process itself (play::run does not return)
     if (exit_code < 0)
     {
         fs::make_dirs(fs::join(platform::data_dir(), "launch"));

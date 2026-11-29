@@ -11,39 +11,6 @@
 namespace akeno::host
 {
 
-std::set<std::string> parse_disabled(const std::string &text)
-{
-    std::set<std::string> out;
-    std::size_t start = 0;
-    while (start <= text.size())
-    {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        std::string line = text.substr(start, end - start);
-        if (const auto hash = line.find('#'); hash != std::string::npos)
-            line.resize(hash);
-        const auto first = line.find_first_not_of(" \t\r");
-        const auto last = line.find_last_not_of(" \t\r");
-        if (first != std::string::npos)
-        {
-            std::string id = line.substr(first, last - first + 1);
-            std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return char(c | 0x20); });
-            out.insert(id);
-        }
-        start = end + 1;
-    }
-    return out;
-}
-
-std::string disabled_path() { return fs::join(platform::data_dir(), "runtimes/disabled.txt"); }
-
-bool runtime_disabled(const std::string &runtime)
-{
-    const auto text = fs::read_file(disabled_path(), 64 * 1024);
-    return text && parse_disabled(*text).count(runtime) > 0;
-}
-
 bool valid_rtp_kind(const std::string &kind)
 {
     return kind == "2000" || kind == "2003" || kind == "xp" || kind == "vx" || kind == "vxace";

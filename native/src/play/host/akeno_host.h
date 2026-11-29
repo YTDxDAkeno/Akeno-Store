@@ -23,11 +23,12 @@ extern "C" {
 
 #define AKENO_HOST_API_VERSION 1
 
-/* ---- runtimes: compiled in (build flag) and not switched off by the user ----
- * Runtime ids as in profile.json: "easyrpg", "mkxpz", "windows", "linux", "java", ...
- * <data>/runtimes/disabled.txt lists ids the user turned off (one per line, '#' comments). */
+/* ---- runtimes: compiled in (build flag) and switched on ----
+ * Runtime ids as in profile.json: "easyrpg", "mkxpz", "windows", "linux", "java", ... ("gl" is
+ * the GL foundation's own diagnostic). "Enabled" is guard::runtime_enabled (play/guard.hpp,
+ * <data>/runtimes.json): the user's switch and the crash guard's automatic switch-off. */
 int akeno_host_runtime_built(const char *runtime);   /* 1 when this build carries it */
-int akeno_host_runtime_enabled(const char *runtime); /* built and not disabled */
+int akeno_host_runtime_enabled(const char *runtime); /* built and guard::runtime_enabled */
 
 /* ---- session: one game, play mode only ---- */
 typedef struct AkenoHostGame

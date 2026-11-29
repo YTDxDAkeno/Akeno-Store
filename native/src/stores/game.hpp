@@ -95,6 +95,24 @@ struct Game
     Compat compat = Compat::Untested;
     std::string compat_note; // why: what was tested, what blocks it
 
+    // --- recomp: the port's own import profile (RecompStore "setup"), runtime/rom_import.hpp ---
+    struct SetupSlot
+    {
+        std::string key, label;          // "rom", "Super Mario 64 ROM"
+        std::string kind = "file";       // file, image (disc image copied as is); iso/stfs/arcade need unpacking
+        std::string disc_id;             // GameCube/Wii disc ID the port takes ("GZLE01")
+        std::string to = ".";            // folder, relative to the title folder (or setup_dir)
+        std::vector<std::string> ext;    // accepted endings (".z64", ".n64", ".v64")
+        std::vector<std::string> sha1;   // published SHA-1 of accepted originals (z64 byte order)
+        std::string name;                // file name the port expects ("baserom.us.z64"); empty: keep
+        std::string made;                // what the port's first start makes from it ("sm64.o2r")
+        bool n64 = false;                // convert .n64/.v64 to .z64 byte order
+        bool required = false;
+    };
+    std::vector<SetupSlot> setup;
+    std::string setup_dir; // absolute data folder of the port ("/data/soh"); empty: the title folder
+    // --- end recomp ---
+
     bool has_tag(const std::string &tag) const
     {
         for (const auto &t : tags)

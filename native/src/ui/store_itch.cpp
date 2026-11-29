@@ -102,6 +102,9 @@ std::vector<Section> make_sections(bool adult)
         {"Visual Novels", feed("", "", "visual-novel", "", "", "")},
         {"Fanprojekte", feed("", "", "", "", "fangame", "")},
     };
+    itch::ListSpec catalog;
+    catalog.kind = itch::ListSpec::Kind::Catalog;
+    s.insert(s.begin() + 3, Section{"Gesamtkatalog (alle Feeds)", catalog});
     itch::ListSpec owned;
     owned.kind = itch::ListSpec::Kind::Owned;
     s.push_back({"Meine Spiele (Konto)", owned});

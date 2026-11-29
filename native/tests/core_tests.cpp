@@ -978,7 +978,7 @@ static void test_itch_store()
               web.game.price == "Kostenlos" && web.game.has_tag("visual-novel") && web.platforms.html);
         CHECK(web.game.description.find("Short text 1") == 0 && web.game.cover_url == "https://img.itch.zone/c1.png");
         CHECK(web.verdict.fit == Fit::NeedsRuntime && web.verdict.runtime == "html5" && web.game.access == Access::Runtime);
-        CHECK(!paid.game.free && paid.game.price == "$7.49 (−50 %)" && paid.game.has_tag("sale") &&
+        CHECK(!paid.game.free && paid.game.price == "$7.49 USD (−50 %, statt $14.99)" /* itch 01.006: currency, full price */ && paid.game.has_tag("sale") &&
               paid.game.has_tag("rpg") && paid.platforms.windows && paid.platforms.linux);
         CHECK(paid.verdict.fit == Fit::Untested && paid.verdict.reason.find("analysiert") != std::string::npos &&
               paid.game.access == Access::Install && paid.game.runtime == "akeno" &&
