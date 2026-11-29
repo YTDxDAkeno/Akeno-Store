@@ -81,6 +81,17 @@ static void *renpy_thread(void *unused)
     /* the game's folder as the working one: Ren'Py and games open relative paths */
     if (chdir(game_dir) != 0)
         say("[renpy7] chdir %s failed", game_dir);
+#if defined(__PROSPERO__)
+    /* Python copies every entry of environ into os.environ as it starts. On the console that is the system's
+     * environment, which crashed Dulcamara 0.2.0's Ren'Py in a system library (src/core/renpy/ps5_libc.c): Python
+     * reads a few own entries instead. Akeno's play mode needs none of the system's. */
+    {
+        extern char **environ;
+        static char home_entry[1100], *own_environment[] = {home_entry, "LANG=C.UTF-8", NULL};
+        snprintf(home_entry, sizeof(home_entry), "HOME=%s", saves_dir);
+        environ = own_environment;
+    }
+#endif
     Py_NoSiteFlag = 1;
     Py_IgnoreEnvironmentFlag = 1;
     Py_DontWriteBytecodeFlag = 1;
