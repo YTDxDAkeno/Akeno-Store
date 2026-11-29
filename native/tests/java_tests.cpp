@@ -64,7 +64,7 @@ static void test_manifest()
 {
     // 72-byte lines with continuation, CRLF, case-insensitive names, main section only.
     const auto m = java::parse_manifest("Manifest-Version: 1.0\r\nmain-class: com.example.game.Desktop\r\n Launcher\r\n"
-                                        "Class-Path: lib/a.jar lib/b%20c.jar\r\n ../escape.jar /abs.jar file:/x.jar\r\n"
+                                        "Class-Path: lib/a.jar lib/b%20c.ja\r\n r ../escape.jar /abs.jar file:/x.jar\r\n"
                                         "Add-Opens: java.base/java.lang\r\n\r\nName: x/Y.class\r\nMain-Class: no.Such\r\n");
     CHECK(m.main_class == "com.example.game.DesktopLauncher");
     CHECK(m.add_opens == "java.base/java.lang");
@@ -99,7 +99,7 @@ static void test_inspect_and_blockers()
 
     const std::string swing = fs::join(dir, "swing.jar");
     write_jar(swing, {{"META-INF/MANIFEST.MF", "Main-Class: s.App\n"},
-                      {"s/App.class", fake_class(52, "\x01\x00\x13javax/swing/JFrame")}});
+                      {"s/App.class", fake_class(52, "\x01\x13javax/swing/JFrame")}});
     const auto s = java::inspect_jar(swing);
     CHECK(s.awt && s.class_major == 52);
     CHECK(java::play_blocker(s, 21, false).empty()); // the host JDK has AWT
