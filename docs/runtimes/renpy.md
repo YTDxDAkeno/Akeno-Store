@@ -26,6 +26,72 @@ probiert den anderen.
 Standard-Build: `RENPY=0`, nicht im PS5-Build. Die Runtime initialisiert sich nur im Spielmodus für
 ein Profil mit `"runtime": "renpy"`.
 
+## Plan: Ren'Py 6, 7 und 8 auf der PS5 (nach Dulcamara)
+
+[Dulcamara](https://github.com/Oliv3rmoon/Dulcamara) (GPL-3.0-or-later, Titel PPSA75483, Release v2.1.5) spielt
+Ren'Py 8.5 (CPython 3.12 + FFmpeg) und Ren'Py 7.8 (CPython 2.7) auf der PS5. Gelesen wurden `Makefile`,
+`tools/build-renpy.sh`, `tools/build-renpy7.sh`, `tools/renpy/ps5.sh`, `tools/renpy7/ps5.sh`, `tools/renpy*/Setup.local`,
+`tools/renpy*/wheels.txt`, `tools/patches/`, `src/core/renpy/*` und `src/platform/*`.
+
+### Was Dulcamara macht
+
+1. **Host zuerst.** Ein statisches CPython (2.7.18 bzw. 3.12.8) wird für den Build-Rechner gebaut. Es führt
+   Cython (0.29.32 für Ren'Py 7, 3.1.4 für Ren'Py 8) und die `setup.py` von pygame_sdl2 und Ren'Py im Modus
+   `generate` aus (`PYGAME_SDL2_STATIC=1`, `RENPY_STATIC=1`): heraus kommen die C-Dateien aller Cython-Module
+   (`gen-static/`) und eine `Setup`-Liste. Daraus schreibt das Skript `inittab.c` (jedes Modul mit seinem
+   vollen Punkt-Namen als eingebautes Modul). Ren'Pys `setup.py` prüft nur, ob die Bibliotheken existieren; leere
+   Platzhalter-`.a` reichen.
+2. **Motorordner** (`assets/renpy7`, `assets/renpy8`): Ren'Pys und pygame_sdl2s Python kompiliert (`.pyc`),
+   `renpy/common` als Quelltext, die Standardbibliothek als unkomprimiertes `lib/python27.zip`, reine
+   Python-Pakete (six, future, rsa, ecdsa, requests …) aus PyPI-Wheels mit SHA-256 in `wheels.txt`. Die
+   `.rpy` von `renpy/common` kompiliert der Host-Kern einmal vor (`compile`), damit die Konsole sie nicht schreiben muss.
+3. **PS5-Cross-Build:** CPython mit `--host=x86_64-unknown-freebsd11` (Patch `python-2.7.18-configure.diff`
+   ergänzt FreeBSD als Cross-Ziel), `Setup.local` baut die nötigen C-Module fest ein (kein `dlopen`,
+   kein ctypes, kein `_ssl`). Die erzeugten Modul-C-Dateien werden mit `prospero-clang` übersetzt. Bibliotheken:
+   PacBrew (SDL2, SDL2_image, FreeType, HarfBuzz, FriBidi, libpng, libjpeg, libwebp, zlib, bzip2, xz) und
+   eigenes FFmpeg 4.3.1 (nur LGPL-Decoder, Ren'Pys zwei Patches).
+4. **Kern statt Programm:** Ren'Py läuft als libretro-Kern im Dulcamara-Prozess. `sdl_renames.h` lenkt
+   `SDL_CreateWindow`, `SDL_GL_SwapWindow`, `SDL_GetTicks`, `SDL_PollEvent`, Audio und Controller auf eigene
+   Hooks; Ren'Py zeichnet mit ps5-opengl (Mesa, GL 2.0 ohne Profil) in einen Pbuffer/FBO, den Dulcamara über
+   Vulkan (RADV) zeigt. Alles wird mit `ld -r` zu einem Objekt gebunden, Symbole lokalisiert, API umbenannt
+   (`renpy7_retro_*`), danach mit `nm` gegen die Konsolen-Stubs geprüft (keine offenen Symbole).
+5. **libc-Lücken** (`src/core/renpy/ps5_libc.c`): eigenes `environ`/`getenv`/`setenv` (das Konsolen-`environ`
+   ließ Ren'Py 0.2.0 abstürzen), `getcwd`/`chdir`/`realpath` mit eigenem Arbeitsordner, `readlink` (der aus
+   `libkernel_sys` stürzte ab), `gmtime_r`/`localtime_r`, `mkstemp`, Prozessfunktionen als `ENOSYS`.
+6. **Start** (`python2.c`, `boot2.py`): Python auf eigenem Thread mit 16 MiB Stack, `Py_NoSiteFlag`,
+   `PYTHONHOME` = Motorordner, eigener Meta-Path-Finder für eingebaute Punkt-Module, `sys.setdefaultencoding("utf-8")`,
+   `RENPY_RENDERER=gl2`, Spielstände über `RENPY_PATH_TO_SAVES`. Versionen: `renpy/` oder `lib/` im Spielordner
+   entscheidet Ren'Py 7 oder 8.
+7. **/data:** `ps5_unlock.c` (in Akeno schon als `native/src/platform/ps5_unlock.cpp` übernommen).
+
+### Was Akeno übernimmt (und was nicht)
+
+| Teil | Übernahme | Akeno-Datei |
+| --- | --- | --- |
+| Pins (Ren'Py 7.8.7.25031702, CPython 2.7.18, Cython 0.29.32, Wheels), CPython-Patches, `Setup.local`, FFmpeg-Patches | übernommen | `native/tools/renpy7/` |
+| Host-Python, `generate`, `inittab.c`, Motorordner | Rezept angepasst (Akeno-Pfade, GitHub/GitLab statt python.org/ffmpeg.org, die hier gesperrt sind) | `native/tools/renpy7.sh`, `native/tools/renpy7/stages.sh` |
+| PS5-Bibliotheken | **eigen gebaut** mit `ps5/tools/ps5-cc` (Akeno hat kein PacBrew); zlib 1.3.2 aus Akenos Build | `native/tools/renpy7/ps5.sh` |
+| libretro-Kern, `sdl_renames.h`, FBO-Übergabe, Vulkan | **nicht** übernommen: Akeno startet Ren'Py als normales SDL-Programm im Spielmodus auf Akenos SDL2-Port; Fenster/GL über den `ps5gl`-Treiber (`AKENO_GL=1`), Pad über SDL-GameController, Ton über SDL-Audio (gemeinsame Host-Schicht) | – |
+| Start (`python2.c`, `boot2.py`) | angepasst, ohne libretro-Uhr | `native/src/play/renpy/renpy7_main.c`, `renpy7_boot.py` |
+| `ps5_libc.c` | nach Bedarf, sobald der Link-Check offene Symbole meldet | `native/src/play/renpy/` |
+| Ren'Py 8.5 | gleiche Struktur; Akeno hat CPython 3.12 für die PS5 schon kompiliert (`renpy.sh ps5-python`), Module fehlen | später, nach Ren'Py 7 |
+
+Reihenfolge: zuerst **Ren'Py 7** (Doki Doki Literature Club = 6.99.12 und viele itch.io-Spiele laufen mit
+Python 2.7; Ren'Py 7.8 spielt 6.99-Spiele über `config.script_version`), dann Ren'Py 8 auf derselben
+Bibliotheksgrundlage (FFmpeg, FreeType … sind für beide gleich).
+
+### Versionswahl
+
+| Spiel (aus `renpy/vc_version.py`, `renpy/__init__.py`, `lib/`) | Runtime-Linie | Motor |
+| --- | --- | --- |
+| 8.x (Python 3) | `renpy8` | Ren'Py 8.5.3 auf CPython 3.12 |
+| 7.x, 6.99.x (Python 2.7) | `renpy7` | Ren'Py 7.8.7 auf CPython 2.7.18 |
+| 6.18 bis 6.98 | `renpy6` | Ren'Py 7.8.7 (Versuch; Ren'Py 7 lädt `.rpyc` ab 6.18, ältere nicht) |
+| nur `game/` ohne `renpy/` | unbekannt | Ren'Py 8, wenn `.rpyc`/`.py` nicht Python 2 verraten |
+
+Risiken: Spiele mit eigenem Python, das Interna einer alten 6.99-Version nutzt; DDLC prüft Dateien in
+`game/` (`firstrun`, Charakterdateien) – das muss beschreibbar sein (Akenos Bibliothekskopie ist es).
+
 ## Komponenten und Lizenzen
 
 | Komponente | Pin | Lizenz |
