@@ -279,9 +279,13 @@ static void test_server()
     CHECK(connect_to(port) < 0);
     CHECK(!server.start(fs::join(kBase, "missing"), error));
 
-    // html5 stays a Planned runtime until an engine is built in.
+    // html5 is Integrated exactly when the page runtime is built in (HTML5=1 / AKENO_HTML5=1).
     const RuntimeInfo *info = runtime_by_id("html5");
+#ifdef AKENO_WITH_HTML5
+    CHECK(info && info->state == RuntimeState::Integrated);
+#else
     CHECK(info && info->state == RuntimeState::Planned);
+#endif
 }
 
 int main()
