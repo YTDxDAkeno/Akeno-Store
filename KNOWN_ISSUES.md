@@ -1,7 +1,7 @@
 # Bekannte Einschränkungen
 
-- **Konsolentest von `01.005.000` offen.** Akeno startet auf der PS5 und lädt die Kataloge (bestätigt
-  mit `01.003.000`). Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
+- **Konsolentest von `01.005.000` läuft.** Der Build ohne Windows-Runtime startet auf der PS5 und lädt
+  alle Kataloge (29. November 2026). Der Standard-Build mit Windows-Runtime ist auf der Konsole ungeprüft. Spielmodus, Kacheln, alle Runtimes und der itch.io-Store sind auf der Konsole
   unbestätigt ([Testplan](INSTALLATION.md#erster-test-auf-der-ps5)).
 - **Windows-Runtime:** Das eboot liegt mit eingebautem Wine oberhalb von 4 GiB; ob der Hub so startet,
   ist ungeprüft (Ausweichbuild: `AKENO_WINE=0 bash ps5/build.sh`). Der Wine-Prefix muss am PC erzeugt
