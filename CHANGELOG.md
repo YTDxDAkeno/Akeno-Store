@@ -1,5 +1,15 @@
 # Änderungen
 
+## 01.006.005 – Ren'Py 7 und RPG Maker XP/VX/Ace im Testbuild
+
+Beides für die PS5 kompiliert und gelinkt, auf der Konsole noch nicht gestartet:
+
+- **Ren'Py 7.8.7** (Python 2.7) für Ren'Py-6.99- und 7.x-Spiele wie Doki Doki Literature Club, nach dem
+  Bau-Rezept von Dulcamara (GPL-3.0); Akeno wählt Ren'Py 7 oder 8 je nach Spiel (`AKENO_RENPY=1`, braucht `AKENO_GL=1`).
+- **mkxp-z 2.4.2 mit Ruby 3.1** für RPG Maker XP/VX/VX Ace, also auch Pokémon-Essentials-Spiele wie
+  Infinite Fusion, mit dem RGSS-Kompatibilitätsskript von tsukuru-player (`AKENO_MKXPZ=1`, braucht `AKENO_GL=1`).
+- Beide laufen über OpenGL (ps5-opengl); vorher Diagnose → OpenGL-Test ausführen.
+
 ## 01.006.004 – Fehlersuche im Spielmodus
 
 - **EasyRPG-Absturz (wahrscheinliche Ursache):** Die RTP-Suche las `getenv("HOME")`, das ein PS5-Titel
