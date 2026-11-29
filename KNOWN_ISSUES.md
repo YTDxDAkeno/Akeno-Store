@@ -45,3 +45,8 @@
 - **Datei-Images.** `.ffpkg`/`.ffpfsc`-Listungen werden angezeigt, aber nicht installiert.
 - **Sprache.** Die Oberfläche ist Deutsch; Katalogtexte erscheinen in der Sprache der Entwickler.
 - **Bildschirmtastatur** ist Akenos eigene; das System-IME wird nicht verwendet.
+- **LÖVE / Ren'Py** laufen nur auf dem Linux-Host (`LOVE=1`, `RENPY=1`); im PS5-Build fehlen sie noch.
+  LÖVE-Spiele für 0.10 und älter sowie Ren'Py 6/7 (Python 2.7) werden erkannt, aber als nicht spielbar
+  gemeldet. Ren'Pys Testfall `good_end` überschreitet auf dem Host (Software-GL) die 2-s-Grenze von
+  `testcases.rpy`; `bad_end` läuft durch.
+- **Godot**: Version wird aus dem PCK-Kopf gelesen, eine eigene PS5-Vorlage gibt es noch nicht.
