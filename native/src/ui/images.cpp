@@ -15,7 +15,7 @@ ImageCache::ImageCache(Gfx &gfx, net::Client &http, std::string cache_dir, std::
     : gfx_(gfx), http_(http), cache_dir_(std::move(cache_dir)), max_textures_(max_textures)
 {
     fs::make_dirs(cache_dir_);
-    files_ = std::make_unique<net::ImageCache>(http_, cache_dir_);
+    files_ = std::make_unique<net::ImageFetcher>(http_, cache_dir_);
     for (int i = 0; i < 3; ++i)
         workers_.emplace_back([this] { worker(); });
 }

@@ -12,6 +12,7 @@
 #include "core/hash.hpp"
 #include "core/util.hpp"
 #include "core/json.hpp"
+#include "core/tar.hpp"
 #include "core/zip.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
@@ -647,7 +648,25 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     const int id = entry.job.id;
     const Game &game = entry.game;
     std::string zip_error;
-    const auto contents = zip::inspect(archive, zip_error);
+    // --- itch: .tar / .tar.gz uploads besides ZIP (core/tar.hpp) ---
+    const tar::Format tar_format = tar::sniff(archive);
+    std::string tar_file;
+    if (tar_format == tar::Format::TarGz)
+    {
+        update(id, [](Job &job) { job.state = JobState::Unpacking; job.note = "tar.gz wird entpackt"; });
+        tar_file = archive + ".tar";
+        if (!tar::gunzip(archive, tar_file, zip_error))
+        {
+            fs::remove_tree(tar_file);
+            error = zip_error;
+            return false;
+        }
+        fs::remove_tree(archive);
+    }
+    else if (tar_format == tar::Format::Tar)
+        tar_file = archive;
+    // --- end itch
+    const auto contents = tar_file.empty() ? zip::inspect(archive, zip_error) : tar::inspect(tar_file, zip_error);
     if (!contents)
     {
         error = zip_error;
@@ -659,17 +678,17 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
         job.total = contents->bytes;
     });
     const std::string unpacked = fs::join(job_dir, "game");
-    if (!zip::extract(archive, contents->prefix, unpacked,
-                      [&](std::uint64_t done, std::uint64_t total) {
-                          update(id, [&](Job &job) {
-                              job.done = done;
-                              job.total = total;
-                          });
-                          return !entry.cancel->requested.load();
-                      },
-                      error))
+    const zip::Progress unpack_progress = [&](std::uint64_t done, std::uint64_t total) {
+        update(id, [&](Job &job) {
+            job.done = done;
+            job.total = total;
+        });
+        return !entry.cancel->requested.load();
+    };
+    if (tar_file.empty() ? !zip::extract(archive, contents->prefix, unpacked, unpack_progress, error)
+                         : !tar::extract(tar_file, contents->prefix, unpacked, unpack_progress, error))
         return false;
-    fs::remove_tree(archive);
+    fs::remove_tree(tar_file.empty() ? archive : tar_file);
 
     // Engine, architecture and runtime come from the files themselves, not from the store.
     update(id, [](Job &job) {

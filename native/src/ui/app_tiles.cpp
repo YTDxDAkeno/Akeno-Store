@@ -75,11 +75,10 @@ void App::guard_diagnose(std::vector<std::string> &lines) const
         for (const std::string &line : split(*log, '\n'))
             if (!line.empty())
                 lines.push_back("Hauptmenü entfernen · " + sanitize_text(line, 160));
-    const net::ImageCache::Stats files = images_->files().stats();
+    const net::ImageFetcher::Stats files = images_->files().stats();
     lines.push_back("Bild-Cache: " + std::to_string(files.files) + " Dateien, " + format_bytes(files.bytes) + " · " +
                     std::to_string(files.downloads) + " geladen, " + std::to_string(files.revalidated) +
-                    " per ETag bestätigt, " + std::to_string(files.failures) + " Fehler, " +
-                    std::to_string(files.evicted) + " verdrängt");
+                    " per ETag bestätigt, " + std::to_string(files.failures) + " Fehler (Grenze 256 MiB, LRU)");
 }
 
 void App::shortcut_icon(const GameProfile &profile, Pixels &icon)

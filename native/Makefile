@@ -155,3 +155,19 @@ java-test:
 	$(MAKE) JAVA=1 BUILD=build/host-java app
 	bash tests/java/run.sh $(CURDIR)/build/host-java/akeno
 # ---- end Java runtime tests
+# ---- itch.io store tests (tests/itch_tests.cpp)
+$(BUILD)/akeno-itch-tests: $(CORE_OBJECTS) $(call obj,tests/itch_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+itch-unit: $(BUILD)/akeno-itch-tests
+	$(BUILD)/akeno-itch-tests
+.PHONY: itch-unit
+test: itch-unit
+# ---- end itch.io store tests
+# ---- stability tests (tests/stability_tests.cpp): crash guard, runtime switches, tiles, image fetch, own-dump imports
+$(BUILD)/akeno-stability-tests: $(CORE_OBJECTS) $(call obj,tests/stability_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+stability-unit: $(BUILD)/akeno-stability-tests
+	$(BUILD)/akeno-stability-tests
+.PHONY: stability-unit
+test: stability-unit
+# ---- end stability tests

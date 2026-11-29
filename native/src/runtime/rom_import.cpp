@@ -334,11 +334,13 @@ bool place_dump(const Game &port, int slot_index, const std::string &title_folde
         error = fs::parent(destination) + " ist nicht beschreibbar";
         return false;
     }
-    if (slot.n64 && n64_order(fs::read_file(source_path, 4).value_or("")) != N64Order::None)
+    std::optional<std::string> cartridge;
+    if (slot.n64 && *source_size <= 128ull * 1024 * 1024)
+        cartridge = fs::read_file(source_path, 128 * 1024 * 1024);
+    if (cartridge && n64_order(*cartridge) != N64Order::None)
     {
         // Cartridges are small: convert in memory.
-        auto data = fs::read_file(source_path, 128 * 1024 * 1024);
-        if (!data || !n64_to_z64(*data) || !fs::write_atomic(destination, *data))
+        if (!n64_to_z64(*cartridge) || !fs::write_atomic(destination, *cartridge))
         {
             error = "Das ROM kann nicht umgewandelt oder geschrieben werden";
             return false;

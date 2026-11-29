@@ -4,7 +4,7 @@
 #include "core/fs.hpp"
 #include "core/util.hpp"
 #include "net/http.hpp"
-#include "net/image_cache.hpp"
+#include "net/image_fetch.hpp"
 #include "platform/platform.hpp"
 #include "play/guard.hpp"
 #include "play/library.hpp"
@@ -283,13 +283,13 @@ static void test_image_cache()
     auto owned = std::make_unique<Scripted>();
     Scripted *fake = owned.get();
     net::Client http(std::move(owned));
-    net::ImageCacheOptions options;
-    options.max_bytes = 3000;
+    net::ImageFetchOptions options;
+    options.disk.max_bytes = 3000;
     const std::string cache_dir = fs::join(dir, "cache");
     // A file of the old cache layout is dropped on start.
     fs::make_dirs(cache_dir);
     fs::write_atomic(fs::join(cache_dir, "0123456789abcdef"), "old");
-    net::ImageCache cache(http, cache_dir, options);
+    net::ImageFetcher cache(http, cache_dir, options);
     CHECK(!fs::exists(fs::join(cache_dir, "0123456789abcdef")));
 
     const std::string a = "https://img.itch.zone/a.png";
@@ -304,15 +304,15 @@ static void test_image_cache()
     CHECK(cache.stats().hits == 1);
 
     // Expired: revalidated with If-None-Match; 304 keeps the file.
-    net::ImageCacheOptions short_life = options;
+    net::ImageFetchOptions short_life = options;
     short_life.min_ttl = 0;
-    net::ImageCache cache2(http, cache_dir, short_life); // reads the metadata written above
+    net::ImageFetcher cache2(http, cache_dir, short_life); // reads the metadata written above
     CHECK(cache2.cached_path(a) == f.path);
     // Metadata says expires = now + 3600 from the first cache; force expiry through a no-cache answer.
     const std::string b = "https://img.itch.zone/b.png";
     fake->replies.push_back({200, std::string(500, 'B'), {{"etag", "\"b1\""}, {"cache-control", "no-cache"}}, ""});
     CHECK(cache2.fetch(b).ok());
-    fake->replies.push_back({304, "", {}, ""});
+    fake->replies.push_back({304, "", {{"cache-control", "no-cache"}}, ""});
     f = cache2.fetch(b);
     CHECK(f.ok() && fake->header(fake->seen.size() - 1, "If-None-Match") == "\"b1\"");
     CHECK(cache2.stats().revalidated == 1);
@@ -348,13 +348,13 @@ static void test_image_cache()
     CHECK(cache2.fetch(e).ok());
 
     // Size limit: least recently used first.
-    net::ImageCache small(http, fs::join(dir, "small"), options);
+    net::ImageFetcher small(http, fs::join(dir, "small"), options);
     for (int i = 0; i < 5; ++i)
     {
         fake->replies.push_back({200, std::string(1000, char('0' + i)), {}, ""});
         CHECK(small.fetch("https://img.itch.zone/s" + std::to_string(i) + ".png").ok());
     }
-    CHECK(small.stats().bytes <= options.max_bytes && small.stats().evicted >= 2);
+    CHECK(small.stats().bytes <= options.disk.max_bytes && small.stats().files <= 3);
     CHECK(small.cached_path("https://img.itch.zone/s0.png").empty());
     CHECK(!small.cached_path("https://img.itch.zone/s4.png").empty());
 
@@ -396,11 +396,11 @@ static void test_rom_import()
     const std::string dir = fresh("recomp");
     const std::string rom = z64_rom(4096, 'M');
     const std::string sha = recomp::sha1_hex(rom);
-    const std::string catalog = R"({"apps": [], "newerStoreApps": [
+    const std::string catalog = R"J({"apps": [], "newerStoreApps": [
       {"id": "PPSA99310", "name": "Super Mario 64", "category": "games", "needs": "Super Mario 64 ROM (US or JP)",
        "source": {"type": "github", "repo": "griches/PS5_Ghostship", "asset": "Mario64-PS5-v*.zip"},
        "setup": {"dataDir": "", "slots": [{"key": "rom", "label": "Super Mario 64 ROM", "kind": "file", "to": ".",
-         "ext": ".z64 .n64 .v64", "n64": true, "sha1": ")" + sha + R"( 8a20a5c83d6ceb0f0506cfc9fa20d8f438cafe51",
+         "ext": ".z64 .n64 .v64", "n64": true, "sha1": ")J" + sha + R"J( 8a20a5c83d6ceb0f0506cfc9fa20d8f438cafe51",
          "name": "baserom.us.z64", "made": "sm64.o2r", "required": true}]}},
       {"id": "PPSA99320", "name": "Ship of Harkinian (Ocarina of Time)", "category": "games",
        "source": {"type": "github", "repo": "damiantw/PS5_Shipwright", "asset": "PPSA99320.zip"},
@@ -411,15 +411,21 @@ static void test_rom_import()
          {"key": "b", "to": ".", "name": "../passwd"}, {"key": "c", "to": "/abs"}]}},
       {"id": "PPSA99305", "name": "Dusklight", "category": "games", "needs": "GameCube disc (USA, GZ2E01)",
        "source": {"type": "github", "repo": "m/d", "asset": "d.zip"}}],
-      "v2Apps": [{"titleId": "PPSA99310", "name": "Older copy", "category": "games"}]})";
+      "v2Apps": [{"titleId": "PPSA99310", "name": "Older copy", "category": "games"}]})J";
     std::vector<Game> games;
     std::string error;
     CHECK(parse::recompstore_catalog(catalog, games, error));
     CHECK(games.size() == 4);
     const Game *sm64 = nullptr, *soh = nullptr, *evil = nullptr;
     for (const Game &g : games)
-        (g.title_id == "PPSA99310" ? sm64 : g.title_id == "PPSA99320" ? soh : g.title_id == "PPSA99999" ? evil : sm64) =
-            g.title_id == "PPSA99305" ? sm64 : &g;
+    {
+        if (g.title_id == "PPSA99310")
+            sm64 = &g;
+        else if (g.title_id == "PPSA99320")
+            soh = &g;
+        else if (g.title_id == "PPSA99999")
+            evil = &g;
+    }
     CHECK(sm64 && sm64->title == "Super Mario 64" && sm64->setup.size() == 1);
     CHECK(sm64 && sm64->setup[0].sha1.size() == 2 && sm64->setup[0].n64 && sm64->setup[0].name == "baserom.us.z64" &&
           sm64->setup[0].ext.size() == 3 && sm64->setup[0].made == "sm64.o2r");
