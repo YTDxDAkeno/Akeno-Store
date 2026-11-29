@@ -1,5 +1,16 @@
 # Änderungen
 
+## 01.006.004 – Fehlersuche im Spielmodus
+
+- **EasyRPG-Absturz (wahrscheinliche Ursache):** Die RTP-Suche las `getenv("HOME")`, das ein PS5-Titel
+  nicht hat (Nullzeiger). Eigener PS5-Zweig im Player (`player-ps5-platform.patch`), `HOME` zeigt im
+  Spielmodus auf den Spielstandordner; `stat()` statt `lstat()`; kein Warten auf stdin.
+- **Ganzer Titel:** verweigerte `lstat()`/`access()` antworten über `stat()` (`ps5/runtime/sandbox.c`).
+- **Sicherer Start:** stürzt ein RPG-Maker-Spiel in der ersten Minute ab, startet es beim nächsten Mal
+  einmal ohne Ton; `library/<id>/config/akeno-ohne-ton.txt` erzwingt das dauerhaft.
+- **Protokoll:** jede Startstufe von EasyRPG und Wine steht in `akeno.log` (`stage:`-Zeilen).
+- HTML5, Linux und Java hängen bzw. stürzen bei Ton- oder JVM-Fehlern nicht mehr ab.
+
 ## 01.006.003 – Volle Rechte im Spielmodus
 
 - Der Spielmodus prüft jetzt `lstat()` auf `/data` (nicht nur das Auflisten) und fordert sonst bei etaHEN

@@ -21,6 +21,23 @@ PS5 kompiliert, auf der PS5 noch nicht gestartet.
 
 Tests: `make -C native stability-unit` (130 Prüfungen), läuft mit `make -C native test`.
 
+### Spielmodus-Prozess (01.006.004)
+
+| Funktion | Implementiert | Unter Linux getestet | Für PS5 kompiliert | Auf PS5 gestartet |
+|---|---|---|---|---|
+| `lstat()`/`access()` im Titel: bei EPERM/EACCES Rückfall auf `stat()` (`ps5/runtime/sandbox.c`, `ps5-link --wrap`) | ✅ | ✅ (`make -C native sandbox-unit`, simulierte Verweigerung) | ✅ | ⬜ |
+| Rechteprüfungen (etaHEN-Anfrage, Wine-Präfix) mit dem System-`lstat` (`__real_lstat`) | ✅ | — (nur PS5) | ✅ | ⬜ |
+| EasyRPG: kein `HOME`-Absturz, `stat` statt `lstat`, kein `stdin` (`player-ps5-platform.patch`) | ✅ | ✅ (Host-Build, `easyrpg-check`) | ✅ | ⬜ |
+| EasyRPG: sicherer Start ohne Ton nach einem Fehlstart / `config/akeno-ohne-ton.txt` (`guard::safe_start_due`) | ✅ | ✅ (Unit-Test) | ✅ | ⬜ |
+| Stufenzeilen in `akeno.log` (EasyRPG, Wine-Rechte, HTML5, erstes SDL-Bild) | ✅ | ✅ (Host) | ✅ | ⬜ |
+| HTML5: Ton optional (SDL-Audio-Fehler stoppt das Spiel nicht mehr) | ✅ | ✅ (Host-Build) | ✅ | ⬜ |
+| Linux: Tonausgabe, die nichts mehr annimmt, hält das Spiel nicht an | ✅ | ✅ (Host-Build) | ✅ | ⬜ |
+| Java: `abort()` der JVM kehrt auf der Konsole mit Meldung zum Hub zurück | ✅ | — (nur PS5) | ✅ (mit AKENO_JAVA=1) | ⬜ |
+
+Was die nächste Konsolenprobe zeigen soll: siehe `docs/runtimes/easyrpg.md` („Spielmodus-Prozess“) und
+`docs/runtimes/windows.md` (5.). Kurz: die letzte `[play] … stage:`-Zeile vor einem Absturz nennt die Stelle;
+`[akeno] /data access: …` sagt, ob etaHEN die volle Freigabe gab.
+
 ## Runtime-Schalter und Absturzschutz (`native/src/play/guard.{hpp,cpp}`)
 
 * Jede eingebaute Runtime hat ihr Build-Flag (`AKENO_WITH_<X>`) **und** einen Schalter in

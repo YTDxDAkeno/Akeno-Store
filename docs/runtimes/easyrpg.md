@@ -181,6 +181,27 @@ Fokusverlust (PS-Taste), zeigt er den Zeiger bis zur Rückkehr kurz wieder an.
 Nicht auf dem Host prüfbar: echter DualSense (kein Gerät), Tonausgabe (kein Audiogerät; mit
 `SDL_AUDIODRIVER=dummy` lief das Spiel ohne Decoderfehler), Konsolenpfad (Vollbild, Zeiger).
 
+## Spielmodus-Prozess auf der PS5 (Stabilität, 01.006.004)
+
+Der Spielmodus ist ein frischer Prozess nach `sceSystemServiceLoadExec` mit weniger Rechten als der
+Hub. Gefundene Ursachen und Abhilfen (alle: Implementiert · Unter Linux getestet, soweit möglich ·
+Für PS5 kompiliert; **nicht auf der PS5 gestartet**):
+
+| Fund | Abhilfe |
+| --- | --- |
+| **Absturz direkt nach der Pfadprüfung:** Der Player nahm auf der PS5 den Desktop-Zweig von `system.h` (`USE_XDG_RTP`). `FileFinder_RTP` baut dort `std::string(getenv("HOME"))` – ein PS5-Titel hat kein `HOME`, `strlen(NULL)` beendet den Titel. Das passt genau zu „kommt an der Pfadprüfung vorbei, dann Absturz“. | `player-ps5-platform.patch`: eigener `__PROSPERO__`-Zweig ohne XDG-RTP, Wine-Registry, Dateibrowser und Desktop-Protokollordner; `HOME`-Abfrage null-sicher. Akeno setzt im Spielmodus zusätzlich für jede Runtime `HOME` auf den Spielstandordner, wenn es fehlt (`play.cpp`). |
+| `lstat()` → EPERM: `IsFile()`, `IsDirectory(false)` und `MakeDirectory()` scheiterten für vorhandene Dateien unter `/data`. | Patch: `GetType()` nutzt auf der PS5 `stat()`. Außerdem fängt der Titel selbst jedes `lstat()`/`access()` ab (`ps5/runtime/sandbox.c`, siehe unten). |
+| Fehler vor dem Fenster: „Press any key…“ wartete auf `stdin`. | Patch: auf der PS5 5 s warten statt `std::cin.get()`; Akenos Log-Rückruf kehrt vorher schon mit der Meldung zum Hub zurück. |
+| Absturz ohne Protokoll | Je Stufe eine Zeile in `akeno.log`: `[play] easyrpg stage: hand-over …`, `Player::Init …`, `Player::Init done, SDL video ps5, audio ps5`, `Player::Run …`, `[play] first SDL frame WxH`. Die letzte Zeile vor dem Ende zeigt die Stelle. |
+| Ton als Ursache nicht ausgeschlossen | **Sicherer Start:** Endete der letzte Start desselben Spiels unerwartet in der ersten Minute (Absturzschutz), startet Akeno es einmal **ohne Ton** (`SDL_AUDIODRIVER=none`; im Log `sicherer Start ohne Ton`). Dauerhaft ohne Ton: leere Datei `/data/akeno/library/<id>/config/akeno-ohne-ton.txt`. |
+
+Geprüft und unauffällig: Thread-Stacks (jeder Thread bekommt mindestens 2 MiB, `ps5/runtime/thread.c`;
+SDLs Audio-Thread ist damit groß genug für die Decoder), SDLs PS5-Tontreiber (`sceAudioOut`, 48 kHz,
+S16 Stereo, blockierende Ausgabe – derselbe Weg wie ps5-Towelkets eigener `Ps5Audio`; ein eigener
+sceAudioOut-Treiber brächte daher nichts Neues und wurde nicht gebaut), FmMidi (reiner Software-Synth,
+kein FluidSynth/WildMidi im Build), Fenster/Vollbildwechsel auf dem Software-VideoOut-Treiber (wie
+im Hub), Heartbeat (prüft jetzt leere Bilder, bevor er Pixel liest).
+
 ## Test auf der Konsole
 
 1. `bash ps5/build.sh`, `ps5/dist/PPSA90410.zip` installieren.

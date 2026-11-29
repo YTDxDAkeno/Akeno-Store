@@ -304,6 +304,18 @@ Akenos Weg im Titel-Sandkasten:
   der Konsole klärbar. Der sichere Ausweg ist ein Loader, der `/data` voll freigibt (Entscheidung
   des Nutzers, keine Codeänderung von Akeno).
 - Stufe: Implementiert, Für PS5 kompiliert.
+- **01.006.004 (Stabilität):** Der Titel fängt `lstat()`/`access()` jetzt selbst ab und fällt bei EPERM
+  auf `stat()` zurück (`ps5/runtime/sandbox.c`). Das gilt nur für Code *im* eboot (EasyRPG, JVM, Akeno).
+  Wines `ntdll.prx` ist ein eigenes Modul aus der Komponente und bekommt weiter die Antwort des
+  Systems; Prospero Wins eigene `__wrap_lstat`-Schicht (`wine/ps5/pw_wine_cwd_libc.c`) ruft das
+  System-`lstat` auf. Deshalb prüft `lstat_refused()` bewusst das **System**-`lstat`
+  (`__real_lstat`), und das `/data`-Präfix des Hubs wird im Spielmodus nur genutzt, wenn das System
+  `lstat` dort erlaubt (nach Akenos etaHEN-Anfrage in `main()`); sonst bleibt es beim
+  `/download0`-Präfix. Ein `/data`-Präfix über `stat()`/`open()` würde Wine in `server_init_process`
+  beenden. Neu im Log vor jedem Start: `[wine] stage: rights (system lstat) data=… runtimes=…
+  prefix-folder=… game=…` – steht dort `game=refused`, kann Wine die Spieldateien vermutlich nicht
+  untersuchen (erklärt ein Spiel, das 20 s nichts zeigt); dann hilft nur die volle Freigabe durch
+  den Homebrew-Enabler.
 
 ## 6. Bild, Ton, DualSense, Vollbild, Offline (Codeprüfung)
 

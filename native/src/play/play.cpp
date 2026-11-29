@@ -9,6 +9,7 @@
 #include "play/heartbeat.hpp"
 #include "play/library.hpp"
 
+#include <cstdlib>
 #include <cstring>
 
 namespace akeno::play
@@ -112,6 +113,11 @@ int run(const std::string &id, std::string &error)
     write_profile(*profile);
     platform::log("[play] %s (%s) with runtime %s from %s", profile->title.c_str(), profile->id.c_str(),
                   profile->runtime.c_str(), profile->folder.c_str());
+    // --- stability: a PS5 title has no environment; libraries that build paths from $HOME get the
+    // game's save folder instead of a null pointer (EasyRPG crashed on getenv("HOME"), 29.11.2026) ---
+    if (platform::is_console() && !std::getenv("HOME"))
+        ::setenv("HOME", profile->saves.c_str(), 0);
+    // --- end stability ---
     const Heartbeat heartbeat(profile->runtime); // [play] heartbeat lines: frames reaching the screen
 #ifdef AKENO_WITH_EASYRPG
     if (profile->runtime == "easyrpg")

@@ -26,6 +26,9 @@
 #include <cstring>
 
 extern "C" int sceKernelUsleep(unsigned microseconds);
+// The system's lstat: the title's own lstat() falls back to stat() when refused
+// (ps5/runtime/sandbox.c), which would hide exactly what is checked here.
+extern "C" int __real_lstat(const char *path, struct stat *st);
 
 namespace akeno::platform
 {
@@ -45,7 +48,7 @@ bool listable()
         return false;
     closedir(d);
     struct stat st;
-    return lstat("/data", &st) == 0 && lstat("/data/akeno", &st) == 0;
+    return __real_lstat("/data", &st) == 0 && __real_lstat("/data/akeno", &st) == 0;
 }
 
 bool file_exists(const char *path)

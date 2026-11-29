@@ -198,6 +198,15 @@ Finding evaluate(State &state, const Session &session, std::int64_t switch_time)
     return f;
 }
 
+// --- safe start (stability agent) ---
+bool safe_start_due(const State &state, const std::string &runtime, const std::string &game)
+{
+    const auto it = state.runtimes.find(runtime);
+    return it != state.runtimes.end() && it->second.failed_starts > 0 && !game.empty() &&
+           it->second.last_game == game;
+}
+// --- end safe start ---
+
 bool runtime_enabled(const std::string &id)
 {
     std::lock_guard lock(state_mutex);

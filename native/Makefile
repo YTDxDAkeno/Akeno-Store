@@ -221,6 +221,14 @@ stability-unit: $(BUILD)/akeno-stability-tests
 	$(BUILD)/akeno-stability-tests
 .PHONY: stability-unit
 test: stability-unit
+# PS5 title: lstat()/access() fall back to stat() when the sandbox refuses them (../ps5/runtime/sandbox.c)
+$(BUILD)/akeno-sandbox-check: tests/sandbox_check.c ../ps5/runtime/sandbox.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu11 -O1 -Wall -Wextra $^ -o $@
+sandbox-unit: $(BUILD)/akeno-sandbox-check
+	$(BUILD)/akeno-sandbox-check
+.PHONY: sandbox-unit
+test: sandbox-unit
 # ---- end stability tests
 # ---- PokeMMO tests (tests/pokemmo_tests.cpp): consent gate, own client zip, ROM identification and import
 $(BUILD)/akeno-pokemmo-tests: $(CORE_OBJECTS) $(call obj,tests/pokemmo_tests.cpp)
