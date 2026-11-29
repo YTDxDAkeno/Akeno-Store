@@ -124,12 +124,20 @@ archive() {
         find "$b/support/native/java.base/lib$name" -maxdepth 1 -name '*.o' | sort >"$work/$name.rsp"
         [[ -s $work/$name.rsp ]] || { echo "no objects for lib$name" >&2; exit 1; }
         $lld -r @"$work/$name.rsp" -o "$work/embedded-$name.o"
-        local renames=()
+        local renames=() defined
+        # (a variable, not nm | grep -q: grep -q ends early, nm gets SIGPIPE and pipefail says no)
+        defined=$(llvm-nm-18 --defined-only --extern-only "$work/embedded-$name.o")
         for s in JNI_OnLoad JNI_OnUnload; do
-            if llvm-nm-18 --defined-only --extern-only "$work/embedded-$name.o" | grep -qE " $s\$"; then
+            if grep -qE " $s\$" <<<"$defined"; then
                 renames+=(--redefine-sym "$s=ps5_${name}_$s")
             fi
         done
+        # libzip carries OpenJDK's bundled zlib; Akeno's eboot has its own zlib (EasyRPG, miniz
+        # users). Only the JDK's entry points stay global, its zlib copy becomes private.
+        if [[ $name == zip ]]; then
+            awk '{print $3}' <<<"$defined" | grep -E '^(Java_|JNI_|ZIP_|JDK_)' >"$work/zip.keep" || true
+            renames+=(--keep-global-symbols="$work/zip.keep")
+        fi
         [[ $name != java ]] || renames+=(--redefine-sym jio_snprintf=ps5_java_jio_snprintf --redefine-sym jio_fprintf=ps5_java_jio_fprintf)
         ((${#renames[@]} == 0)) || $objcopy "${renames[@]}" "$work/embedded-$name.o"
         stage "$name" "$work/embedded-$name.o"
@@ -145,6 +153,23 @@ archive() {
     rm -f "$out/lib/libakeno-jvm.a" "$out/lib/libakeno-jdk.a"
     llvm-ar-18 rcs "$out/lib/libakeno-jvm.a" "$work/embedded-jvm.o"
     llvm-ar-18 rcs "$out/lib/libakeno-jdk.a" "${libs[@]}" "$work/lookup.o"
+    # POSIX functions HotSpot and the JDK natives call that Akeno's eboot does not otherwise link
+    # (passwd/group, getaddrinfo, pipe2, ...): the port links the SDK's whole libc.a; Akeno takes
+    # only the members that define them, so the rest of the eboot keeps its own runtime.
+    local members=(__xuname.o getloadavg.o grp.o netdb.o passwd.o pipe2.o syscalls.o times.o)
+    rm -rf "$work/libc" && mkdir -p "$work/libc"
+    (cd "$work/libc" && llvm-ar-18 x "$sdk/target/lib/libc.a" "${members[@]}")
+    # Where Akeno's title runtime (ps5/runtime, libps5runtime.a) has its own version, that one wins.
+    local runtime_lib="$repo/ps5/.deps/ps5/lib/libps5runtime.a" m
+    [[ -f $runtime_lib ]] || { echo "libps5runtime.a missing: run ps5/tools/build-runtime.sh" >&2; exit 1; }
+    llvm-nm-18 --defined-only --extern-only "$runtime_lib" 2>/dev/null | awk 'NF == 3 {print $3}' | sort -u >"$work/runtime.syms"
+    for m in "${members[@]}"; do
+        llvm-nm-18 --defined-only --extern-only "$work/libc/$m" | awk 'NF == 3 {print $3}' | sort -u |
+            comm -12 - "$work/runtime.syms" >"$work/libc/$m.weak"
+        [[ ! -s $work/libc/$m.weak ]] || $objcopy --weaken-symbols="$work/libc/$m.weak" "$work/libc/$m"
+    done
+    rm -f "$out/lib/libakeno-jvm-libc.a"
+    llvm-ar-18 rcs "$out/lib/libakeno-jvm-libc.a" "${members[@]/#/$work/libc/}"
     mkdir -p "$out/include"
     cp "$b/support/modules_include/java.base/jni.h" "$b/support/modules_include/java.base/freebsd/jni_md.h" "$out/include/"
     cp "$port/Development/java25/EMBEDDED-RUNTIME-NOTICES.md" "$jdk/LICENSE" "$jdk/ASSEMBLY_EXCEPTION" \

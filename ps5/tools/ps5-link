@@ -114,6 +114,11 @@ for symbol in malloc calloc realloc free posix_memalign memalign aligned_alloc m
     pthread_create exit printf vprintf fprintf vfprintf puts putchar fputs fputc fwrite; do
     wraps+=("--wrap=$symbol")
 done
+# --- Java --- the two weak optional hooks of the JVM objects (Forte collector; the port's scoped
+# builtin handle, unused without scoped groups): absent, address 0, as the
+# port links them (package_java25_jni.py absent_callbacks).
+[[ ${PS5_LINK_JVM:-0} != 1 ]] || wraps+=(--defsym=collector_func_load=0 --defsym=JVM_PS5ScopedBuiltinHandle=0)
+# --- end Java ---
 
 "$sdk/bin/prospero-lld" -T "$layout" "${layout_dirs[@]}" --eh-frame-hdr --gc-sections \
     --no-dependent-libraries --error-limit=0 \

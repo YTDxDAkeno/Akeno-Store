@@ -74,7 +74,8 @@ java_flags=()
 java_link=0
 if [[ $java == 1 ]]; then
     [[ -f $src/build/java/ps5/lib/libakeno-jvm.a ]] || bash "$src/tools/java.sh" all | sed 's/^/    /'
-    runtime_libs+=("$src/build/java/ps5/lib/libakeno-jvm.a" "$src/build/java/ps5/lib/libakeno-jdk.a")
+    runtime_libs+=("$src/build/java/ps5/lib/libakeno-jvm.a" "$src/build/java/ps5/lib/libakeno-jdk.a"
+        "$src/build/java/ps5/lib/libakeno-jvm-libc.a")
     java_flags=(-DAKENO_WITH_JAVA=1 -DAKENO_JAVA_EMBEDDED=1 -I"$src/build/java/ps5/include")
     java_link=1
 fi
