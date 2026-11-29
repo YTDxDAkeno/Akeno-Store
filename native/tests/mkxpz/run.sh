@@ -47,7 +47,7 @@ cat >"$work/data/library/mkxpz-test/profile.json" <<EOF
  "folder":"$game","saves":"$work/data/library/mkxpz-test/saves","source":"import","installed":1}
 EOF
 ALSOFT_DRIVERS=null AKENO_DATA_DIR="$work/data" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$akeno" --play=mkxpz-test >"$work/log.txt" 2>&1 || true
-grep -E "\[play\]" "$work/log.txt" || true
+grep -E "\[play\]" "$work/log.txt" || true; [[ -z ${MKXPZ_TEST_LOG:-} ]] || cp "$work/log.txt" "$MKXPZ_TEST_LOG"
 if [[ ! -f $game/akeno-mkxpz-test.txt ]]; then
     tail -20 "$work/log.txt"
     cat "$work/data/launch/play-error.txt" 2>/dev/null || true

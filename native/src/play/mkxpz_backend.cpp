@@ -173,9 +173,15 @@ int run_mkxpz(const GameProfile &profile, std::string &error)
     posix_spawn_file_actions_addchdir_np(&actions, config.c_str());
     // On Linux mkxp-z starts in $SRCDIR (else next to its binary) and reads mkxp.json there. HOME is
     // the saves folder, as on the console (the compatibility script keeps its TEMP folder there).
-    std::vector<std::string> variables{"SRCDIR=" + config, "HOME=" + profile.saves};
+    // libruby.so of the build sits in ../lib (the build cache may have moved, so not only its rpath).
+    const std::string bin = AKENO_MKXPZ_BIN;
+    std::string libs = bin.substr(0, bin.rfind('/')) + "/../lib";
+    if (const char *old = std::getenv("LD_LIBRARY_PATH"); old && *old)
+        libs += std::string(":") + old;
+    std::vector<std::string> variables{"SRCDIR=" + config, "HOME=" + profile.saves, "LD_LIBRARY_PATH=" + libs};
     for (char **variable = environ; *variable; ++variable)
-        if (std::strncmp(*variable, "SRCDIR=", 7) != 0 && std::strncmp(*variable, "HOME=", 5) != 0)
+        if (std::strncmp(*variable, "SRCDIR=", 7) != 0 && std::strncmp(*variable, "HOME=", 5) != 0 &&
+            std::strncmp(*variable, "LD_LIBRARY_PATH=", 16) != 0)
             variables.emplace_back(*variable);
     std::vector<char *> envp;
     for (std::string &variable : variables)

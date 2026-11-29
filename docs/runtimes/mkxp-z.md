@@ -182,3 +182,10 @@ HTML5/Java zusammen ungetestet, siehe Risiken).
 - **outsider-ps5** (edisnord, GPL-3.0): nur RPG Maker MV/MZ.
 - Sonst kein PS4/PS5-Port von mkxp-z oder einem RGSS-Player gefunden (ein PlayStation-Classic-Build
   von mkxp-z existiert, ARM, nicht verwendbar).
+
+## Host-Notiz (29.11.2026)
+
+`native/tests/mkxpz/run.sh` besteht weiter („bestanden"). Der Host-Prozess von mkxp-z endet unter Xvfb
+nach dem Test aber mit einem Signal (Akeno meldet Code -1); betrifft nur den ungepatchten Host-Testweg
+(eigener Prozess), nicht den eingebetteten Konsolenweg. Der Host-Weg setzt jetzt `LD_LIBRARY_PATH` auf
+`native/build/mkxpz/host/lib`, weil der gemeinsame Build-Cache verschoben wurde (RPATH zeigte ins Leere).
