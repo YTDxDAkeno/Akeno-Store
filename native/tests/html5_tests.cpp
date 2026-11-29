@@ -64,10 +64,13 @@ struct Reply
 };
 
 // Reads one response (Content-Length framed) from `s`.
-static Reply read_reply(int s, bool head_only = false)
+// `carry` holds bytes already received past the previous reply on the same connection
+// (a keep-alive server may deliver two replies in one recv).
+static Reply read_reply(int s, std::string &carry, bool head_only = false)
 {
     Reply r;
-    std::string data;
+    std::string data = std::move(carry);
+    carry.clear();
     char chunk[8192];
     std::size_t end;
     while ((end = data.find("\r\n\r\n")) == std::string::npos)
@@ -94,7 +97,15 @@ static Reply read_reply(int s, bool head_only = false)
         data.append(chunk, static_cast<std::size_t>(got));
     }
     r.body = data.substr(0, length);
+    if (data.size() > length)
+        carry = data.substr(length);
     return r;
+}
+
+static Reply read_reply(int s, bool head_only = false)
+{
+    std::string carry;
+    return read_reply(s, carry, head_only);
 }
 
 static Reply request(int port, const std::string &text, bool head_only = false)
@@ -240,7 +251,9 @@ static void test_server()
     const std::string two = "GET " + t + "index.html HTTP/1.1\r\nHost: x\r\n\r\nGET " + t +
                             "audio.ogg HTTP/1.1\r\nRange: bytes=0-4\r\nConnection: close\r\n\r\n";
     ::send(s, two.data(), two.size(), 0);
-    const Reply first = read_reply(s), second = read_reply(s);
+    std::string carry;
+    const Reply first = read_reply(s, carry);
+    const Reply second = read_reply(s, carry);
     ::close(s);
     CHECK(first.status == 200 && first.body == "<html>start</html>" && has_header(first, "connection: keep-alive"));
     CHECK(second.status == 206 && second.body == "abcde");
