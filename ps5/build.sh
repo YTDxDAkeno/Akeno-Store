@@ -63,10 +63,22 @@ if [[ $gl == 1 ]]; then
     wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
 fi
 # ---- end GL foundation
+# ---- Linux runtime (native/tools/linux-runtime.sh): AKENO_LINUX=1 links the ELF loader and Linux ABI (after PokeMMO
+# Prospero, GPL-3.0-or-later, and PokeMMO-NX, MIT) with the virtual SDL2 into the title. Off by default until it is
+# checked on a console; the hub never initialises it (play mode only).
+linux=${AKENO_LINUX:-0}
+linux_flags=()
+if [[ $linux == 1 ]]; then
+    bash "$src/tools/linux-runtime.sh" ps5 "$root/tools/ps5-cc" "$zlib_dir" "$prefix" | sed 's/^/    /'
+    runtime_libs+=("$src/build/linux/ps5/libakeno-linux.a")
+    linux_flags=(-DAKENO_WITH_LINUX=1 -DAKENO_LINUX_SDL2=1 -DAKENO_LINUX_CXX_DIR='"/app0/assets/linux/lib"'
+        -I"$src/src/play/linux" -I"$src/src/play/linux/loader/include")
+fi
+# ---- end Linux runtime
 
 echo "==> [3/6] Compiling Akeno for the PS5"
 # Objects depend on the runtime selection: start over when it changed.
-stamp="wine=$wine gl=$gl"
+stamp="wine=$wine gl=$gl linux=$linux"
 if [[ ! -f $build/obj/.runtimes || $(cat "$build/obj/.runtimes") != "$stamp" ]]; then
     rm -rf "$build/obj"
 fi
@@ -85,7 +97,7 @@ compile() {
     if [[ $source == *.cpp ]]; then
         "$root/tools/ps5-c++" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
             -Wall -Wno-missing-field-initializers -DAKENO_ASSET_DIR='"/app0/assets"' -DAKENO_WITH_EASYRPG=1 \
-            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} "${includes[@]}" \
+            ${wine_flags[@]+"${wine_flags[@]}"} ${gl_flags[@]+"${gl_flags[@]}"} ${linux_flags[@]+"${linux_flags[@]}"} "${includes[@]}" \
             -c "$src/$source" -o "$object"
     else
         "$root/tools/ps5-cc" -std=gnu11 -O2 -ffunction-sections -fdata-sections -DMINIZ_NO_TIME \
@@ -163,6 +175,12 @@ if [[ $gl == 1 ]]; then
     mkdir -p "$app/licenses/ps5-opengl"
     cp -r "$gl_src/LICENSES/." "$app/licenses/ps5-opengl/"
     cp "$gl_src/third_party/opengnm-psbc/LICENSE" "$app/licenses/ps5-opengl/OpenGNM-PSBC-LICENSE.txt"
+fi
+if [[ $linux == 1 ]]; then
+    # Linux runtime: the loader's MIT notice; the C++ runtime the guest sees as /lib (GCC Runtime Library Exception).
+    cp "$src/src/play/linux/loader/LICENSES/PokeMMO-NX-MIT.txt" "$app/licenses/PokeMMO-NX-MIT.txt"
+    mkdir -p "$app/assets/linux/lib"
+    cp "$src/build/linux/ps5/lib/." -r "$app/assets/linux/lib/" 2>/dev/null || true
 fi
 if [[ $wine == 1 ]]; then
     # Prospero Win's title side (and src/play/windows/akeno_wine.c, adapted from it): LGPL-2.1-or-later.
