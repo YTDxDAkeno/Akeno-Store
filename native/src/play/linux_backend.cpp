@@ -10,6 +10,7 @@
 #include "core/fs.hpp"
 #include "core/util.hpp"
 #include "platform/platform.hpp"
+#include "play/guard.hpp"
 #include "play/library.hpp"
 #include "runtime/linux_elf.hpp"
 #include "runtime/pokemmo.hpp"
@@ -118,6 +119,7 @@ bool pad_read(PlatformPad *out)
 [[noreturn]] void quit()
 {
     platform::log("[linux] the game ended the title (%s)", current_game.c_str());
+    guard::mark_clean_exit(); // the game ended normally; the process ends here (play/guard.hpp)
     platform::restart({"--return=" + current_game});
     platform::quit();
 }

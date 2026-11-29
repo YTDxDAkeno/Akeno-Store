@@ -289,6 +289,10 @@ class App
     void shortcut_icon(const GameProfile &profile, Pixels &icon);
     void guard_diagnose(std::vector<std::string> &lines) const;
     // ---- end runtime guard
+    // ---- PokeMMO (app_pokemmo.cpp): consent, official client, own ROMs
+    void pokemmo_menu();
+    void pokemmo_start_install(bool own_zip);
+    // ---- end PokeMMO
     void title_menu(const InstalledTitle &title);
     void local_menu(const LocalGame &game);
     std::deque<Toast> toasts_;

@@ -57,6 +57,8 @@ void App::runtime_menu(const RuntimeInfo &info)
                                  toast("Nicht gespeichert", guard::state_path() + " ist nicht beschreibbar", true);
                          }});
     }
+    if (id == "linux") // --- PokeMMO (app_pokemmo.cpp)
+        items.push_back({"PokeMMO einrichten", [this] { pokemmo_menu(); }});
     items.push_back({"Schließen", [] {}});
     open_menu(info.name, text, std::move(items));
 }

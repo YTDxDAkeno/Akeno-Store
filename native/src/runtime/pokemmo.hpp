@@ -34,6 +34,18 @@ constexpr const char *kClientUrl = "https://dl.pokemmo.com/download/PokeMMO-Clie
 constexpr const char *kProgram = "bin/linux/x64/PokeMMO";
 constexpr const char *kFormat = "pokemmo-client"; // Game::format of the catalog entry (route "pokemmo")
 
+// PokeMMO's terms (the Flathub listing of the official client links them; they could not be read from this build machine).
+constexpr const char *kTermsUrl = "https://pokemmo.com/tos";
+constexpr const char *kDownloadsUrl = "https://pokemmo.com/downloads/";
+
+// ---- consent --------------------------------------------------------------------------------------------------------
+// Akeno fetches the client only after the player has agreed in the hub to download it from PokeMMO and to accept
+// PokeMMO's terms (they are accepted again in the client at login). Recorded in <library>/pokemmo/consent.txt.
+bool consent_given();
+bool record_consent(std::string &error);
+void withdraw_consent(); // the next download asks again; an installed client stays
+std::string consent_text(); // German, for the hub's question
+
 std::string game_dir();   // <library>/pokemmo/game: the client
 std::string roms_dir();   // <library>/pokemmo/roms: the player's ROMs (the client's /game/roms)
 std::string config_dir(); // <library>/pokemmo/saves: the client's /game/config (settings, remembered login)
@@ -128,7 +140,14 @@ GameProfile make_profile(const std::string &revision, const std::string &source_
 // Ranges of `url` through Akeno's HTTP client (HTTPS, certificates checked by the platform).
 std::unique_ptr<RangeSource> http_source(net::Client &http, const std::string &url, net::Cancel *cancel);
 
-// Installs or updates the client: check, download into <library>/pokemmo/game.new, ELF check of the binary, swap with the
+// The player's own copy of the official zip (downloaded from kDownloadsUrl themselves): ranges of a local file.
+constexpr const char *kOfficialSource = "pokemmo-official"; // source_id: Akeno downloaded it (needs consent_given())
+constexpr const char *kImportSource = "pokemmo-import";     // source_id: the player's own zip
+std::unique_ptr<RangeSource> file_source(const std::string &zip);
+// "PokeMMO-Client.zip" in the first of `folders` that has it, or "".
+std::string find_client_zip(const std::vector<std::string> &folders);
+
+// Installs or updates the client (refused for kOfficialSource without consent_given()): check, download into <library>/pokemmo/game.new, ELF check of the binary, swap with the
 // previous client (kept until the new one is in place), record the ETag, write the profile. `note` reports the steps (German).
 // Returns false with `error` (German); `revision` is the installed revision. An unchanged ETag with a client present skips
 // the download.

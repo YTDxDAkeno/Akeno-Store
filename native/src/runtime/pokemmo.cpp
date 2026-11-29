@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -25,6 +26,108 @@ namespace akeno::pokemmo
 std::string game_dir() { return fs::join(library_dir(kLibraryId), "game"); }
 std::string roms_dir() { return fs::join(library_dir(kLibraryId), "roms"); }
 std::string config_dir() { return fs::join(library_dir(kLibraryId), "saves"); }
+namespace
+{
+std::string consent_file() { return fs::join(library_dir(kLibraryId), "consent.txt"); }
+} // namespace
+
+bool consent_given()
+{
+    const auto text = fs::read_file(consent_file(), 4096);
+    return text && text->find(kTermsUrl) != std::string::npos;
+}
+
+bool record_consent(std::string &error)
+{
+    const std::string dir = library_dir(kLibraryId);
+    if (!fs::make_dirs(dir) ||
+        !fs::write_atomic(consent_file(), "Zugestimmt (" + std::to_string(static_cast<long long>(std::time(nullptr))) +
+                                            "): offizieller Client von " + std::string(kClientUrl) +
+                                            ", Bedingungen " + kTermsUrl + "\n"))
+    {
+        error = "Kein Schreibzugriff auf " + dir;
+        return false;
+    }
+    return true;
+}
+
+void withdraw_consent() { fs::remove_tree(consent_file()); }
+
+std::string consent_text()
+{
+    return std::string("Akeno lädt den offiziellen, unveränderten PokeMMO-Client direkt von PokeMMO (") + kClientUrl +
+           ", nur die Linux-x64-Teile, ca. 93 MB) und startet ihn in seiner Linux-Runtime. PokeMMO ist ein Dienst des "
+           "PokeMMO-Teams; Akeno ist nicht mit PokeMMO verbunden. Für das Spielen brauchst du ein PokeMMO-Konto und musst "
+           "die Nutzungsbedingungen (" + kTermsUrl + ") beim Anmelden im Client annehmen. Akeno umgeht nichts: der Client "
+           "spricht nur mit PokeMMOs eigenen Servern. ROMs liefert Akeno nicht – du importierst deine eigenen.\n"
+           "Willst du die Bedingungen lieber erst lesen oder den Client selbst laden: " + kDownloadsUrl +
+           " (die ZIP-Datei in einen Importordner legen).";
+}
+
+namespace
+{
+class FileSource final : public RangeSource
+{
+  public:
+    explicit FileSource(std::string path) : path_(std::move(path)) {}
+    bool probe(std::uint64_t &length, std::string &etag, std::string &error) override
+    {
+        const auto size = fs::file_size(path_);
+        if (!size)
+        {
+            error = path_ + " ist nicht lesbar";
+            return false;
+        }
+        length = *size;
+        etag = "datei:" + std::to_string(*size);
+        return true;
+    }
+    bool read(std::uint64_t start, std::uint64_t end, const std::function<bool(std::string_view)> &sink,
+              std::string &error) override
+    {
+        const int fd = ::open(path_.c_str(), O_RDONLY);
+        if (fd < 0)
+        {
+            error = path_ + " ist nicht lesbar";
+            return false;
+        }
+        std::string buffer(256 * 1024, '\0');
+        bool ok = true;
+        for (std::uint64_t at = start; at <= end && ok;)
+        {
+            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), end - at + 1));
+            const ssize_t got = ::pread(fd, buffer.data(), want, static_cast<off_t>(at));
+            if (got <= 0)
+            {
+                error = path_ + ": Lesefehler";
+                ok = false;
+                break;
+            }
+            ok = sink(std::string_view(buffer.data(), static_cast<std::size_t>(got)));
+            at += static_cast<std::uint64_t>(got);
+        }
+        ::close(fd);
+        return ok;
+    }
+
+  private:
+    std::string path_;
+};
+} // namespace
+
+std::unique_ptr<RangeSource> file_source(const std::string &zip) { return std::make_unique<FileSource>(zip); }
+
+std::string find_client_zip(const std::vector<std::string> &folders)
+{
+    for (const std::string &folder : folders)
+    {
+        const std::string candidate = fs::join(folder, "PokeMMO-Client.zip");
+        if (fs::is_file(candidate))
+            return candidate;
+    }
+    return {};
+}
+
 std::vector<std::string> client_options() { return {"-XX:MaxHeapSize=640m", "-XX:MaxNewSize=128m"}; }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -248,12 +351,12 @@ std::string play_blocker(const GameProfile &profile, bool gl_available)
 {
     const std::string program = fs::join(profile.folder, profile.program.empty() ? kProgram : profile.program);
     if (!fs::is_file(program))
-        return "Der PokeMMO-Client fehlt. Installiere „PokeMMO (in Akeno)“ aus dem Akeno-Katalog.";
+        return "Der PokeMMO-Client fehlt. Richte ihn unter Runtimes → Linux → „PokeMMO einrichten“ ein.";
     const linuxelf::Check check = linuxelf::check_program(program, profile.folder, linuxelf::provided_by_build());
     if (check.verdict == linuxelf::Verdict::Unsupported)
         return "Der PokeMMO-Client passt nicht zur Linux-Runtime: " + check.summary;
     if (!scan_roms({roms_dir()}).ready())
-        return "Pokémon Schwarz oder Weiß fehlt. Kopiere deine eigene ROM-Datei (.nds) in einen Importordner und wähle "
+        return "Pokémon Schwarz oder Weiß fehlt. Kopiere deine eigene ROM-Datei (.nds) in einen Importordner und wähle unter „PokeMMO einrichten“ "
                "„Eigene ROMs importieren“.";
     if (!gl_available)
         return "PokeMMO braucht OpenGL. ps5-opengl ist in diesem Akeno-Build noch nicht eingebunden; Client und ROMs sind "
@@ -787,6 +890,11 @@ bool install_client(RangeSource &source, const std::string &source_id, const std
                     const Progress &progress, std::string &revision, std::string &error)
 {
     const std::string dir = library_dir(kLibraryId), record = fs::join(dir, "client-etag.txt");
+    if (source_id != kImportSource && !consent_given())
+    {
+        error = "Der Download braucht deine Zustimmung (PokeMMO einrichten → Zustimmen).";
+        return false;
+    }
     note("PokeMMOs Client-Verzeichnis wird gelesen");
     Remote remote;
     if (!check_client(source, remote, error))
