@@ -73,8 +73,12 @@ build_host() {
     (cd "$tree" && RENPY_CYTHON=cython PATH="$venv/bin:$PATH" "$venv/bin/python" setup.py --quiet build_ext \
         -b tmp/build/lib.akeno -t tmp/build/tmp.akeno --inplace -j "$jobs") >"$root/host-build.log" 2>&1 ||
         { grep -m5 -B2 -A8 -i "error" "$root/host-build.log"; exit 1; }
-    (cd "$tree" && "$venv/bin/python" distribute.py --vc-version-only) >>"$root/host-build.log" 2>&1 ||
-        { tail -20 "$root/host-build.log"; exit 1; }
+    # vc_version.py for the pinned release: distribute.py derives it from the git branch, which a tag
+    # checkout does not have (it would claim the main branch's 8.6.0). Not official: Akeno builds it.
+    local version
+    read -r _ _ version _ <<<"${pins[0]}" # the renpy pin's tag, e.g. 8.5.3.26051504
+    printf "branch = 'fix'\nnightly = False\nofficial = False\nversion = '%s'\nversion_name = 'We Can Go to the Moon'\n" \
+        "$version" >"$tree/renpy/vc_version.py"
     echo "renpy: $tree/renpy.py with $venv/bin/python"
 }
 

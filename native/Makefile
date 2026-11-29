@@ -202,3 +202,19 @@ wine-unit: $(BUILD)/akeno-wine-tests
 	$(BUILD)/akeno-wine-tests
 test: wine-unit
 # ---- end Windows runtime unit tests
+
+# ---- LÖVE / Ren'Py / Godot / .NET: detection unit tests (part of `make test`); love-test and renpy-test play
+# real games through akeno --play on this PC (tools/love.sh host, tools/renpy.sh host first).
+.PHONY: engines-unit love-test renpy-test
+$(BUILD)/akeno-engines-tests: $(CORE_OBJECTS) $(call obj,tests/engines_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+engines-unit: $(BUILD)/akeno-engines-tests
+	$(BUILD)/akeno-engines-tests
+test: engines-unit
+love-test:
+	$(MAKE) LOVE=1 BUILD=build/host-love app
+	bash tests/love/run.sh $(CURDIR)/build/host-love/akeno
+renpy-test:
+	$(MAKE) RENPY=1 BUILD=build/host-renpy app
+	bash tests/renpy/run.sh $(CURDIR)/build/host-renpy/akeno
+# ---- end LÖVE / Ren'Py / Godot / .NET
