@@ -88,6 +88,12 @@ fetch() {
         patch -d "$src/player" -p1 -N -s <"$native/src/play/easyrpg/player-ps5-exists.patch"
         echo "  player: Exists() through stat() on the PS5 (player-ps5-exists.patch)"
     fi
+    # The PS5 is no desktop: no $HOME lookups (XDG RTP, Wine registry), stat() instead of lstat(),
+    # no "press any key" on stdin. After player-ps5-exists.patch (same file, later lines).
+    if [[ -f $native/src/play/easyrpg/player-ps5-platform.patch ]] && ! grep -q "AKENO_PS5_PLATFORM" "$src/player/src/system.h"; then
+        patch -d "$src/player" -p1 -N -s <"$native/src/play/easyrpg/player-ps5-platform.patch"
+        echo "  player: PS5 platform without HOME, lstat and stdin (player-ps5-platform.patch)"
+    fi
 }
 
 # Generated headers shared by both builds.

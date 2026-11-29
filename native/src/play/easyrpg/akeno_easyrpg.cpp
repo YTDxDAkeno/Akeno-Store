@@ -20,6 +20,8 @@
 // Implemented in Akeno (play/easyrpg_backend.cpp): the player's messages go to akeno.log too,
 // so a console test shows how far a game got even when the player's own log file is lost.
 extern "C" void akeno_easyrpg_log(int level, const char *message);
+// Also there: one "[play] easyrpg stage: ..." line per start-up stage.
+extern "C" void akeno_easyrpg_stage(const char *text);
 
 namespace
 {
@@ -76,16 +78,29 @@ extern "C" int akeno_easyrpg_run(const char *game, const char *saves, const char
         Output::SetLogLevel(LogLevel::Debug); // startup steps (window, renderer, audio, files) in akeno.log
     try
     {
+        akeno_easyrpg_stage("Player::Init (config, SDL video, window, renderer, audio)");
         Player::Init(std::move(args));
+        const char *video = SDL_GetCurrentVideoDriver();
+        const char *audio = SDL_GetCurrentAudioDriver();
+        const std::string drivers = std::string("Player::Init done, SDL video ") + (video ? video : "-") +
+                                    ", audio " + (audio ? audio : "none");
+        akeno_easyrpg_stage(drivers.c_str());
         // The player shows the mouse pointer on desktop systems; Akeno's PS5 SDL would draw
         // it as a software pointer over the game. There is no mouse on the console.
         if (console)
             SDL_ShowCursor(SDL_DISABLE);
+        akeno_easyrpg_stage("Player::Run (logo, game database, RTP, title scene)");
         Player::Run();
+        akeno_easyrpg_stage("Player::Run returned");
     }
     catch (const std::exception &error)
     {
         Output::Warning("Akeno: the player stopped: {}", error.what());
+        return -2;
+    }
+    catch (...)
+    {
+        Output::Warning("Akeno: the player stopped with an unknown exception");
         return -2;
     }
     return Player::exit_code;

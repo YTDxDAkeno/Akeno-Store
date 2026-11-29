@@ -9,12 +9,21 @@
 
 #include <SDL.h>
 
+#include <cstdlib>
+
 extern "C" int akeno_easyrpg_run(const char *game, const char *saves, const char *config, const char *rtp,
                                  const char *encoding, int fullscreen, int console);
 
 namespace
 {
 std::string current_game; // the library id play mode runs, for the error hand-back below
+}
+
+// A start-up stage of the player (akeno_easyrpg.cpp): one line each, flushed, so the last line of a
+// console log says where a crash happened.
+extern "C" void akeno_easyrpg_stage(const char *text)
+{
+    akeno::platform::log("[play] easyrpg stage: %s", text ? text : "");
 }
 
 extern "C" void akeno_easyrpg_log(int level, const char *message)
@@ -52,6 +61,25 @@ int run_easyrpg(const GameProfile &profile, std::string &error)
     if (platform::is_console())
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"); // the PS5 SDL has only the software renderer
     const bool console = platform::is_console();
+    // --- stability: play-mode environment and safe start ---
+    // A PS5 title has no environment: players and libraries that build paths from $HOME get a
+    // folder of their own instead of a null pointer.
+    if (console && !std::getenv("HOME"))
+        ::setenv("HOME", config.c_str(), 0);
+    // Safe start: the last start of this game ended unexpectedly within a minute (or the user
+    // asked for it with <library>/config/akeno-ohne-ton.txt): no audio this time, so the next log
+    // shows whether audio caused it. SDL then has no audio driver named "none", the player says
+    // "Couldn't init audio" and runs silent; nothing decodes on the audio thread.
+    const bool safe = guard::safe_start_due(guard::load(), "easyrpg", profile.id) ||
+                      fs::is_file(fs::join(config, "akeno-ohne-ton.txt"));
+    if (safe)
+    {
+        SDL_SetHint(SDL_HINT_AUDIODRIVER, "none");
+        platform::log("[play] easyrpg: sicherer Start ohne Ton (letzter Start abgestürzt oder akeno-ohne-ton.txt)");
+    }
+    platform::log("[play] easyrpg stage: hand-over to the player (HOME %s, audio %s)",
+                  std::getenv("HOME") ? std::getenv("HOME") : "-", safe ? "off" : "SDL");
+    // --- end stability ---
     // Encoding "": the player reads RPG_RT.ini or detects the code page (akeno_codepage).
     const int code = akeno_easyrpg_run(profile.folder.c_str(), profile.saves.c_str(), config.c_str(),
                                        rtp.root.c_str(), "", console ? 1 : 0, console ? 1 : 0);

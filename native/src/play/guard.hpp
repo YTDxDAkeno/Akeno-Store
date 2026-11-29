@@ -98,6 +98,13 @@ void mark_clean_exit();
 // (runtimes that end the process themselves, such as Windows, restart into the hub this way).
 void note_return(const std::string &game);
 
+// --- safe start (stability agent) ---
+// The last session of `runtime` ended unexpectedly within the start window while it ran `game`
+// (a crash at start-up): its next start of that game should leave out optional parts (EasyRPG:
+// audio), so the following console log shows whether they caused it.
+bool safe_start_due(const State &state, const std::string &runtime, const std::string &game);
+// --- end safe start ---
+
 // At every process start, before play mode or the hub: looks for a leftover marker.
 Finding recover();
 // The hub's one-time notice ("Runtime X wurde ausgeschaltet ..."), cleared once taken.

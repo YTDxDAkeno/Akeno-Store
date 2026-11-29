@@ -81,6 +81,12 @@ static void test_guard()
     CHECK(guard::load().runtimes["easyrpg"].failed_starts == 1);
     CHECK(!guard::take_notice().empty());
     CHECK(guard::take_notice().empty()); // only once
+    // --- safe start: the next start of that game leaves optional parts out ---
+    CHECK(guard::safe_start_due(guard::load(), "easyrpg", "towelket"));
+    CHECK(!guard::safe_start_due(guard::load(), "easyrpg", "other-game"));
+    CHECK(!guard::safe_start_due(guard::load(), "windows", "towelket"));
+    CHECK(!guard::safe_start_due(guard::load(), "easyrpg", ""));
+    // --- end safe start ---
 
     // Second failed start in a row: switched off, the hub says so.
     leave_marker("easyrpg", "towelket", 20);
@@ -96,6 +102,8 @@ static void test_guard()
     // The user turns it on again: switch-off and counter cleared.
     CHECK(guard::set_runtime_enabled("easyrpg", true));
     CHECK(guard::runtime_enabled("easyrpg") && guard::load().runtimes["easyrpg"].failed_starts == 0);
+    CHECK(!guard::safe_start_due(guard::load(), "easyrpg", "towelket")); // safe start
+
     CHECK(guard::set_runtime_enabled("easyrpg", false) && !guard::runtime_enabled("easyrpg"));
     CHECK(guard::set_runtime_enabled("easyrpg", true));
     CHECK(!guard::set_runtime_enabled("../x", false));
