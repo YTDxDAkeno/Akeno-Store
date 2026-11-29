@@ -15,6 +15,7 @@ ImageCache::ImageCache(Gfx &gfx, net::Client &http, std::string cache_dir, std::
     : gfx_(gfx), http_(http), cache_dir_(std::move(cache_dir)), max_textures_(max_textures)
 {
     fs::make_dirs(cache_dir_);
+    files_ = std::make_unique<net::ImageFetcher>(http_, cache_dir_);
     for (int i = 0; i < 3; ++i)
         workers_.emplace_back([this] { worker(); });
 }
@@ -65,15 +66,14 @@ const Texture *ImageCache::get(const std::string &source, int w, int h, int radi
 bool ImageCache::failed(const std::string &source) const
 {
     const auto it = failed_sources_.find(source);
-    return it != failed_sources_.end() && it->second >= 3;
+    return (it != failed_sources_.end() && it->second >= 3) || (is_https_url(source) && files_->undecodable(source));
 }
 
 std::string ImageCache::cached_file(const std::string &source) const
 {
     if (!source.empty() && source[0] == '/')
         return fs::is_file(source) ? source : std::string();
-    const std::string path = fs::join(cache_dir_, hex64(fnv1a(source)));
-    return is_https_url(source) && fs::is_file(path) ? path : std::string();
+    return files_->cached_path(source);
 }
 
 ImageCache::Stats ImageCache::stats() const
@@ -165,21 +165,15 @@ bool ImageCache::load(const Request &request, Pixels &out, std::string &reason)
             reason = "keine HTTPS-Adresse";
             return false;
         }
-        const std::string cached = fs::join(cache_dir_, hex64(fnv1a(request.source)));
-        if (auto data = fs::read_file(cached, 16 * 1024 * 1024))
-            encoded = std::move(*data);
-        else
+        // The shared disk cache: bounded, revalidated with ETag, with a backoff after failures.
+        const net::ImageFile file = files_->fetch(request.source);
+        auto data = file.ok() ? fs::read_file(file.path, 16 * 1024 * 1024) : std::nullopt;
+        if (!data)
         {
-            const net::Response response = http_.get(request.source, 16 * 1024 * 1024, nullptr,
-                                                     {{"Accept", "image/png,image/jpeg,image/gif,*/*;q=0.5"}});
-            if (!response.ok())
-            {
-                reason = response.error.empty() ? "HTTP " + std::to_string(response.status) : response.error;
-                return false;
-            }
-            encoded = response.body;
-            fs::write_atomic(cached, encoded);
+            reason = file.reason.empty() ? "Datei fehlt" : file.reason;
+            return false;
         }
+        encoded = std::move(*data);
     }
     Pixels decoded;
     if (!decode_image(encoded, request.w * 2, request.h * 2, decoded))
@@ -187,7 +181,8 @@ bool ImageCache::load(const Request &request, Pixels &out, std::string &reason)
         // stb_image reads PNG, JPEG, GIF and BMP; WebP and AVIF are not decoded.
         const bool webp = encoded.size() > 12 && encoded.compare(8, 4, "WEBP") == 0;
         reason = webp ? "WebP-Bild (nicht unterstützt)" : "Bildformat nicht lesbar";
-        fs::remove_tree(fs::join(cache_dir_, hex64(fnv1a(request.source))));
+        if (is_https_url(request.source))
+            files_->mark_undecodable(request.source, reason);
         return false;
     }
     static const std::uint32_t tile = 0xFF54241Eu; // theme panel_hi (30, 36, 84)
