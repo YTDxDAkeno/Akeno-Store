@@ -27,12 +27,9 @@ void akeno_mkxpz_message(const char *text); /* a message box of the game (no dia
 int akeno_mkxpz_should_quit(void);          /* 1 once the return combination was held */
 const char *akeno_mkxpz_saves_dir(void);    /* System.data_directory: the profile's saves folder */
 
-/* libc calls inside the merged object are renamed to these (tools/mkxpz.sh): a play-mode process
- * may not use access()/lstat() under /data, and mkxp-z or Ruby must never end the process. */
-int akeno_mkxpz_access(const char *path, int mode);
-int akeno_mkxpz_eaccess(const char *path, int mode);
-struct stat;
-int akeno_mkxpz_lstat(const char *path, struct stat *st);
+/* exit/_exit/_Exit/abort inside the merged object are renamed to these (tools/mkxpz.sh): mkxp-z or
+ * Ruby must never end the process; play mode returns to the hub instead. (lstat/access are handled
+ * for the whole eboot by ps5/runtime/sandbox.c.) */
 void akeno_mkxpz_exit(int code)
 #ifdef __GNUC__
     __attribute__((noreturn))

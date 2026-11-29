@@ -393,10 +393,11 @@ EOF
     ld.lld-18 -r -o "$out/mkxpz-pre.o" $(cat "$objlist") --whole-archive "$p/lib/libopenal.a" "$out/libruby-full.a" \
         --no-whole-archive "$out/zlib/lib/libz.a" "$out/libakeno-ruby-shims.a" 2>"$out/merge.log" ||
         { head -20 "$out/merge.log"; exit 1; }
-    # libc calls whose play-mode behaviour Akeno replaces (akeno_mkxpz.h, defined in mkxpz_backend.cpp),
-    # then every definition local except the entry points.
-    llvm-objcopy-18 --redefine-sym access=akeno_mkxpz_access --redefine-sym eaccess=akeno_mkxpz_eaccess \
-        --redefine-sym lstat=akeno_mkxpz_lstat --redefine-sym exit=akeno_mkxpz_exit --redefine-sym _exit=akeno_mkxpz_exit \
+    # Ending the process is not mkxp-z's or Ruby's business in play mode: exit/abort go to Akeno
+    # (akeno_mkxpz.h, defined in mkxpz_backend.cpp). lstat/access stay libc imports: ps5-link wraps
+    # them for the whole eboot (ps5/runtime/sandbox.c, stat() when play mode is refused).
+    # Then every definition local except the entry points.
+    llvm-objcopy-18 --redefine-sym exit=akeno_mkxpz_exit --redefine-sym _exit=akeno_mkxpz_exit \
         --redefine-sym _Exit=akeno_mkxpz_exit --redefine-sym abort=akeno_mkxpz_abort \
         -G akeno_mkxpz_main -G akeno_mkxpz_version "$out/mkxpz-pre.o" "$merged"
     rm -f "$lib" && llvm-ar-18 rcs "$lib" "$merged"

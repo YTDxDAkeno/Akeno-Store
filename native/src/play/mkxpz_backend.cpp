@@ -262,20 +262,6 @@ const char *akeno_mkxpz_saves_dir(void)
     return embedded.saves.c_str();
 }
 
-// A play-mode process may not use access() or lstat() under /data (console test 29.11.2026):
-// both are answered with stat(). Write and execute checks cannot be told apart that way; files
-// of the game and the saves folder are treated as writable.
-int akeno_mkxpz_access(const char *path, int mode)
-{
-    (void)mode;
-    struct stat st;
-    return ::stat(path, &st);
-}
-
-int akeno_mkxpz_eaccess(const char *path, int mode) { return akeno_mkxpz_access(path, mode); }
-
-int akeno_mkxpz_lstat(const char *path, struct stat *st) { return ::stat(path, st); }
-
 // mkxp-z or Ruby ending the process (Kernel#exit!, a fatal error): back to the hub instead.
 void akeno_mkxpz_exit(int code)
 {
