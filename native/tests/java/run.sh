@@ -14,6 +14,11 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export AKENO_DATA_DIR="$work/data"
+# The game runs on the JVM Akeno loads, not on this shell's JDK settings.
+unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS
+# A start that fails restarts into the hub (as on the console); headless, and ended by timeout.
+export SDL_VIDEODRIVER=dummy
+play() { timeout "${2:-60}" "$akeno" --play="$1" || true; }
 game="$work/data/library/javatest/game"
 mkdir -p "$game/lib" "$work/classes"
 
@@ -37,7 +42,7 @@ expect() { # file pattern what
 
 echo "== normal run"
 profile javatest 'normal \"two words\"'
-"$akeno" --play=javatest >"$work/normal.out" 2>&1 || true
+play javatest >"$work/normal.out" 2>&1
 log="$work/data/library/javatest/saves/java.log"
 expect "$log" "hello from" "System.out reaches java.log"
 expect "$log" "args=normal|two words" "arguments are passed"
@@ -52,22 +57,22 @@ expect "$log" "cwd=$game" "working directory is the JAR's folder"
 
 echo "== System.exit(7)"
 profile javaexit 'exit'
-"$akeno" --play=javaexit >"$work/exit.out" 2>&1 || true
+play javaexit >"$work/exit.out" 2>&1
 expect "$work/exit.out" "System.exit(7)" "System.exit reaches the exit hook"
 expect "$work/exit.out" "the VM ends the process with 7" "exit code reported"
 expect "$work/data/library/javaexit/saves/java.log" "worker done" "output flushed before exit"
 
 echo "== exception in main"
 profile javathrow 'throw'
-"$akeno" --play=javathrow >"$work/throw.out" 2>&1 || true
+play javathrow >"$work/throw.out" 2>&1
 expect "$work/data/library/javathrow/saves/java.log" "IllegalStateException: boom" "exception printed"
 expect "$work/throw.out" "Java ended with 1" "exit code 1 as the java launcher"
 
 echo "== missing JAR"
 profile javamissing ''
 sed -i 's/"Hello.jar"/"Missing.jar"/' "$work/data/library/javamissing/profile.json"
-"$akeno" --play=javamissing >"$work/missing.out" 2>&1 || true
-expect "$work/data/launch/play-error.txt" "JAR-Datei fehlt" "error file for the hub"
+play javamissing 8 >"$work/missing.out" 2>&1
+expect "$work/missing.out" "\[play\] Die JAR-Datei fehlt: Missing.jar" "clear error, back to the hub"
 
 if ((failures)); then
     echo "java-test: $failures failures"

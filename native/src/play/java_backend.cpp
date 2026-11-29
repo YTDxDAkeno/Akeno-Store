@@ -287,7 +287,7 @@ int run_main(JNIEnv *env, const java::Launch &plan, std::string &error)
         error = "Die Startargumente lassen sich nicht übergeben";
         return -1;
     }
-    platform::log("[java] %s.main(%zu arguments)", plan.main_class.c_str(), plan.arguments.size());
+    pump.emit("jvm", plan.main_class + ".main(" + std::to_string(plan.arguments.size()) + " arguments)");
     env->CallStaticVoidMethod(main, entry, args);
     // As the launcher: an exception out of main() is printed and the exit code is 1.
     const int code = describe_exception(env) ? 1 : 0;
@@ -323,7 +323,7 @@ void *vm_thread(void *context)
     vm_created = true;
     task.code = run_main(env, plan, task.error);
     if (vm->DetachCurrentThread() != JNI_OK)
-        platform::log("[java] DetachCurrentThread failed");
+        pump.emit("jvm", "DetachCurrentThread failed");
     // Waits for the game's other non-daemon threads (its window and game loop often run there).
     vm->DestroyJavaVM();
     return nullptr;
@@ -368,9 +368,10 @@ int run_jvm(const java::Launch &plan, const std::string &libjvm, std::string &er
         if (starts_with(option, "-Djava.io.tmpdir="))
             fs::make_dirs(option.substr(17));
     fs::make_dirs(fs::parent(plan.log));
-    pump.start(plan.log);
+    // Akeno's own log goes to stderr on the host: log before stderr is redirected.
     platform::log("[java] VM %s, %zu options, class path %zu entries, %s", libjvm.empty() ? "embedded" : libjvm.c_str(),
                   plan.options.size(), plan.classpath.size(), plan.jar_mode ? "JAR mode" : "class mode");
+    pump.start(plan.log);
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
     pthread_attr_setstacksize(&attributes, 8u << 20);
