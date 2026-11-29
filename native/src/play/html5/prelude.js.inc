@@ -129,8 +129,10 @@ g.Node = Node; g.Element = Element; g.HTMLElement = Element; g.Text = Text;
 
 // canvas
 const contexts = new WeakMap();
+// Surfaces of canvases and images the game dropped go back to Akeno.
+const surfaceReg = new FinalizationRegistry((sid) => ak.freeSurface(sid));
 class HTMLCanvasElement extends Element {
-  constructor() { super('canvas'); this._w = 300; this._h = 150; this.__sid = ak.newSurface(300, 150); }
+  constructor() { super('canvas'); this._w = 300; this._h = 150; this.__sid = ak.newSurface(300, 150); surfaceReg.register(this, this.__sid); }
   get width() { return this._w; } set width(v) { v = Math.max(0, v | 0); this._w = v; ak.resizeSurface(this.__sid, v, this._h); const c = contexts.get(this); if (c && c._reset) c._reset(); displayChanged(); }
   get height() { return this._h; } set height(v) { v = Math.max(0, v | 0); this._h = v; ak.resizeSurface(this.__sid, this._w, v); const c = contexts.get(this); if (c && c._reset) c._reset(); displayChanged(); }
   getContext(type) {
@@ -163,7 +165,7 @@ class HTMLImageElement extends Element {
     setTimeout(() => {
       const info = ak.loadImage(resolveUrl(url));
       if (!info) { this.complete = true; this.dispatchEvent(new Event('error')); return; }
-      this.__sid = info[0]; this.naturalWidth = info[1]; this.naturalHeight = info[2];
+      if (this.__sid !== undefined) { surfaceReg.unregister(this); ak.freeSurface(this.__sid); } this.__sid = info[0]; surfaceReg.register(this, info[0], this); this.naturalWidth = info[1]; this.naturalHeight = info[2];
       if (!this.width) this.width = info[1]; if (!this.height) this.height = info[2];
       this.complete = true;
       this.dispatchEvent(new Event('load'));
@@ -312,6 +314,7 @@ g.URL = class URL {
   static revokeObjectURL(id) { blobs.delete(id); }
 };
 const blobs = new Map(); let blobCount = 0;
+g.__akBlobBytes = (u) => { const b = blobs.get(u); return b ? b._buf : null; };
 g.URLSearchParams = class URLSearchParams { constructor(s) { this._p = []; String(s || '').replace(/^\?/, '').split('&').filter(Boolean).forEach(kv => { const [k, v] = kv.split('='); this._p.push([decodeURIComponent(k), decodeURIComponent(v || '')]); }); } get(k) { const e = this._p.find(p => p[0] === k); return e ? e[1] : null; } has(k) { return this._p.some(p => p[0] === k); } set(k, v) { this._p = this._p.filter(p => p[0] !== k); this._p.push([k, String(v)]); } append(k, v) { this._p.push([k, String(v)]); } getAll(k) { return this._p.filter(p => p[0] === k).map(p => p[1]); } toString() { return this._p.map(p => encodeURIComponent(p[0]) + '=' + encodeURIComponent(p[1])).join('&'); } forEach(f) { this._p.forEach(p => f(p[1], p[0])); } };
 
 class Blob { constructor(parts, opts) { this.type = (opts && opts.type) || ''; let s = ''; this._buf = null; const bufs = []; for (const p of parts || []) { if (p instanceof ArrayBuffer) bufs.push(new Uint8Array(p)); else if (ArrayBuffer.isView(p)) bufs.push(new Uint8Array(p.buffer, p.byteOffset, p.byteLength)); else if (p instanceof Blob) bufs.push(new Uint8Array(p._buf)); else bufs.push(new Uint8Array(ak.utf8(String(p)))); } let n = 0; bufs.forEach(b => n += b.length); const out = new Uint8Array(n); n = 0; bufs.forEach(b => { out.set(b, n); n += b.length; }); this._buf = out.buffer; this.size = out.length; }
