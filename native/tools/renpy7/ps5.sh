@@ -204,12 +204,14 @@ build_ps5_archive() {
     "$cc" $ps5_flags -w -I"$ps5/python/include/python2.7" -c "$host/gen/inittab.c" -o "$o/inittab.o" >>"$l" 2>&1 ||
         fail inittab "$l"
     "$cc" $ps5_flags -Wall -c "$native/src/play/renpy/ps5_python2_shims.c" -o "$o/shims.o" >>"$l" 2>&1 || fail shims "$l"
+    "$cc" $ps5_flags -Wall -c "$native/src/play/renpy/ps5_python_shims.c" -o "$o/shims3.o" >>"$l" 2>&1 || fail shims "$l"
     # an MRI script merges the archives into one (GNU ar's format, llvm-ar understands it)
     {
         echo "create $ps5/libakeno-renpy7.a"
         echo "addmod $o/renpy7_main.o"
         echo "addmod $o/inittab.o"
         echo "addmod $o/shims.o"
+        echo "addmod $o/shims3.o"
         echo "addlib $ps5/libakeno-renpy7-modules.a"
         echo "addlib $ps5/python/lib/libpython2.7.a"
         local a
@@ -238,7 +240,13 @@ build_ps5_link_check() {
     local sdl="$sdl_prefix/lib/libSDL2.a"
     [[ -f $repo/ps5/.deps/ps5-gl/lib/libSDL2.a ]] && sdl="$repo/ps5/.deps/ps5-gl/lib/libSDL2.a"
     "$cc" $ps5_flags -c "$native/tests/renpy7/renpy7_ps5_link.c" -o "$o/link_main.o" >"$l" 2>&1 || fail "link main" "$l"
-    "$repo/ps5/tools/ps5-link" "$o/link_main.o" "$ps5/libakeno-renpy7.a" "$sdl" "${gl[@]}" -o "$ps5/renpy7_link.elf" \
+    # the AGC calls of ps5-opengl through one import stub per module (as ps5/build.sh does)
+    local stubs=
+    if ((${#gl[@]})); then
+        bash "$native/tools/opengl.sh" stubs "$ps5/agc-stubs" >>"$l" 2>&1 || fail "AGC stubs" "$l"
+        stubs="$ps5/agc-stubs/libSceAgc.so $ps5/agc-stubs/libSceAgcDriver.so"
+    fi
+    PS5_LINK_STUBS="$stubs" "$repo/ps5/tools/ps5-link" "$o/link_main.o" "$ps5/libakeno-renpy7.a" "$sdl" "${gl[@]}" -o "$ps5/renpy7_link.elf" \
         >>"$l" 2>&1 || { grep -o "undefined symbol: [^ ]*" "$l" | sort -u | head -80; fail "link" "$l"; }
     python3 -I "$repo/ps5/tools/check-module.py" "$ps5/renpy7_link.elf" | tail -5
 }

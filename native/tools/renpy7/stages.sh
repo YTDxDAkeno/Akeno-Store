@@ -230,11 +230,43 @@ stage_host() {
     key="modules-1 $gkey $(recipe build_host_modules compile_modules module_includes)"
     fresh "$host" modules "$key" || { build_host_modules; stamp "$host" modules "$key"; }
     build_host_binary
+    # Ren'Py's common scripts compiled into the engine by Ren'Py's own compile command (the console's /app0 is
+    # read-only, so Ren'Py could not write them there), as Dulcamara's build does.
+    key="compile-1 $(cat "$host/.engine")"
+    if ! fresh "$host" compile "$key"; then
+        log "Ren'Py's common scripts, compiled"
+        find "$host/engine/renpy7/renpy/common" -name '*.rpyc' -delete
+        rm -rf "$host/work/compile" && mkdir -p "$host/work/compile/game/game"
+        printf 'label start:\n    return\n' >"$host/work/compile/game/game/script.rpy"
+        AKENO_RENPY_COMMAND=compile "$host/akeno-renpy7" "$host/engine/renpy7" "$host/work/compile/game" \
+            "$host/work/compile/saves" >"$host/logs/compile.log" 2>&1 || fail compile "$host/logs/compile.log"
+        local missing
+        missing=$(find "$host/engine/renpy7/renpy/common" -name '*.rpy' | while read -r f; do [[ -f ${f}c ]] || echo "$f"; done)
+        [[ -z $missing ]] || { echo "Ren'Py did not compile: $missing" >&2; exit 1; }
+        stamp "$host" compile "$key"
+    fi
     log "$(wc -l <"$host/modules.txt") modules built in; engine $host/engine/renpy7; binary $host/akeno-renpy7"
+}
+
+# The licences of what libakeno-renpy7.a and the engine folder contain (the wheels' own are in the engine).
+copy_licenses() {
+    local into=$1 pair w="$ps5/work"
+    mkdir -p "$into"
+    for pair in "$src/renpy7/sphinx/source/license.rst:RenPy7-MIT.rst" "$src/cpython2/LICENSE:CPython-2.7-PSF.txt" \
+        "$src/pygame_sdl2/COPYING.ZLIB:pygame_sdl2-zlib.txt" "$src/pygame_sdl2/COPYING.LGPL21:pygame_sdl2-LGPL-2.1.txt" \
+        "$src/ffmpeg/COPYING.LGPLv2.1:FFmpeg-LGPL-2.1.txt" "$src/freetype/docs/FTL.TXT:FreeType-FTL.txt" \
+        "$src/libpng/LICENSE:libpng-1.6.43.txt" "$src/libwebp/COPYING:libwebp-BSD-3-Clause.txt" \
+        "$w/harfbuzz/harfbuzz-8.3.0/COPYING:HarfBuzz-MIT.txt" "$w/fribidi/fribidi-1.0.13/COPYING:FriBidi-LGPL-2.1.txt" \
+        "$w/jpeg/libjpeg-turbo-3.0.2/LICENSE.md:libjpeg-turbo.md" "$w/sdl_image/SDL2_image-2.8.2/LICENSE.txt:SDL2_image-zlib.txt" \
+        "$w/bzip2/bzip2-bzip2-1.0.8/LICENSE:bzip2.txt"; do
+        [[ -f ${pair%%:*} ]] || { echo "missing licence ${pair%%:*}" >&2; exit 1; }
+        cp "${pair%%:*}" "$into/renpy7-${pair##*:}"
+    done
 }
 
 main() {
     case $1 in
+    licenses) copy_licenses "$2" ;;
     host) fetch && stage_host ;;
     ps5-deps) fetch && source "$recipes/ps5.sh" && stage_ps5_deps ;;
     ps5-python) fetch && stage_host && source "$recipes/ps5.sh" && stage_ps5_python ;;
