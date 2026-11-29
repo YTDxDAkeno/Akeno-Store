@@ -110,7 +110,7 @@ archive() {
     mkdir -p "$work" "$out/lib"
     stage() { # name object
         local s
-        s=$(llvm-readelf-18 -SW "$2" | grep -oE '\] +\.(init_array|ctors)[^ ]*' | sed 's/^\] *//' | sort -u)
+        s=$(llvm-readelf-18 -SW "$2" | { grep -oE '\] +\.(init_array|ctors)[^ ]*' || true; } | sed 's/^\] *//' | sort -u)
         local args=() n
         for n in $s; do args+=(--rename-section "$n=.data.rel.ro.jvm_init_array.$1$n"); done
         ((${#args[@]} == 0)) || $objcopy "${args[@]}" "$2"
