@@ -58,6 +58,9 @@ if [[ $gl == 1 ]]; then
     done
     runtime_libs+=("$src/build/opengl/ps5/libakeno-gl-shims.a")
     gl_flags=(-DAKENO_WITH_GL=1 -isystem "$gl_sdk/include")
+    # Akeno's SDL with ps5-opengl's EGL driver as second video driver "ps5gl" (play mode only).
+    bash "$root/tools/build-sdl.sh" gl "$src/build/opengl/src/ps5-opengl" "$gl_sdk" | sed 's/^/    /'
+    sdl_lib="$root/.deps/ps5-gl/lib/libSDL2.a"
     # One AGC import stub per module with the functions both GL and Wine import.
     bash "$src/tools/opengl.sh" stubs "$build/agc-stubs" $wine_stubs
     wine_stubs="$build/agc-stubs/libSceAgc.so $build/agc-stubs/libSceAgcDriver.so"
@@ -88,7 +91,7 @@ echo "$stamp" >"$build/obj/.runtimes"
 includes=(-I"$src/src" -I"$src/third_party/yyjson" -I"$src/third_party/monocypher" -I"$src/third_party/miniz"
     -I"$src/third_party/picosha2" -I"$src/third_party/stb" -I"$src/third_party/qrcodegen" -I"$prefix/include/SDL2")
 cxx_sources=($(cd "$src" && ls src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp \
-    src/play/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp))
+    src/play/*.cpp src/play/host/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp))
 c_sources=(third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
     third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c
     third_party/qrcodegen/qrcodegen.c)
@@ -120,7 +123,7 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 echo "==> [4/6] Linking and signing eboot.bin"
 # With Wine the image goes above 4 GiB, as Prospero Win's title does (32-bit programs load low).
 PS5_LINK_HIGH=$wine PS5_LINK_JVM=$java_link PS5_LINK_STUBS="$wine_stubs" \
-    "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "$prefix/lib/libSDL2.a" -o "$build/eboot.elf"
+    "$root/tools/ps5-link" "${objects[@]}" "${runtime_libs[@]}" "${sdl_lib:-$prefix/lib/libSDL2.a}" -o "$build/eboot.elf"
 mkdir -p "$build/tile"
 "$root/tools/ps5-cc" -std=gnu11 -O2 -c "$root/tile/main.c" -o "$build/tile/main.o"
 "$root/tools/ps5-link" "$build/tile/main.o" -o "$build/tile/eboot.elf"
@@ -130,6 +133,9 @@ echo "==> [5/6] Launch payload"
 PS5_PAYLOAD_SDK="$sdk" "$sdk/bin/prospero-clang" -O2 -Wall -o "$build/akeno-launch.elf" "$root/payload/launch.c" \
     -lSceSystemService -lSceUserService
 grep -q "AKENO-LAUNCH-REQUESTER-SLOT-0001" "$build/akeno-launch.elf"
+# --- tiles: takes removed titles off the home screen (sceAppInstUtilAppUnInstall, as ProsperoStore's worker)
+PS5_PAYLOAD_SDK="$sdk" "$sdk/bin/prospero-clang" -O2 -Wall -o "$build/akeno-unregister.elf" "$root/payload/unregister.c" \
+    -lSceAppInstUtil -lSceUserService
 
 echo "==> [6/6] Title folder $title_id ($version)"
 app="$dist/$title_id"
@@ -143,6 +149,7 @@ cp "$root/sce_sys/icon0.png" "$app/sce_sys/icon0.png"
 cp "$src/assets/fonts/"*.ttf "$app/assets/fonts/"
 cp "$src/assets/catalog/akeno.json" "$app/assets/catalog/akeno.json"
 cp "$build/akeno-launch.elf" "$app/assets/payload/akeno-launch.elf"
+cp "$build/akeno-unregister.elf" "$app/assets/payload/akeno-unregister.elf" # --- tiles
 "$tool" self --sign --in "$build/tile/eboot.elf" --out "$app/assets/tile/eboot.bin" --magic 0x1D3D154F >/dev/null
 cp "$native/runtime/libc.prx" "$app/assets/tile/libc.prx"
 cp "$repo/LICENSE" "$app/licenses/Akeno-GPL-3.0.txt"

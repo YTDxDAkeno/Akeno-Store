@@ -9,6 +9,13 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 
+**Konsolentest `01.005.000` (Nutzer, 29. November 2026):** Der Ausweichbuild **ohne Windows-Runtime**
+(`AKENO_WINE=0`) **startet auf der PS5**; alle sieben Kataloge laden über HTTPS (Akeno 38, ProsperoStore
+251, GOG 48, Game Jolt 36, Epic 2, itch.io 134, RecompStore 162 Einträge; `akeno.log` des Nutzers).
+Diagnose → „Netzwerk testen“ lief auf der Konsole: ProsperoStore, GitHub-API, Akeno-Katalog, RecompStore,
+itch.io, Game Jolt, GOG und Epic antworten mit HTTP 200 (`akeno.prev.log`). Installiert und gespielt wurde noch nichts. Offen: ob der Standard-Build mit Windows-Runtime (eboot
+oberhalb von 4 GiB) startet.
+
 **Konsolentests (Nutzer, 27. November 2026):**
 
 1. `01.002.000` (erster Build) endete mit **CE-107750-0**: Der gepinnte Modul-Konverter legte das

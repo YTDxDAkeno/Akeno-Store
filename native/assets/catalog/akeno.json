@@ -839,7 +839,7 @@
       "description": "Fanspiel, in dem sich beliebige Pokémon kombinieren lassen.",
       "compat": {
         "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials) auf mkxp-z: Das offizielle Repository github.com/infinitefusion/infinitefusion-e18 enthält mkxp-z mit Ruby 3.1 (x64-msvcrt-ruby310.dll, Data/Scripts/001_Technical/001_MKXP_Compatibility.rb). Braucht Akenos mkxp-z-Runtime (in Arbeit, benötigt OpenGL) oder die Windows-Runtime."
+        "note": "Geprüft am Repository infinitefusion/infinitefusion-e18 (Commit 064a096, 22.01.2025, Spielversion 6.4.5): Game.exe ist mkxp-z 2.4.0 (Dateiversion) mit Ruby 3.1 (x64-msvcrt-ruby310.dll); Skripte als Ordner Data/Scripts, Basis Pokémon Essentials 19.1.dev (stark verändert). Passt zu Akenos mkxp-z 2.4.2 / Ruby 3.1; die PS5-Runtime ist noch nicht fertig (braucht OpenGL). Akeno lädt nichts herunter."
       },
       "page": "https://github.com/infinitefusion/infinitefusion-e18"
     },
@@ -862,7 +862,7 @@
       "page": "https://p-insurgence.com/",
       "compat": {
         "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z), die noch nicht integriert ist. Akeno lädt nichts herunter."
+        "note": "RPG Maker XP (Pokémon Essentials, ältere Fassung) mit klassischer RGSS-Game.exe; Version 1.2.7 verlangt das RGSS-RTP. Ob es unter mkxp-z ohne Anpassungen läuft und welche Essentials-Version es nutzt, ist nicht geprüft (Release-Seite von hier aus nicht erreichbar). Braucht Akenos mkxp-z-Runtime (in Arbeit) und das RTP aus der eigenen Kopie unter <data>/rtp/xp. Akeno lädt nichts herunter."
       }
     },
     {
@@ -884,7 +884,7 @@
       "page": "https://www.rebornevo.com/",
       "compat": {
         "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z), die noch nicht integriert ist. Akeno lädt nichts herunter."
+        "note": "RPG Maker XP, Pokémon Essentials stark überarbeitet (gemeinsame Engine mit Rejuvenation/Desolation); laut Entwicklerposts läuft Reborn 19.5 auf mkxp-z. Die genaue mkxp-z-/Essentials-Version ist nicht geprüft (Release-Seite von hier aus nicht erreichbar). Braucht Akenos mkxp-z-Runtime (in Arbeit, benötigt OpenGL). Akeno lädt nichts herunter."
       }
     },
     {
@@ -905,7 +905,7 @@
       "description": "Langes Fanspiel mit eigener Region und hohem Schwierigkeitsgrad.",
       "compat": {
         "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z), die noch nicht integriert ist. Akeno lädt nichts herunter."
+        "note": "RPG Maker XP mit stark überarbeitetem Pokémon Essentials (Engine geteilt mit Reborn); laut Entwicklerpost offiziell mit mkxp(-z) spielbar. Version 13.5 ist nicht selbst geprüft (Release-Seite von hier aus nicht erreichbar), daher keine Versionsangabe. Braucht Akenos mkxp-z-Runtime (in Arbeit, benötigt OpenGL). Akeno lädt nichts herunter."
       }
     },
     {
