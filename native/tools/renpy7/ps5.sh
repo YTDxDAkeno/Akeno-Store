@@ -169,6 +169,8 @@ build_ps5_python() {
         CC="$cc" CFLAGS="$ps5_flags -I$headers -Wno-error=implicit-function-declaration -Wno-error=int-conversion \
 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types" LDFLAGS="-L$prefix/lib" \
         AR=llvm-ar-18 RANLIB=llvm-ranlib-18 PYTHON_FOR_BUILD="$hostpy") >>"$l" 2>&1 || fail "CPython configure" "$l"
+    # os.major/minor need _Py_Dev_Converter, which 2.7 only defines with mknod (the console has none)
+    sed -i 's|^#define HAVE_DEVICE_MACROS 1|/* HAVE_DEVICE_MACROS off: no mknod on the PS5 */|' "$work/pyconfig.h"
     make -C "$work" -j"$jobs" libpython2.7.a >>"$l" 2>&1 || fail "CPython make" "$l"
     rm -rf "$ps5/python" && mkdir -p "$ps5/python/include/python2.7" "$ps5/python/lib"
     cp -R "$work/Include/." "$ps5/python/include/python2.7/"
@@ -184,12 +186,12 @@ stage_ps5_python() {
     log "CPython for the PS5: $ps5/python/lib/libpython2.7.a"
 }
 
-ps5_pc="sdl2 SDL2_image freetype2 harfbuzz fribidi libpng libjpeg libwebp zlib libavformat"
 build_ps5_modules() {
     log "Ren'Py's and pygame_sdl2's modules (PS5)"
     compile_modules "$cc" "$ps5/modules" "$ps5/libakeno-renpy7-modules.a" llvm-ar-18 "$ps5_log/modules.log" \
         $ps5_flags -w -fno-strict-aliasing $(module_includes) -I"$ps5/python/include/python2.7" \
-        $(pkg-config --cflags $ps5_pc) -I"$prefix/include"
+        -I"$prefix/include/SDL2" -I"$sdl_prefix/include/SDL2" -D_THREAD_SAFE -I"$prefix/include/freetype2" \
+        -I"$prefix/include/harfbuzz" -I"$prefix/include/fribidi" -I"$prefix/include/libpng16" -I"$prefix/include"
 }
 
 # One archive with everything Ren'Py 7 needs but SDL2 (Akeno's title links its own) and GL (ps5-opengl, AKENO_GL=1).
