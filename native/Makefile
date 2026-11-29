@@ -145,7 +145,12 @@ $(BUILD)/akeno-java-tests: $(CORE_OBJECTS) $(call obj,tests/java_tests.cpp)
 	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
 java-unit: $(BUILD)/akeno-java-tests
 	$(BUILD)/akeno-java-tests
-test: java-unit
+$(BUILD)/akeno-html5-tests: $(CORE_OBJECTS) $(call obj,tests/html5_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+html5-unit: $(BUILD)/akeno-html5-tests
+	$(BUILD)/akeno-html5-tests
+.PHONY: html5-unit
+test: java-unit html5-unit
 java-test:
 	$(MAKE) JAVA=1 BUILD=build/host-java app
 	bash tests/java/run.sh $(CURDIR)/build/host-java/akeno
