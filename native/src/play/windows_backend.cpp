@@ -10,6 +10,7 @@
 #include "core/fs.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
+#include "play/guard.hpp"
 #include "play/library.hpp"
 #include "play/play.hpp"
 #include "play/wine_launch.hpp"
@@ -55,6 +56,7 @@ void log_line(const char *line)
     platform::log("[wine] %s ended (%s)", game_id.c_str(), reason);
     if (wine_log)
         std::fflush(wine_log);
+    guard::mark_clean_exit(); // --- guard: this runtime ends the process itself (play/guard.hpp)
     if (to_hub)
         platform::restart({"--return=" + game_id}); // returns only when that failed
     platform::quit();

@@ -12,10 +12,12 @@
 #include "core/hash.hpp"
 #include "core/util.hpp"
 #include "core/json.hpp"
+#include "core/tar.hpp"
 #include "core/zip.hpp"
 #include "platform/platform.hpp"
 #include "play/components.hpp"
 #include "play/library.hpp"
+#include "play/tiles.hpp"
 #include "runtime/runtimes.hpp"
 
 #include <algorithm>
@@ -506,8 +508,18 @@ bool Installer::do_install(Entry &entry, std::string &error)
 bool Installer::do_uninstall(Entry &entry, std::string &error)
 {
     update(entry.job.id, [](Job &job) { job.state = JobState::Finishing; });
+    // --- tiles: a game's home-screen tiles go with it, and off the home screen (play/tiles.hpp) ---
+    std::vector<std::string> roots;
+    for (const auto &root : platform::install_roots())
+        roots.push_back(root.path);
     if (entry.job.library)
-        return remove_profile(entry.job.profile, false, error);
+    {
+        if (!remove_profile(entry.job.profile, false, error))
+            return false;
+        tiles::remove_tiles_for_game(roots, receipts_, entry.job.profile);
+        return true;
+    }
+    // --- end tiles ---
     const std::string folder = entry.job.root;
     const std::string root = fs::parent(folder);
     if (title_running(entry.job.title_id))
@@ -529,6 +541,12 @@ bool Installer::do_uninstall(Entry &entry, std::string &error)
     }
     fs::remove_tree(trash);
     library_.remove_receipt(entry.job.title_id);
+    // --- tiles: take the removed title off the home screen now, as ProsperoStore does ---
+    std::string unregister_error;
+    if (!tiles::request_unregister({entry.job.title_id}, roots, unregister_error))
+        platform::log("[install] %s stays on the home screen until ShadowMountPlus scans (%s)",
+                      entry.job.title_id.c_str(), unregister_error.c_str());
+    // --- end tiles ---
     return true;
 }
 
@@ -630,7 +648,25 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     const int id = entry.job.id;
     const Game &game = entry.game;
     std::string zip_error;
-    const auto contents = zip::inspect(archive, zip_error);
+    // --- itch: .tar / .tar.gz uploads besides ZIP (core/tar.hpp) ---
+    const tar::Format tar_format = tar::sniff(archive);
+    std::string tar_file;
+    if (tar_format == tar::Format::TarGz)
+    {
+        update(id, [](Job &job) { job.state = JobState::Unpacking; job.note = "tar.gz wird entpackt"; });
+        tar_file = archive + ".tar";
+        if (!tar::gunzip(archive, tar_file, zip_error))
+        {
+            fs::remove_tree(tar_file);
+            error = zip_error;
+            return false;
+        }
+        fs::remove_tree(archive);
+    }
+    else if (tar_format == tar::Format::Tar)
+        tar_file = archive;
+    // --- end itch
+    const auto contents = tar_file.empty() ? zip::inspect(archive, zip_error) : tar::inspect(tar_file, zip_error);
     if (!contents)
     {
         error = zip_error;
@@ -642,17 +678,17 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
         job.total = contents->bytes;
     });
     const std::string unpacked = fs::join(job_dir, "game");
-    if (!zip::extract(archive, contents->prefix, unpacked,
-                      [&](std::uint64_t done, std::uint64_t total) {
-                          update(id, [&](Job &job) {
-                              job.done = done;
-                              job.total = total;
-                          });
-                          return !entry.cancel->requested.load();
-                      },
-                      error))
+    const zip::Progress unpack_progress = [&](std::uint64_t done, std::uint64_t total) {
+        update(id, [&](Job &job) {
+            job.done = done;
+            job.total = total;
+        });
+        return !entry.cancel->requested.load();
+    };
+    if (tar_file.empty() ? !zip::extract(archive, contents->prefix, unpacked, unpack_progress, error)
+                         : !tar::extract(tar_file, contents->prefix, unpacked, unpack_progress, error))
         return false;
-    fs::remove_tree(archive);
+    fs::remove_tree(tar_file.empty() ? archive : tar_file);
 
     // Engine, architecture and runtime come from the files themselves, not from the store.
     update(id, [](Job &job) {

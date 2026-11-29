@@ -17,7 +17,8 @@
  * (sceSystemServiceKillApp, as Prospero Win ends its titles), so the new start really
  * starts it with the new arguments instead of only bringing the old process to the front.
  * For Akeno the game is also handed over in /data/akeno/launch/next.txt, which Akeno reads
- * at startup when the system delivers no arguments.
+ * at startup when the system delivers no arguments, and /data/akeno/launch/switch.txt tells
+ * Akeno's crash guard that this close was a controlled switch, not a crash of the game.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -128,6 +129,16 @@ int main(void)
     running_title(title);
     if (strcmp(title, target) == 0)
     {
+        // Akeno's crash guard must not count this close against the game that is running.
+        if (strcmp(target, "PPSA90410") == 0)
+        {
+            FILE *note = fopen("/data/akeno/launch/switch.txt", "w");
+            if (note)
+            {
+                fprintf(note, "%s\n%lld\n", requester, (long long)time(NULL));
+                fclose(note);
+            }
+        }
         const uint32_t app = sceLncUtilGetAppIdOfRunningBigApp();
         const int killed = sceSystemServiceKillApp((int)app, -1, 0, 0);
         int gone = 0;

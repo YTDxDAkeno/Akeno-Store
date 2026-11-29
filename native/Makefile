@@ -72,7 +72,7 @@ ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
 	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp \
-	src/play/rpgmaker.cpp \
+	src/play/rpgmaker.cpp src/play/guard.cpp src/play/tiles.cpp \
 	src/platform/host.cpp src/platform/host_http.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/easyrpg_backend.cpp \
 	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
@@ -179,3 +179,19 @@ ifeq ($(HTML5),1)
 test: html5-page
 endif
 # ---- end HTML5 page tests
+# ---- itch.io store tests (tests/itch_tests.cpp)
+$(BUILD)/akeno-itch-tests: $(CORE_OBJECTS) $(call obj,tests/itch_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+itch-unit: $(BUILD)/akeno-itch-tests
+	$(BUILD)/akeno-itch-tests
+.PHONY: itch-unit
+test: itch-unit
+# ---- end itch.io store tests
+# ---- stability tests (tests/stability_tests.cpp): crash guard, runtime switches, tiles, image fetch, own-dump imports
+$(BUILD)/akeno-stability-tests: $(CORE_OBJECTS) $(call obj,tests/stability_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+stability-unit: $(BUILD)/akeno-stability-tests
+	$(BUILD)/akeno-stability-tests
+.PHONY: stability-unit
+test: stability-unit
+# ---- end stability tests

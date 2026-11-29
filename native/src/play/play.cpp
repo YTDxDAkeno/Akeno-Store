@@ -5,6 +5,7 @@
 #include "core/fs.hpp"
 #include "core/util.hpp"
 #include "platform/platform.hpp"
+#include "play/guard.hpp"
 #include "play/library.hpp"
 
 #include <cstring>
@@ -71,6 +72,26 @@ int run(const std::string &id, std::string &error)
         error = "Die Spieldateien fehlen: " + profile->folder;
         return -1;
     }
+    // --- guard: runtime switch (Runtimes tab, runtimes.json) and the crash/boot guard (play/guard.hpp) ---
+    if (runtime_built(profile->runtime) && !guard::runtime_enabled(profile->runtime))
+    {
+        error = "Die Akeno-Runtime \"" + profile->runtime +
+                "\" ist ausgeschaltet (Runtimes). Nach wiederholten Abstürzen schaltet Akeno sie selbst aus.";
+        return -1;
+    }
+    // A session marker while the runtime runs; leaving run() (any return below) removes it.
+    struct Session
+    {
+        bool active;
+        ~Session()
+        {
+            if (active)
+                guard::mark_clean_exit();
+        }
+    } session{runtime_built(profile->runtime)};
+    if (session.active)
+        guard::mark_play_start(profile->runtime, profile->id);
+    // --- end guard ---
     fs::make_dirs(profile->saves);
     profile->last_played = platform::unix_time();
     write_profile(*profile);

@@ -280,6 +280,15 @@ class App
     void rtp_menu(const GameProfile &profile);
     void saves_menu(const GameProfile &profile);
     // ---- end EasyRPG
+    // ---- runtime guard, tiles, covers, recomp imports (app_tiles.cpp)
+    void guard_startup();
+    void runtime_menu(const RuntimeInfo &info);
+    std::string runtime_switch_state(const std::string &id) const; // "" when on
+    void tiles_job_done(const Job &job);
+    void dump_port_items(const LocalGame &game, std::string &text, std::vector<MenuItem> &items);
+    void shortcut_icon(const GameProfile &profile, Pixels &icon);
+    void guard_diagnose(std::vector<std::string> &lines) const;
+    // ---- end runtime guard
     void title_menu(const InstalledTitle &title);
     void local_menu(const LocalGame &game);
     std::deque<Toast> toasts_;

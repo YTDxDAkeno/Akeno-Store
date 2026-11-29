@@ -3,12 +3,14 @@
 #pragma once
 
 #include "net/http.hpp"
+#include "net/image_fetch.hpp"
 #include "ui/gfx.hpp"
 
 #include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -35,6 +37,8 @@ class ImageCache
     std::size_t pending() const;
     // True once every attempt to load `source` failed (the store has no readable picture).
     bool failed(const std::string &source) const;
+    // The shared disk cache of store pictures (net/image_fetch.hpp over ImageDiskCache).
+    net::ImageFetcher &files() { return *files_; }
     // The downloaded file of an HTTPS image, or "" when it was never loaded.
     std::string cached_file(const std::string &source) const;
     struct Stats
@@ -65,6 +69,7 @@ class ImageCache
     Gfx &gfx_;
     net::Client &http_;
     std::string cache_dir_;
+    std::unique_ptr<net::ImageFetcher> files_; // downloads: ImageDiskCache (LRU, limit) + ETag, backoff
     std::size_t max_textures_;
     std::uint64_t frame_ = 0;
     std::map<std::string, Slot> slots_;

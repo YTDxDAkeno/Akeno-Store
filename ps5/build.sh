@@ -130,6 +130,9 @@ echo "==> [5/6] Launch payload"
 PS5_PAYLOAD_SDK="$sdk" "$sdk/bin/prospero-clang" -O2 -Wall -o "$build/akeno-launch.elf" "$root/payload/launch.c" \
     -lSceSystemService -lSceUserService
 grep -q "AKENO-LAUNCH-REQUESTER-SLOT-0001" "$build/akeno-launch.elf"
+# --- tiles: takes removed titles off the home screen (sceAppInstUtilAppUnInstall, as ProsperoStore's worker)
+PS5_PAYLOAD_SDK="$sdk" "$sdk/bin/prospero-clang" -O2 -Wall -o "$build/akeno-unregister.elf" "$root/payload/unregister.c" \
+    -lSceAppInstUtil -lSceUserService
 
 echo "==> [6/6] Title folder $title_id ($version)"
 app="$dist/$title_id"
@@ -143,6 +146,7 @@ cp "$root/sce_sys/icon0.png" "$app/sce_sys/icon0.png"
 cp "$src/assets/fonts/"*.ttf "$app/assets/fonts/"
 cp "$src/assets/catalog/akeno.json" "$app/assets/catalog/akeno.json"
 cp "$build/akeno-launch.elf" "$app/assets/payload/akeno-launch.elf"
+cp "$build/akeno-unregister.elf" "$app/assets/payload/akeno-unregister.elf" # --- tiles
 "$tool" self --sign --in "$build/tile/eboot.elf" --out "$app/assets/tile/eboot.bin" --magic 0x1D3D154F >/dev/null
 cp "$native/runtime/libc.prx" "$app/assets/tile/libc.prx"
 cp "$repo/LICENSE" "$app/licenses/Akeno-GPL-3.0.txt"
