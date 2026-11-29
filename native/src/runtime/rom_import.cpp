@@ -232,6 +232,18 @@ std::vector<Match> find_ports(const Detection &dump, const std::string &path, co
         {
             const Game::SetupSlot &slot = g.setup[s];
             std::string why;
+            if (!slot.disc_id.empty())
+            {
+                // The port declares the exact disc it takes.
+                if (lower(slot.disc_id) == lower(dump.game_id) && ext_fits(slot, path))
+                {
+                    best.slot = static_cast<int>(s);
+                    best.score = 900;
+                    best.reason = "Disc-ID " + dump.game_id + " ist genau die, die der Port verlangt";
+                    break;
+                }
+                continue;
+            }
             if (!slot.sha1.empty())
             {
                 if (slot_accepts(slot, path, sha1, why))
@@ -295,6 +307,12 @@ bool place_dump(const Game &port, int slot_index, const std::string &title_folde
         return false;
     }
     const Game::SetupSlot &slot = port.setup[static_cast<std::size_t>(slot_index)];
+    if (slot.kind != "file" && slot.kind != "image")
+    {
+        error = "Dieses Original muss entpackt werden (" + slot.kind +
+                "); das kann Akeno noch nicht – die Store-Seite des Ports beschreibt den Weg";
+        return false;
+    }
     if (!fs::is_dir(title_folder))
     {
         error = "Der Port ist nicht installiert (" + title_folder + ")";

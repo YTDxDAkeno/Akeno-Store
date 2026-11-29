@@ -99,6 +99,8 @@ struct Game
     struct SetupSlot
     {
         std::string key, label;          // "rom", "Super Mario 64 ROM"
+        std::string kind = "file";       // file, image (disc image copied as is); iso/stfs/arcade need unpacking
+        std::string disc_id;             // GameCube/Wii disc ID the port takes ("GZLE01")
         std::string to = ".";            // folder, relative to the title folder (or setup_dir)
         std::vector<std::string> ext;    // accepted endings (".z64", ".n64", ".v64")
         std::vector<std::string> sha1;   // published SHA-1 of accepted originals (z64 byte order)

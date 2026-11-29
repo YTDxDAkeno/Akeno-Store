@@ -159,7 +159,12 @@ void App::dump_port_items(const LocalGame &game, std::string &text, std::vector<
         const InstalledTitle *installed = installed_for(port);
         text += "\nPassender PS5-Port: " + port.title + " – " + m.reason +
                 (port.needs.empty() ? "" : "\n  benötigt: " + port.needs);
-        if (m.slot >= 0)
+        const bool copyable = m.slot >= 0 && (port.setup[static_cast<std::size_t>(m.slot)].kind == "file" ||
+                                              port.setup[static_cast<std::size_t>(m.slot)].kind == "image");
+        if (m.slot >= 0 && !copyable)
+            text += "\n  Dieses Original muss für den Port entpackt werden (" +
+                    port.setup[static_cast<std::size_t>(m.slot)].kind + "); das kann Akeno noch nicht.";
+        if (copyable)
         {
             const Game::SetupSlot &slot = port.setup[static_cast<std::size_t>(m.slot)];
             const std::string path = game.path;

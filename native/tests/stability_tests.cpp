@@ -410,12 +410,18 @@ static void test_rom_import()
        "setup": {"dataDir": "/data/../etc", "slots": [{"key": "a", "to": "../../x", "ext": ".z64"},
          {"key": "b", "to": ".", "name": "../passwd"}, {"key": "c", "to": "/abs"}]}},
       {"id": "PPSA99305", "name": "Dusklight", "category": "games", "needs": "GameCube disc (USA, GZ2E01)",
-       "source": {"type": "github", "repo": "m/d", "asset": "d.zip"}}],
+       "source": {"type": "github", "repo": "m/d", "asset": "d.zip"},
+       "setup": {"slots": [{"key": "game", "label": "GameCube disc", "kind": "image", "to": ".", "discId": "GZ2E01"}]}},
+      {"id": "PPSA99306", "name": "Wind Waker", "category": "games", "needs": "GameCube disc (USA, GZLE01)",
+       "source": {"type": "github", "repo": "m/w", "asset": "w.zip"}},
+      {"id": "PPSA95290", "name": "Mortal Kombat", "category": "games",
+       "source": {"type": "github", "repo": "c/m", "asset": "m.zip"},
+       "setup": {"slots": [{"key": "game", "kind": "iso", "to": "Assets", "titleId": "575207FD"}]}}],
       "v2Apps": [{"titleId": "PPSA99310", "name": "Older copy", "category": "games"}]})J";
     std::vector<Game> games;
     std::string error;
     CHECK(parse::recompstore_catalog(catalog, games, error));
-    CHECK(games.size() == 4);
+    CHECK(games.size() == 6);
     const Game *sm64 = nullptr, *soh = nullptr, *evil = nullptr;
     for (const Game &g : games)
     {
@@ -480,7 +486,31 @@ static void test_rom_import()
     const std::string iso = fs::join(imports, "tp.iso");
     fs::write_atomic(iso, "GZ2E01");
     matches = recomp::find_ports(disc, iso, games);
-    CHECK(!matches.empty() && games[matches[0].game].title_id == "PPSA99305" && matches[0].score >= 400);
+    CHECK(!matches.empty() && games[matches[0].game].title_id == "PPSA99305" && matches[0].score == 900 &&
+          matches[0].slot == 0);
+    for (const Game &g : games)
+        if (g.title_id == "PPSA99305")
+        {
+            const std::string folder = fs::join(dir, "homebrew/PPSA99305");
+            fs::make_dirs(folder);
+            CHECK(recomp::place_dump(g, 0, folder, iso, destination, error) &&
+                  fs::read_file(fs::join(folder, "tp.iso")).value_or("") == "GZ2E01");
+        }
+    // Named only in the listing's text (no import profile): still found, weaker.
+    disc.game_id = "GZLE01";
+    disc.game_title = "The Legend of Zelda The Wind Waker";
+    matches = recomp::find_ports(disc, iso, games);
+    CHECK(!matches.empty() && games[matches[0].game].title_id == "PPSA99306" && matches[0].score == 400 &&
+          matches[0].slot < 0);
+    // Slots that need unpacking are parsed but never copied.
+    for (const Game &g : games)
+        if (g.title_id == "PPSA95290")
+        {
+            CHECK(g.setup.size() == 1 && g.setup[0].kind == "iso");
+            fs::make_dirs(fs::join(dir, "homebrew/PPSA95290"));
+            CHECK(!recomp::place_dump(g, 0, fs::join(dir, "homebrew/PPSA95290"), iso, destination, error) &&
+                  error.find("entpackt") != std::string::npos);
+        }
 
     // Waiting imports survive a restart and are taken once.
     CHECK(recomp::add_pending({"PPSA99310", "recompstore:PPSA99310", "rom", path}));

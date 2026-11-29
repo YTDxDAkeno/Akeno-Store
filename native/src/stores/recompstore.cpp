@@ -61,9 +61,13 @@ bool recompstore_catalog(std::string_view catalog, std::vector<Game> &out, std::
         if (starts_with(data_dir, "/data/") && data_dir.find("..") == std::string::npos && data_dir.size() < 120)
             game.setup_dir = data_dir;
         setup["slots"].each([&](json::Value slot) {
-            if (!slot.is_object() || slot.str("kind", "file") != "file" || game.setup.size() >= 8)
+            if (!slot.is_object() || game.setup.size() >= 8)
                 return;
             Game::SetupSlot s;
+            s.kind = slot.str("kind", "file");
+            if (s.kind != "file" && s.kind != "image" && s.kind != "iso" && s.kind != "stfs" && s.kind != "arcade")
+                return;
+            s.disc_id = sanitize_text(slot.str("discId"), 12);
             s.key = sanitize_text(slot.str("key"), 32);
             s.label = sanitize_text(slot.str("label"), 120);
             s.to = slot.str("to", ".");
