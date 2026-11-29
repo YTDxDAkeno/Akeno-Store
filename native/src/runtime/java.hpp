@@ -6,7 +6,7 @@
 //
 // On the PS5 the JVM is the OpenJDK 25 port of ps5-java25-homebrew, the one ProsperoCraft
 // ships. Its HotSpot and core natives are linked statically into the title that uses it
-// (Development/tools/package_java25_jni.py:82-83, 245-255), and only the class library and its
+// (Development/tools/package_java25_jni.py:82, 250-253), and only the class library and its
 // data (lib/modules, conf/, lib/security/, legal/) are files, under assets/java25/ of the title
 // (same tool, 151-167). Akeno takes those files from ProsperoCraft's signed release as the
 // component "jvm" (play/components.cpp); the VM code would have to be built into Akeno's own
@@ -80,7 +80,7 @@ struct Launch
 };
 
 // Options for the PS5 port as its own startup probe passes them (interpreter, SSE2 only, Serial
-// GC, no CDS, two processors, no perf data; java25/probe/startup.cpp:138-156), with the heap the
+// GC, no CDS, two processors, no perf data; java25/probe/startup.cpp:138-157), with the heap the
 // game needs. Only for the console; the host JDK keeps its defaults.
 std::vector<std::string> console_options(int heap_mb, const std::string &saves);
 

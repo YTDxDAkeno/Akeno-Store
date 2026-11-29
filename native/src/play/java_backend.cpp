@@ -6,7 +6,7 @@
 // the manifest's Main-Class, Add-Opens/Add-Exports, Enable-Native-Access, Launcher-Agent),
 // static main(String[]), then DetachCurrentThread and DestroyJavaVM, which waits for every
 // non-daemon thread. The hooks are those the PS5 port's own probe installs
-// (ps5-java25-homebrew Development/java25/probe/startup.cpp:153-155).
+// (ps5-java25-homebrew Development/java25/probe/startup.cpp:155-157).
 #ifdef AKENO_WITH_JAVA
 #include "play/java_vm.hpp"
 
