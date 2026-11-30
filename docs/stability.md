@@ -38,6 +38,30 @@ Was die nächste Konsolenprobe zeigen soll: siehe `docs/runtimes/easyrpg.md` (�
 `docs/runtimes/windows.md` (5.). Kurz: die letzte `[play] … stage:`-Zeile vor einem Absturz nennt die Stelle;
 `[akeno] /data access: …` sagt, ob etaHEN die volle Freigabe gab.
 
+### `/data`-Freigabe im Spielmodus (01.006.006)
+
+Der Spielmodus (ein frischer Prozess nach `sceSystemServiceLoadExec`) darf `/data` öffnen und schreiben, aber
+nicht immer auflisten (`lstat`/`opendir` → EPERM), bis ein Enabler den Prozess freigibt. `ensure_data_listable()`
+(`native/src/platform/ps5_unlock.cpp`) fragt vor jedem Thread der Reihe nach an und meldet das Ergebnis als
+`[akeno] /data access: …`. Nur der laufende Akeno-Prozess wird freigegeben, wie bei etaHENs Jailbreak-Befehl;
+am System ändert sich nichts. Ein Absturzmarker in `/download0` überspringt die Anfrage einmal, falls der letzte
+Versuch den Titel geschlossen hat.
+
+| Route | Weg | Implementiert | Unter Linux getestet | Für PS5 kompiliert | Auf PS5 gestartet |
+|---|---|---|---|---|---|
+| 1. etaHEN Legacy-Command-Server | `HijackerCommand` auf `127.0.0.1:9028` | ✅ | — (nur PS5) | ✅ | ⬜ |
+| 2. Jailbreak-Anfragedatei | `{"PID":…}` in `/download0/{etahen,onionhen}_jailbreak` (LegacyJB, OnionHEN) | ✅ | — (nur PS5) | ✅ | ⬜ |
+| 3. Einmal-Lapy-Helfer über den ELF-Loader | `lapy.elf` an `127.0.0.1:9021`, dann Lapys request/prepare/prepared/response (`native/src/platform/elevation/`) | ✅ | Host-Stub (Build grün) | ✅ (`lapy.elf` für PPSA90410 gebaut und verifiziert) | ⬜ |
+
+Der Lapy-Helfer ist das Upstream-`PS5-Lapy-JB-Daemon` (MIT); drakmors Boilerplate (470695e) liefert keinen.
+`ps5/tools/build-lapy-helper.py` holt die gepinnte Quelle und ein getrenntes Payload-SDK v0.45, ruft Lapys eigenes
+`owned-helper`-Ziel für PPSA90410 auf, prüft das Manifest (genau dieser Titel, eine Anfrage, `root_layout_probe_retry`,
+passende ELF-/Protokoll-Hashes) und legt `lapy.elf`, `lapy-manifest.json` und die MIT-Lizenz ab. `bash ps5/build.sh`
+baut und verpackt ihn (`assets/payload/lapy.elf`); `AKENO_LAPY=0` lässt ihn weg, und ein Fehlschlag (kein Netz/SDK)
+warnt nur – der Spielmodus meldet dann „no helper ELF“ und die Routen 1–2 laufen weiter. Der Client fordert immer
+`seteuid(geteuid())` selbst an, bevor der Helfer die Rechte ändert, und vertraut dem Ergebnis erst, wenn `/data`
+wirklich auflistet (`opendir` + System-`lstat`). Konsolentest offen.
+
 ## Runtime-Schalter und Absturzschutz (`native/src/play/guard.{hpp,cpp}`)
 
 * Jede eingebaute Runtime hat ihr Build-Flag (`AKENO_WITH_<X>`) **und** einen Schalter in

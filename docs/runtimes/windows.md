@@ -286,8 +286,11 @@ der LGPL erlaubt (Quelltext = die Datei selbst; Herkunft: `loader/wine.inf.in` b
 Prospero Win streamt `lapy.elf` an elfldr (`127.0.0.1:9021`), das seinem Titel (PPSA99995)
 erweiterte Rechte gibt; ohne sie liefert ein von ShadowMountPlus eingeblendetes `/data` bei
 `lstat()` **EPERM**, und Wine endet in `server_init_process` (Prospero Wins
-`docs/WINE_PS5_BUILD.md`, „Data directory“). Akeno übernimmt diesen Helfer nicht (fremde
-Titel-ID, Prozessrechte des Systems; keine unkontrollierte Systemänderung).
+`docs/WINE_PS5_BUILD.md`, „Data directory“). Akeno übernimmt Prospero Wins fertiges `lapy.elf` nicht (es ist für
+dessen Titel-ID PPSA99995 signiert), **baut aber seit 01.006.006 einen eigenen Lapy-Helfer für PPSA90410** aus
+denselben Upstream-Quellen (`ps5/tools/build-lapy-helper.py`, `native/src/platform/elevation/`, Lizenz MIT) und
+ruft ihn im Spielmodus als Route 3 nach den etaHEN-Wegen auf (`docs/stability.md`, „/data-Freigabe“). Auch das
+gibt nur den laufenden Akeno-Prozess frei, keine Systemänderung.
 
 Akenos Weg im Titel-Sandkasten:
 
@@ -298,23 +301,27 @@ Akenos Weg im Titel-Sandkasten:
   den eigenen Speicher, den jeder Titel ohne Zusatzrechte voll nutzen darf. `downloadDataSize` ist
   512 MiB, deshalb dort immer Platzhalter-DLLs (~3 MB statt 362 MB). Im Log:
   `lstat on /data refused (EPERM): prefix in …`.
-- **Grenze:** Die Spieldateien bleiben unter `/data/akeno/library/…`. Verweigert die Konsole auch
-  dort `lstat()`, kann Wine deren Dateien eventuell nicht öffnen; Akeno schreibt dann eine Warnung
-  ins Log. Ob Wine für Dateizugriffe `lstat` braucht (Patch 0140/0145 listen Ordner), ist nur auf
-  der Konsole klärbar. Der sichere Ausweg ist ein Loader, der `/data` voll freigibt (Entscheidung
-  des Nutzers, keine Codeänderung von Akeno).
-- Stufe: Implementiert, Für PS5 kompiliert.
+- **Grenze/zwei Fälle (01.006.006):** Nach der `/data`-Freigabe in `main()` (Route 1–3) prüft
+  `prepare_wine_launch` das System-`lstat` und unterscheidet klar:
+  - **Fall A – `/data` lesbar** (ein Enabler hat freigegeben): das Präfix bleibt auf `/data`, Wine läuft wie am
+    PC. Log: `[wine] stage: /data readable — prefix stays on /data`.
+  - **Fall B – nur der Präfix-Ordner verweigert, Spielordner lesbar:** Präfix nach `/download0` (wie bisher).
+  - **Fall C – nicht freigegeben, Spielordner unter `/data` nicht auflistbar:** Akeno startet Wine **nicht**
+    (es würde in `server_init_process` ~20 s hängen), sondern meldet sofort und verständlich zurück zum Hub:
+    „Windows-Spiele brauchen erweiterte Rechte … Homebrew-Enabler starten“. Log:
+    `[wine] stage: /data not listable and no elevation — failing fast (no 20 s hang)`.
+- Stufe: Implementiert, Für PS5 kompiliert. Mit der Lapy-/etaHEN-Freigabe entfällt Fall C.
 - **01.006.004 (Stabilität):** Der Titel fängt `lstat()`/`access()` jetzt selbst ab und fällt bei EPERM
   auf `stat()` zurück (`ps5/runtime/sandbox.c`). Das gilt nur für Code *im* eboot (EasyRPG, JVM, Akeno).
   Wines `ntdll.prx` ist ein eigenes Modul aus der Komponente und bekommt weiter die Antwort des
   Systems; Prospero Wins eigene `__wrap_lstat`-Schicht (`wine/ps5/pw_wine_cwd_libc.c`) ruft das
   System-`lstat` auf. Deshalb prüft `lstat_refused()` bewusst das **System**-`lstat`
   (`__real_lstat`), und das `/data`-Präfix des Hubs wird im Spielmodus nur genutzt, wenn das System
-  `lstat` dort erlaubt (nach Akenos etaHEN-Anfrage in `main()`); sonst bleibt es beim
-  `/download0`-Präfix. Ein `/data`-Präfix über `stat()`/`open()` würde Wine in `server_init_process`
-  beenden. Neu im Log vor jedem Start: `[wine] stage: rights (system lstat) data=… runtimes=…
-  prefix-folder=… game=…` – steht dort `game=refused`, kann Wine die Spieldateien vermutlich nicht
-  untersuchen (erklärt ein Spiel, das 20 s nichts zeigt); dann hilft nur die volle Freigabe durch
+  `lstat` dort erlaubt (nach Akenos Freigabe-Anfrage in `main()`). Ein `/data`-Präfix über `stat()`/`open()`
+  würde Wine in `server_init_process` beenden; statt dieses 20-s-Hängers bricht 01.006.006 jetzt in Fall C
+  sofort ab (siehe oben). Im Log vor jedem Start: `[wine] stage: rights (system lstat) data=… runtimes=…
+  prefix-folder=… game=…` – steht dort `game=refused`, kann Wine die Spieldateien nicht
+  untersuchen; dann hilft nur die volle Freigabe durch
   den Homebrew-Enabler.
 
 ## 6. Bild, Ton, DualSense, Vollbild, Offline (Codeprüfung)

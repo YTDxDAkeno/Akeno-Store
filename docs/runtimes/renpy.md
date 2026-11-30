@@ -12,8 +12,18 @@ Stand 29. November 2026, Akeno `01.006.004`. Nichts davon lief bisher auf einer 
 | CPython 2.7.18 für die PS5 (`libpython2.7.a`, Module aus `Setup.local` fest eingebaut) | **Für PS5 kompiliert** | `renpy7.sh ps5-python` |
 | Ren'Pys und pygame_sdl2s Module für die PS5, `libakeno-renpy7.a` (65 MB) | **Für PS5 kompiliert**; Link-Prüfprogramm mit Akenos SDL2 (GL) + ps5-opengl ohne offene Symbole, `check-module.py` ohne Befund | `renpy7.sh ps5` |
 | Im Titel: `AKENO_GL=1 AKENO_RENPY=1 bash ps5/build.sh` (eboot + `assets/renpy7`, 22 MB, Lizenzen `licenses/renpy7-*`) | **Für PS5 kompiliert** (gelinkt, signiert); nicht im Standard-Build | `ps5/build.sh` |
+| Robuster Start im eingeschränkten Prozess (`renpy7_boot.py`, 01.006.006): absolute Pfade statt `chdir`, Stufenzeilen `[renpy7] stage: …`, Ren'Pys `log.txt`/`traceback.txt` zeilenweise in `akeno.log`, Ausnahme → zurück zum Hub mit Meldung statt stillem Absturz, GL-Anfrage auf den `ps5gl`/G19-Vertrag beschränkt | **Implementiert** (Syntax geprüft); Host-Testweg unverändert grün | für PS5 kompiliert (Datenskript, mit `assets/renpy7` verpackt) | ⬜ |
 | Auf PS5 gestartet / Gameplay verifiziert | – (keine Konsole) | Konsolentest unten |
 | Ren'Py 8 auf der PS5 | nicht begonnen (CPython 3.12 kompiliert, Module fehlen); Ren'Py-8-Spiele zeigen im Ren'Py-7-Build eine Begründung | – |
+
+Der Absturz von `01.006.005` („Ren'Py 7 starting“, dann nichts) war im eingeschränkten `/data`-Prozess begründet:
+Ren'Py übernahm `stdout`/`stderr` in sein eigenes `log.txt`, und ein GL-Kontext, den der `ps5gl`-Treiber ablehnt
+(Debug-/Shared-/GLES-Kontext, falsche Version → G19), beendete den Start ohne weitere Zeile. `renpy7_boot.py` kippt
+jetzt Ren'Pys `log.txt`/`traceback.txt` zurück in `akeno.log`, beschränkt die GL-Anfrage über einen Wrapper um
+`pygame_sdl2.display.gl_set_attribute` auf genau das, was `integration/SDL2/SDL_ps5g19.c` akzeptiert (ein ungeteilter
+Kontext ohne Flags, 3.3–4.6 Core oder Compatibility, kein MSAA/sRGB), und kehrt bei jeder Ausnahme mit Meldung zum Hub
+zurück. Auf dem Linux-Host (llvmpipe) greift die GL-Beschränkung nicht, der Host-Testweg bleibt also unverändert.
+Mit der `/data`-Freigabe (Route 1–3, `docs/stability.md`) gelingt zusätzlich `chdir`, sonst reichen die absoluten Pfade.
 
 Konsolentest Ren'Py 7 (`AKENO_GL=1 AKENO_RENPY=1 bash ps5/build.sh`, Titel installieren):
 

@@ -42,6 +42,7 @@ const char *describe(Status status) noexcept
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 
 extern "C" int sceKernelUsleep(unsigned microseconds);
