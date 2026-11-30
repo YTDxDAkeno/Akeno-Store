@@ -214,6 +214,14 @@ itch-unit: $(BUILD)/akeno-itch-tests
 .PHONY: itch-unit
 test: itch-unit
 # ---- end itch.io store tests
+# ---- Akeno catalog tests (tests/catalog_tests.cpp): bundled catalog, itch/GitHub-archive routes
+$(BUILD)/akeno-catalog-tests: $(CORE_OBJECTS) $(call obj,tests/catalog_tests.cpp)
+	$(CXX) $^ $(CURL_LIBS) -pthread -o $@
+catalog-unit: $(BUILD)/akeno-catalog-tests
+	$(BUILD)/akeno-catalog-tests
+.PHONY: catalog-unit
+test: catalog-unit
+# ---- end Akeno catalog tests
 # ---- stability tests (tests/stability_tests.cpp): crash guard, runtime switches, tiles, image fetch, own-dump imports
 $(BUILD)/akeno-stability-tests: $(CORE_OBJECTS) $(call obj,tests/stability_tests.cpp)
 	$(CXX) $^ $(CURL_LIBS) -pthread -o $@

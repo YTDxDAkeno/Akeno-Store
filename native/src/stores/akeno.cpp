@@ -13,6 +13,8 @@
 #include "core/util.hpp"
 #include "runtime/runtimes.hpp"
 #include "stores/github.hpp"
+#include "stores/itch_store.hpp"
+#include "stores/source_archive.hpp"
 #include "stores/provider.hpp"
 
 #include <algorithm>
@@ -31,6 +33,24 @@ bool valid_slug(const std::string &text, std::size_t limit)
         return false;
     for (char c : text)
         if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.'))
+            return false;
+    return true;
+}
+
+// https://<creator>.itch.io/<game>: a game page on itch.io, nothing else.
+bool is_itch_game_page(const std::string &url)
+{
+    if (!is_https_url(url) || url.size() > 200)
+        return false;
+    const std::string host = lower(host_of(url));
+    const std::string prefix = "https://" + host + "/";
+    if (host.size() <= 8 || host.compare(host.size() - 8, 8, ".itch.io") != 0 || lower(url.substr(0, prefix.size())) != prefix)
+        return false;
+    const std::string creator = host.substr(0, host.size() - 8), slug = url.substr(prefix.size());
+    if (creator.empty() || creator.find('.') != std::string::npos || slug.empty())
+        return false;
+    for (char c : creator + slug)
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'))
             return false;
     return true;
 }
@@ -205,10 +225,41 @@ bool akeno_catalog(std::string_view text, std::vector<Game> &out, std::string &e
             // (GitHub's SHA-256 digest; the size GitHub states for older assets without one).
             const json::Value github = entry["github"];
             const bool from_github = github.is_object() && !github.str("repo").empty();
+            // Or the developer's itch.io page, installed through itch.io's official API with the
+            // player's own itch.io account (stores/itch_store.cpp, resolve_install).
+            const json::Value itch = entry["itch"];
+            const bool from_itch = itch.is_object() && !itch.str("page").empty();
+            // Or a GitHub source archive pinned to one commit (stores/source_archive.hpp).
+            const json::Value archive = entry["github_archive"];
+            const bool from_archive = archive.is_object() && !archive.str("repo").empty();
+            if (static_cast<int>(from_github) + static_cast<int>(from_itch) + static_cast<int>(from_archive) > 1)
+                return; // one install route per entry
             if (from_github)
             {
                 game.source_repo = github.str("repo");
                 game.asset_name = github.str("asset");
+            }
+            else if (from_itch)
+            {
+                const std::string page = itch.str("page");
+                if (!is_itch_game_page(page) || entry.str("needs_runtime").empty())
+                    return;
+                game.page_url = page;
+                if (const std::int64_t id = itch["id"].integer(0); id > 0)
+                    game.itch_game_id = std::to_string(id);
+                game.target_runtime = entry.str("needs_runtime");
+                game.tags.push_back("itch");
+            }
+            else if (from_archive)
+            {
+                game.archive_commit = lower(archive.str("commit"));
+                game.artifact_url = source_archive::github_zip_url(archive.str("repo"), game.archive_commit);
+                if (game.artifact_url.empty() || entry.str("needs_runtime").empty())
+                    return;
+                game.sha256.clear();
+                game.format = "zip";
+                if (game.page_url.empty())
+                    game.page_url = "https://github.com/" + archive.str("repo");
             }
             else if (!is_https_url(game.artifact_url) || (game.sha256.size() != 64 && game.size == 0))
                 return;
@@ -223,7 +274,7 @@ bool akeno_catalog(std::string_view text, std::vector<Game> &out, std::string &e
             }
             game.runtime = "akeno";
             game.access = Access::Install;
-            game.resolved = !from_github;
+            game.resolved = !from_github && !from_itch;
         }
         else if (route == "external")
         {
@@ -260,6 +311,8 @@ class AkenoCatalog final : public Provider
 
     bool resolve(ProviderContext &context, Game &game, std::string &error) override
     {
+        if (game.source_repo.empty() && !game.target_runtime.empty() && is_itch_game_page(game.page_url))
+            return itch::resolve_install(context, game, error);
         if (game.source_repo.empty())
             return Provider::resolve(context, game, error);
         return resolve_github_latest(context, game.source_repo, game.asset_name, game, error, true);
