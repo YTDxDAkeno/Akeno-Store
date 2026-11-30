@@ -277,6 +277,9 @@ if [[ $renpy == 1 ]]; then
     # --- Ren'Py 7: the engine folder (Ren'Py's and pygame_sdl2's Python, the standard library zip, the packages
     # with their licences) and the licences of what libakeno-renpy7.a contains
     cp -r "$src/build/renpy7/host/engine/renpy7" "$app/assets/renpy7"
+    # Ship the current boot script even when the engine came from a cache: stages.sh copies it into the engine,
+    # but a cached engine may predate a change to it (native/src/play/renpy/renpy7_boot.py).
+    cp "$src/src/play/renpy/renpy7_boot.py" "$app/assets/renpy7/akeno_boot.py"
     bash "$src/tools/renpy7.sh" licenses "$app/licenses"
 fi
 if [[ $linux == 1 ]]; then
