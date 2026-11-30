@@ -11,7 +11,7 @@ Alle Endpunkte wurden am 27. November 2026 live abgefragt (`make -C native probe
 | GOG | `https://catalog.gog.com/v1/catalog?price=between:0,0…` | öffentlich | Entdecken kostenloser Spiele, Windows-Runtime-Hinweis | 48 |
 | Epic Games | `https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions` | öffentlich | Aktuelle Gratis-Aktionen (Prozentsatz 0, laufender Zeitraum) | 2 |
 | GitHub | `https://api.github.com/repos/<owner>/<repo>/releases/latest` | Asset-Digest von GitHub | Eigene Repositories (Einstellungen), Windows-Builds des Akeno-Katalogs | — |
-| Akeno-Katalog | im Titel: `assets/catalog/akeno.json`; neuere Revision von `raw.githubusercontent.com/YTDxDAkeno/Akeno-Store/main/native/assets/catalog/akeno.json` | Katalog enthält keine Downloads; Windows-Builds nur mit GitHub-SHA-256, native Ports über den signierten ProsperoStore | Kuratierte Spiele aus Abschnitt 9 mit Weg und Kompatibilitätsstatus | 38 |
+| Akeno-Katalog | im Titel: `assets/catalog/akeno.json`; neuere Revision von `raw.githubusercontent.com/YTDxDAkeno/Akeno-Store/main/native/assets/catalog/akeno.json` | Katalog enthält keine Downloads; Windows-Builds nur mit GitHub-SHA-256, native Ports über den signierten ProsperoStore | Kuratierte Spiele aus Abschnitt 9 mit Weg und Kompatibilitätsstatus; itch.io-Einträge über die offizielle API, ein GitHub-Quellarchiv per Commit geprüft (docs/stores/akeno-catalog.md) | 108 |
 
 ## Was bewusst nicht gemacht wird
 
@@ -33,13 +33,13 @@ Schema 1. Jeder Eintrag hat `id` (Kleinbuchstaben, Ziffern, `-`), `title`, `rout
 | --- | --- | --- |
 | `ps5` | `title_id` | ergänzt den signierten ProsperoStore-Eintrag derselben Title-ID (Installation dort) |
 | `web` | `url` (HTTPS) | Online-Browserspiel; wartet auf Akenos HTML5-Runtime |
-| `library` | `download` (HTTPS), `sha256` oder `size`, `engine` | originale Spieldateien: Akeno lädt sie, erkennt die Engine und spielt sie mit einer eingebauten Runtime |
-| `external` | `platform`, `compat.note` | nur Information mit Begründung (welche Akeno-Runtime fehlt) |
+| `library` | `needs_runtime`, `engine` und genau ein Weg: `download` (HTTPS) mit `sha256` oder `size` · `github` (`repo`, `asset`) · `itch` (`page`, optional `id`) · `github_archive` (`repo`, `commit`) | originale Spieldateien: Akeno lädt sie, erkennt die Engine und spielt sie mit einer eingebauten Runtime (Einzelheiten: `docs/stores/akeno-catalog.md`) |
+| `external` | `platform`, `compat.note` | nur Information mit Begründung (welche Akeno-Runtime fehlt); `platform` `mkxpz`/`easyrpg`/`renpy` heißt: Runtime da, Download nur auf der Projektseite, Spielordner selbst nach `/data/akeno/games` kopieren |
 
 Optionale Felder: `developer`, `description`, `genres`, `tags` (`online`, `mmo`, `multiplayer`,
 `singleplayer`, `fan`, `indie`, `open-source`, `pokemon` …), `license`, `needs`, `online`,
 `crossplay`, `controller`, `age`, `adult`, `price`, `free`, `page`, `icon`, `hero`, `screenshots`,
-`compat` (`status`: `untested`, `boots`, `experimental`, `limited`, `verified`, `incompatible`;
+`no_cover` (Begründung, warum kein autorisiertes Bild existiert), `format` (`jar`: Datei nicht entpacken), `version`, `compat` (`status`: `untested`, `boots`, `experimental`, `limited`, `verified`, `incompatible`;
 `note`). Ein höherer `revision`-Wert im Repository ersetzt die mitgelieferte Fassung.
 
 ## Neuen Provider hinzufügen

@@ -20,6 +20,7 @@
 #include "play/library.hpp"
 #include "play/tiles.hpp"
 #include "runtime/runtimes.hpp"
+#include "stores/source_archive.hpp" // --- catalog
 
 #include <algorithm>
 #include <cerrno>
@@ -268,7 +269,10 @@ bool Installer::do_install(Entry &entry, std::string &error)
     // that publishes none (itch.io): they are accepted over HTTPS with the size the store
     // states, because an integrated runtime only interprets their data and never executes
     // a program from the download (finish_library refuses anything else).
-    const bool unhashed_ok = entry.job.library && game.sha256.empty() && game.size > 0;
+    // --- catalog: a GitHub source archive is pinned to its commit instead (checked after the download) ---
+    const bool pinned_commit = entry.job.library && game.sha256.empty() && source_archive::is_commit_id(game.archive_commit);
+    // --- end catalog
+    const bool unhashed_ok = entry.job.library && game.sha256.empty() && (game.size > 0 || pinned_commit);
     if (!is_https_url(game.artifact_url) || (game.sha256.size() != 64 && !unhashed_ok))
     {
         error = "Es gibt keinen geprüften Download für diesen Eintrag";
@@ -428,6 +432,10 @@ bool Installer::do_install(Entry &entry, std::string &error)
         error = "SHA-256 stimmt nicht: Der Download entspricht nicht dem Katalog. Nichts wurde installiert.";
         return false;
     }
+    // --- catalog: the ZIP must name the catalog's commit (git archive writes it as the archive comment) ---
+    if (pinned_commit && !source_archive::matches_commit(archive, game.archive_commit, error))
+        return false;
+    // --- end catalog
     if (!entry.job.component.empty())
         return finish_component(entry, archive, job_dir, digest, error);
     if (entry.job.library)
@@ -674,11 +682,15 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     const std::string unpacked = fs::join(job_dir, "game");
     // --- Windows runtime: one Windows program or installer (an itch.io "setup.exe") is the game
     // folder's only file; the play mode runs an installer silently (play/wine_launch.cpp).
-    if (game.format == "exe")
+    // --- catalog: a Java game published as one .jar (Mindustry, Shattered Pixel Dungeon) stays one file ---
+    const bool single_jar = game.format == "jar";
+    // --- end catalog
+    if (game.format == "exe" || single_jar)
     {
         std::string name = fs::leaf(game.asset_name);
-        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ".exe") || name.find('\\') != std::string::npos)
-            name = "setup.exe";
+        const char *ending = single_jar ? ".jar" : ".exe";
+        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ending) || name.find('\\') != std::string::npos)
+            name = single_jar ? "game.jar" : "setup.exe";
         if (!fs::make_dirs(unpacked) || !fs::rename(archive, fs::join(unpacked, name)))
         {
             error = "Das Programm kann nicht in den Spielordner gelegt werden";

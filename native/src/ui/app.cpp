@@ -426,6 +426,10 @@ std::string App::needed_runtime(const Game &game) const
         return "windows";
     if (game.runtime == "linux" || game.runtime == "java")
         return game.runtime;
+    // --- catalog: entries whose files the player fetches from the project page (Akeno catalog, "external" route)
+    if (game.runtime == "easyrpg" || game.runtime == "mkxpz" || game.runtime == "renpy" || game.runtime == "love")
+        return game.runtime;
+    // --- end catalog
     return {};
 }
 
@@ -447,6 +451,10 @@ std::string App::runtime_label(const Game &game) const
         return "Java";
     if (game.runtime == "linux")
         return "Linux";
+    // --- catalog
+    if (game.runtime == "easyrpg" || game.runtime == "mkxpz" || game.runtime == "renpy" || game.runtime == "love")
+        return runtime_name(game.runtime);
+    // --- end catalog
     return "PC";
 }
 

@@ -85,6 +85,9 @@ struct Game
     std::string itch_game_id;   // numeric game id, from data.json or the API
     std::string itch_key_id;    // the player's download key for a bought game (download_key_id)
     std::string target_runtime; // Akeno runtime the files are expected to need: easyrpg, html5, windows ...
+    // --- catalog: GitHub source archive pinned to a commit (stores/source_archive.hpp) ---
+    std::string archive_commit; // the ZIP's archive comment must name this commit
+    // --- end catalog
 
     // Curated facts (Akeno catalog); empty when unknown.
     std::vector<std::string> genres;
