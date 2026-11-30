@@ -12,6 +12,8 @@
 // previous request killed the title, this start skips the request once.
 #include "platform/platform.hpp"
 
+#include "platform/elevation/elevation.hpp"
+
 #if defined(__PROSPERO__)
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -37,6 +39,10 @@ namespace
 
 constexpr const char *kRequests[] = {"/download0/etahen_jailbreak", "/download0/onionhen_jailbreak"};
 constexpr const char *kCrashMarker = "/download0/akeno_unlock_attempt";
+// The packaged upstream Lapy one-shot helper (MIT), built for PPSA90410 by ps5/tools/build-lapy-helper.py and
+// shipped beside Akeno's other payloads. Absent when the build could not fetch/build it: the route then just
+// reports "no helper ELF" and the others still run.
+constexpr const char *kLapyHelper = "/app0/assets/payload/lapy.elf";
 
 // Full access as the hub has it: /data can be listed AND examined with lstat(). A process started
 // by sceSystemServiceLoadExec could list /data but lstat() answered EPERM (console test
@@ -158,23 +164,31 @@ std::string ensure_data_listable()
     }
     seteuid(geteuid()); // own credential before the enabler changes it
     const int pid = static_cast<int>(getpid());
-    std::string result = "no enabler answered (etaHEN, LegacyJB, OnionHEN)";
+    std::string result;
+    // Route 1: etaHEN's legacy command server (refused at once when nothing listens, so it costs little to try).
     if (request_over_tcp(pid) && wait_listable(60))
         result = "granted by etaHEN (127.0.0.1:9028)";
-    else
+    // Route 2: a jailbreak request file for LegacyJB / OnionHEN.
+    if (result.empty())
     {
         int published = 0;
         for (const char *path : kRequests)
             published += publish(path, pid) ? 1 : 0;
-        if (published == 0)
-            result = "could not write the request file in /download0";
+        if (published > 0 && wait_listable(90))
+            result = "granted through the request file";
+        for (const char *path : kRequests)
+            unlink(path);
+    }
+    // Route 3: the packaged one-shot Lapy helper streamed to the ELF loader (no command server needed). As with
+    // etaHEN's command, only this running process is elevated; nothing on the system is changed.
+    if (result.empty())
+    {
+        const elevation::Status status = elevation::request(elevation::Capability::filesystem, kLapyHelper);
+        if (status == elevation::Status::ok && listable())
+            result = std::string("granted by the Lapy helper (route ") + elevation::route() + ")";
         else
-        {
-            if (wait_listable(90))
-                result = "granted through the request file";
-            for (const char *path : kRequests)
-                unlink(path);
-        }
+            result = std::string("no enabler answered (etaHEN, LegacyJB, OnionHEN); Lapy helper: ") +
+                     elevation::describe(status);
     }
     unlink(kCrashMarker);
     return result;

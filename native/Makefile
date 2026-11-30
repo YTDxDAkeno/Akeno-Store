@@ -92,7 +92,7 @@ ALL_CFLAGS := -std=c11 $(INCLUDES) -DMINIZ_NO_TIME -D_DEFAULT_SOURCE $(CFLAGS)
 CORE_SOURCES := $(wildcard src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp) \
 	src/play/library.cpp src/play/arguments.cpp src/play/components.cpp src/play/wine_launch.cpp src/play/wine_prefix.cpp src/play/wine_setup.cpp \
 	src/play/rpgmaker.cpp src/play/guard.cpp src/play/tiles.cpp src/play/host/host_core.cpp \
-	src/platform/host.cpp src/platform/host_http.cpp
+	src/platform/host.cpp src/platform/host_http.cpp src/platform/elevation/elevation.cpp
 UI_SOURCES := $(wildcard src/ui/*.cpp) src/main.cpp src/play/play.cpp src/play/heartbeat.cpp src/play/easyrpg_backend.cpp \
 	src/play/windows_backend.cpp src/play/linux_backend.cpp src/play/gl_test.cpp src/play/mkxpz_backend.cpp \
 	src/play/java_backend.cpp src/play/host/host_sdl.cpp src/play/love_backend.cpp src/play/renpy_backend.cpp $(if $(filter 1,$(HTML5)),$(HTML5_SOURCES) src/play/html5/html5_backend.cpp)

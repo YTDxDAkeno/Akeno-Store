@@ -144,7 +144,7 @@ echo "$stamp" >"$build/obj/.runtimes"
 includes=(-I"$src/src" -I"$src/third_party/yyjson" -I"$src/third_party/monocypher" -I"$src/third_party/miniz"
     -I"$src/third_party/picosha2" -I"$src/third_party/stb" -I"$src/third_party/qrcodegen" -I"$prefix/include/SDL2")
 cxx_sources=($(cd "$src" && ls src/core/*.cpp src/net/*.cpp src/stores/*.cpp src/install/*.cpp src/runtime/*.cpp \
-    src/play/*.cpp src/play/host/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp src/platform/ps5_unlock.cpp)
+    src/play/*.cpp src/play/host/*.cpp src/ui/*.cpp src/main.cpp src/platform/ps5.cpp src/platform/ps5_http.cpp src/platform/ps5_unlock.cpp src/platform/elevation/elevation.cpp)
     ${html5_sources[@]+"${html5_sources[@]}"})
 c_sources=(third_party/yyjson/yyjson.c third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
     third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c
@@ -190,6 +190,21 @@ grep -q "AKENO-LAUNCH-REQUESTER-SLOT-0001" "$build/akeno-launch.elf"
 # --- tiles: takes removed titles off the home screen (sceAppInstUtilAppUnInstall, as ProsperoStore's worker)
 PS5_PAYLOAD_SDK="$sdk" "$sdk/bin/prospero-clang" -O2 -Wall -o "$build/akeno-unregister.elf" "$root/payload/unregister.c" \
     -lSceAppInstUtil -lSceUserService
+# --- elevation: the one-shot upstream Lapy helper (MIT), so the restricted play-mode process can elevate itself to
+# list /data without etaHEN's command server (native/src/platform/elevation, ps5_unlock.cpp route 3). drakmor's
+# boilerplate ships no helper; it is built from pinned upstream sources with a separate pinned Payload SDK v0.45.
+# Best-effort: AKENO_LAPY=0 skips it, and a build failure (no network/SDK) only warns — play mode then reports
+# "no helper ELF" and the etaHEN / request-file routes still run.
+lapy=${AKENO_LAPY:-1}
+lapy_elf=
+if [[ $lapy == 1 ]]; then
+    if python3 "$root/tools/build-lapy-helper.py" "$title_id" "$build/lapy" >"$build/lapy.log" 2>&1; then
+        lapy_elf="$build/lapy/lapy.elf"
+        echo "    Lapy helper: $(sed -n 's/^Lapy helper verified: //p' "$build/lapy.log")"
+    else
+        echo "    WARN: Lapy helper not built (see $build/lapy.log); play mode falls back to etaHEN/request-file routes"
+    fi
+fi
 
 echo "==> [6/6] Title folder $title_id ($version)"
 app="$dist/$title_id"
@@ -204,6 +219,12 @@ cp "$src/assets/fonts/"*.ttf "$app/assets/fonts/"
 cp "$src/assets/catalog/akeno.json" "$app/assets/catalog/akeno.json"
 cp "$build/akeno-launch.elf" "$app/assets/payload/akeno-launch.elf"
 cp "$build/akeno-unregister.elf" "$app/assets/payload/akeno-unregister.elf" # --- tiles
+# --- elevation: ship the Lapy helper and its MIT licence when it was built (see above)
+if [[ -n $lapy_elf && -f $lapy_elf ]]; then
+    cp "$lapy_elf" "$app/assets/payload/lapy.elf"
+    cp "$build/lapy/lapy-manifest.json" "$app/assets/payload/lapy-manifest.json"
+    cp "$build/lapy/Lapy-MIT.txt" "$app/licenses/Lapy-MIT.txt"
+fi
 "$tool" self --sign --in "$build/tile/eboot.elf" --out "$app/assets/tile/eboot.bin" --magic 0x1D3D154F >/dev/null
 cp "$native/runtime/libc.prx" "$app/assets/tile/libc.prx"
 cp "$repo/LICENSE" "$app/licenses/Akeno-GPL-3.0.txt"
