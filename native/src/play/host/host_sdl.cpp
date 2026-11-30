@@ -223,10 +223,35 @@ void *akeno_host_window_open(const AkenoHostWindowSpec *spec)
         SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
         SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
         SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, spec->gl_major > 0 ? spec->gl_major : 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, spec->gl_major > 0 ? spec->gl_minor : 3);
+        // --- play-mode rights: G19-safe GL request (ps5-opengl's "ps5gl"/SDL_ps5g19.c accepts only one
+        // unshared context with default flags, 3.3-4.6 Core or Compatibility up to 4.6, double-buffered RGBA8
+        // without MSAA/stereo/accumulation/sRGB). Request exactly that, so SDL_GL_CreateContext is not rejected
+        // (console test 01.006.005: the ps5gl path failed with the G19 message, EGL direct passed). ---
+        int major = spec->gl_major > 0 ? spec->gl_major : 3;
+        int minor = spec->gl_major > 0 ? spec->gl_minor : 3;
+        const bool core = spec->gl_core != 0;
+        if (major < 3 || (major == 3 && minor < 3))
+            major = 3, minor = 3; // the driver's lowest accepted version
+        if (major > 4 || (major == 4 && minor > 6))
+            major = 4, minor = 6; // and its highest
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-                            spec->gl_core ? SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+                            core ? SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+        // The attributes the G19 driver checks explicitly: no context flags (debug/forward/robust), no shared
+        // context, no no-error, reset-on-flush, no notification, no sRGB, no multisampling.
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_NO_ERROR, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_RELEASE_BEHAVIOR, SDL_GL_CONTEXT_RELEASE_BEHAVIOR_FLUSH);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_RESET_NOTIFICATION, SDL_GL_CONTEXT_RESET_NO_NOTIFICATION);
+        SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        SDL_GL_SetAttribute(SDL_GL_STEREO, 0);
+        platform::log("[host] GL request: %d.%d %s, flags 0, unshared (ps5gl/G19 contract)", major, minor,
+                      core ? "Core" : "Compatibility");
+        // --- end play-mode rights ---
     }
     session.window = SDL_CreateWindow(session.title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
     if (!session.window)
@@ -237,6 +262,15 @@ void *akeno_host_window_open(const AkenoHostWindowSpec *spec)
         if (!session.context)
         {
             fail(std::string("SDL_GL_CreateContext: ") + SDL_GetError());
+            // --- play-mode rights: which attributes the driver actually saw, for the console log ---
+            int gl_major = 0, gl_minor = 0, gl_profile = 0, gl_flags = -1;
+            SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &gl_major);
+            SDL_GL_GetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, &gl_minor);
+            SDL_GL_GetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, &gl_profile);
+            SDL_GL_GetAttribute(SDL_GL_CONTEXT_FLAGS, &gl_flags);
+            platform::log("[host] GL context refused: version %d.%d profile 0x%x flags 0x%x", gl_major, gl_minor,
+                          gl_profile, gl_flags);
+            // --- end play-mode rights ---
             SDL_DestroyWindow(session.window);
             session.window = nullptr;
             return nullptr;

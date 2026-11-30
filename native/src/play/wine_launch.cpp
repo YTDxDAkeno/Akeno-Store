@@ -320,31 +320,51 @@ bool prepare_wine_launch(const GameProfile &profile_in, WineLaunch &out, std::st
         launch.prefix = shared_wine_prefix();
     if (console)
     {
-        // /data visible without lstat() rights (see windows.md 2.): the prefix, and with it
-        // wineserver's socket folder, goes to the title's own /download0, which a title may
-        // always use. 512 MiB there: placeholders only.
         bool placeholders = own;
-        // --- stability: one line with the rights Wine will meet (console tests) ---
+        // --- stability: one line with the rights Wine will meet, and which of the two cases applies.
+        // After main() asked the enabler to let this process list /data (native/src/platform/ps5_unlock.cpp),
+        // the system lstat below tells elevation apart from a still-sandboxed start. (console tests) ---
+        const bool data_listable = !lstat_refused(platform::data_dir());
+        const bool game_listable = !lstat_refused(profile.folder);
+        const bool prefix_refused = lstat_refused(components_root()) || lstat_refused(fs::parent(launch.prefix));
         platform::log("[wine] stage: rights (system lstat) data=%s runtimes=%s prefix-folder=%s game=%s",
-                      lstat_refused(platform::data_dir()) ? "refused" : "ok",
-                      lstat_refused(components_root()) ? "refused" : "ok",
-                      lstat_refused(fs::parent(launch.prefix)) ? "refused" : "ok",
-                      lstat_refused(profile.folder) ? "refused" : "ok");
+                      data_listable ? "ok" : "refused", lstat_refused(components_root()) ? "refused" : "ok",
+                      prefix_refused ? "refused" : "ok", game_listable ? "ok" : "refused");
         // --- end stability ---
-        if (lstat_refused(components_root()) || lstat_refused(fs::parent(launch.prefix)))
+        if (data_listable && game_listable)
         {
+            // Case A: elevated (or the console allows listing) — Wine uses the prefix on /data as a desktop
+            // does. This is the path that works once an enabler answered the /data request.
+            platform::log("[wine] stage: /data readable — prefix stays on /data (%s)", launch.prefix.c_str());
+        }
+        else if (game_listable && prefix_refused)
+        {
+            // Case B: the game folder is readable but the prefix location is not — keep the prefix (and with
+            // it wineserver's socket folder) in the title's own /download0, which a title may always list.
+            // 512 MiB there: placeholders only. Game files stay on /data and open there.
             launch.prefix = own ? sandbox_wine_prefix() + "-" + profile.id : sandbox_wine_prefix();
             launch.sandbox_prefix = true;
             placeholders = true;
-            platform::log("[wine] lstat on /data refused (EPERM): prefix in %s", launch.prefix.c_str());
+            platform::log("[wine] lstat on the prefix folder refused (EPERM): prefix in %s", launch.prefix.c_str());
+        }
+        else
+        {
+            // Case C: not elevated and the game folder under /data cannot be listed. Wine's ntdll (a module
+            // of its own, so ps5/runtime/sandbox.c's stat() fallback does not reach it) blocks in wineserver
+            // start-up — the console test saw ~20 s of nothing. Fail fast with a clear message so the hub
+            // shows it at once instead of a black screen, rather than launching Wine into that hang.
+            error = "Windows-Spiele brauchen erweiterte Rechte: Akenos Spielmodus darf /data gerade nicht "
+                    "auflisten (etaHEN, LegacyJB oder OnionHEN haben die Freigabe nicht beantwortet). Bitte den "
+                    "Homebrew-Enabler starten und das Spiel erneut öffnen.";
+            platform::log("[wine] stage: /data not listable and no elevation — failing fast (no 20 s hang): %s",
+                          error.c_str());
+            return false;
         }
         if (!ensure_wine_prefix(launch.prefix, launch.runtime, placeholders, {}, error))
         {
             error = "Das Wine-Präfix konnte nicht angelegt werden: " + error;
             return false;
         }
-        if (lstat_refused(profile.folder))
-            platform::log("[wine] warning: lstat on the game folder is refused (EPERM); Wine may not open its files");
     }
     // Per-program Windows version (HKCU\Software\Wine\AppDefaults\<exe>).
     if (wine_prefix_ready(launch.prefix) && setup_path.empty())
