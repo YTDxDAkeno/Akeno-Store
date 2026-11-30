@@ -1,5 +1,16 @@
 # Änderungen
 
+## 01.006.006 – Rechte im Spielmodus ohne etaHEN-Befehlsserver
+
+- **Lapy-Hilfsprogramm:** antwortet etaHEN nicht, schickt Akeno den Lapy-JB-Daemon (MIT, aus Quellen
+  gebaut) über den ELF-Loader (127.0.0.1:9021) und lässt nur den eigenen laufenden Prozess freigeben –
+  wie Dulcamara. Ergebnis in `[akeno] /data access:`.
+- **Ren'Py 7:** absolute Pfade statt `chdir`, GL-Anfrage nach dem, was ps5-opengl annimmt, Ren'Pys
+  `log.txt`/`traceback.txt` in `akeno.log`, bei Fehlern zurück in den Hub.
+- **Wine:** erkennt fehlende Rechte und meldet sie sofort statt 20 s schwarz zu bleiben.
+- **OpenGL über SDL:** die Host-Schicht fordert genau den Kontext an, den ps5-opengl annimmt.
+- **Store:** Einträge ohne Download heißen „Ohne Download“, reine Browserspiele „Nur online im Browser“.
+
 ## 01.006.005 – Ren'Py 7 und RPG Maker XP/VX/Ace im Testbuild
 
 Beides für die PS5 kompiliert und gelinkt, auf der Konsole noch nicht gestartet:

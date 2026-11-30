@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-Stand 29. November 2026, Version `01.006.005` (Title-ID `PPSA90410`). Die Abdeckung des
+Stand 29. November 2026, Version `01.006.006` (Title-ID `PPSA90410`). Die Abdeckung des
 Master-Prompts Punkt für Punkt: [docs/MASTER_PROMPT_COVERAGE.md](docs/MASTER_PROMPT_COVERAGE.md).
 
 Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
