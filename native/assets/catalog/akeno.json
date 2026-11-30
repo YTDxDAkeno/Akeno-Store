@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2026112902,
+  "revision": 2026113001,
   "about": "Akeno-Katalog: kuratierte kostenlose, Online- und Fanspiele (Master-Prompt Abschnitt 9). Enthält nur Fakten und Wege. Native PS5-Ports installiert der signierte ProsperoStore; alle anderen Einträge nennen die Akeno-Runtime, die sie brauchen, und deren Stand. Kein Eintrag ist 'verifiziert', bevor er auf einer PS5 getestet wurde.",
   "games": [
     {
@@ -267,7 +267,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/7df23d074034605974aed50b3b4c6e631d9d6a6c/logo512.png"
     },
     {
       "id": "tetrio",
@@ -328,7 +329,7 @@
     },
     {
       "id": "luanti",
-      "route": "external",
+      "route": "library",
       "title": "Luanti",
       "developer": "Luanti-Team (ehemals Minetest)",
       "category": "Sandbox",
@@ -350,15 +351,20 @@
       "controller": "Gamepad-Unterstützung im Spiel; Maus und Tastatur empfohlen",
       "page": "https://www.luanti.org/",
       "compat": {
-        "status": "incompatible",
-        "note": "Windows- und Linux-Builds (OpenGL). Braucht Akenos Windows-Runtime."
+        "status": "experimental",
+        "note": "Offizielles Windows-64-ZIP aus der neuesten GitHub-Veröffentlichung von luanti-org/luanti, mit GitHubs SHA-256 geprüft. Braucht Akenos Windows-Runtime (Wine) mit OpenGL; auf der PS5 noch nicht getestet. Online nur auf Servern aus der offiziellen Serverliste."
       },
-      "platform": "windows",
-      "icon": "https://raw.githubusercontent.com/luanti-org/luanti/master/textures/base/pack/logo.png"
+      "icon": "https://raw.githubusercontent.com/luanti-org/luanti/master/textures/base/pack/logo.png",
+      "needs_runtime": "windows",
+      "engine": "windows",
+      "github": {
+        "repo": "luanti-org/luanti",
+        "asset": "luanti-*-win64.zip"
+      }
     },
     {
       "id": "openra",
-      "route": "external",
+      "route": "library",
       "title": "OpenRA",
       "developer": "OpenRA-Team",
       "category": "Strategie",
@@ -378,11 +384,16 @@
       "controller": "Maus und Tastatur nötig",
       "page": "https://www.openra.net/",
       "compat": {
-        "status": "incompatible",
-        "note": ".NET-6-Windows-Build mit OpenGL. Braucht Akenos Windows-Runtime."
+        "status": "experimental",
+        "note": "Offizielles portables Windows-ZIP (x64) aus der neuesten GitHub-Veröffentlichung von OpenRA/OpenRA; GitHub nennt für diese Datei nur die Größe, die Akeno prüft. .NET-Anwendung mit OpenGL für Akenos Windows-Runtime – auf der PS5 noch nicht getestet. Die Freeware-Spieldaten lädt OpenRA selbst von den offiziellen Spiegeln."
       },
-      "platform": "windows",
-      "icon": "https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/packaging/artwork/ra_256x256.png"
+      "icon": "https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/packaging/artwork/ra_256x256.png",
+      "needs_runtime": "windows",
+      "engine": "windows",
+      "github": {
+        "repo": "OpenRA/OpenRA",
+        "asset": "OpenRA-release-*-x64-winportable.zip"
+      }
     },
     {
       "id": "srb2",
@@ -439,7 +450,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Windows-Build. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/KartKrewDev/RingRacers/4bad15a4073d6f5ef828d1b9b0bb248257785f63/docs/logo.png"
     },
     {
       "id": "warzone2100",
@@ -491,7 +503,8 @@
       "compat": {
         "status": "incompatible",
         "note": "DarkPlaces-Engine (C, SDL2, OpenGL), GPLv3+; Downloads auf xonotic.org. Braucht Akenos Windows- oder Linux-Runtime mit OpenGL."
-      }
+      },
+      "icon": "https://gitlab.com/xonotic/xonotic/-/raw/master/misc/logos/icons_png/xonotic_512.png"
     },
     {
       "id": "openarena",
@@ -514,7 +527,7 @@
       "crossplay": "Windows, Linux, macOS",
       "page": "https://openarena.ws/",
       "compat": {
-        "status": "untested",
+        "status": "incompatible",
         "note": "Kein PS5-Port. Die Engine Quake3e gibt es nativ im ProsperoStore (PPSA99319); ob sie die OpenArena-Daten lädt, ist nicht geprüft."
       }
     },
@@ -539,7 +552,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Nur über Steam erhältlich; Steam-Spiele bleiben an das Steam-Konto gebunden. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/Warfork/warfork-qfusion/db4227ab685bd149f3f0163c40725228bf04513f/assets/data0_21pure/gfx/ui/loadinglogo.png"
     },
     {
       "id": "assaultcube",
@@ -594,8 +608,7 @@
     },
     {
       "id": "mindustry",
-      "route": "external",
-      "platform": "java",
+      "route": "library",
       "title": "Mindustry",
       "developer": "Anuke",
       "category": "Strategie",
@@ -616,10 +629,16 @@
       "crossplay": "Windows, Linux, macOS, Android, iOS",
       "page": "https://mindustrygame.github.io/",
       "compat": {
-        "status": "incompatible",
-        "note": "Java mit Arcs SDL-Backend (arc.backend.sdl, JNI-Natives) laut desktop/src/mindustry/desktop/DesktopLauncher.java. Braucht Akenos Java-Runtime und Arc-Natives für die PS5."
+        "status": "experimental",
+        "note": "Offizielle Desktop-JAR (Mindustry.jar) aus der neuesten GitHub-Veröffentlichung von Anuken/Mindustry, auf der Konsole mit GitHubs SHA-256 geprüft. Läuft in Akenos Java-Runtime (Interpreter, LWJGL3 mit OpenGL über ps5-opengl) – auf der PS5 noch nicht getestet, Leistung im Interpreter-Modus offen. Online nur über die offiziellen und Community-Server des Spiels."
       },
-      "icon": "https://raw.githubusercontent.com/Anuken/Mindustry/master/core/assets/icons/icon.png"
+      "icon": "https://raw.githubusercontent.com/Anuken/Mindustry/19a0f40d44514f4802a8b79770456e7e32e34da0/core/assets/icons/icon.png",
+      "needs_runtime": "java",
+      "engine": "java",
+      "github": {
+        "repo": "Anuken/Mindustry",
+        "asset": "Mindustry.jar"
+      }
     },
     {
       "id": "beyond-all-reason",
@@ -643,7 +662,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Installiert sich über einen eigenen Launcher, der das Spiel nachlädt. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/beyond-all-reason/Beyond-All-Reason/6302708f9f338e5b6fe463ed3109a54be4a01b00/bitmaps/logo.png"
     },
     {
       "id": "veloren",
@@ -671,7 +691,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Rust mit wgpu 27 und winit (voxygen/Cargo.toml), Ton über kira/cpal. Braucht Vulkan oder OpenGL über Akenos Linux- oder Windows-Runtime."
-      }
+      },
+      "icon": "https://gitlab.com/veloren/veloren/-/raw/master/assets/voxygen/element/v_logo.png"
     },
     {
       "id": "ryzom",
@@ -697,7 +718,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Windows- und Linux-Client, Konto nötig. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/ryzom/ryzomcore/a60e78c573b44855d57a50b165bd9397897bd29b/ryzom/client/unix/ryzom_256x256.png"
     },
     {
       "id": "toontown-rewritten",
@@ -773,7 +795,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Client ManaPlus/ManaVerse für Windows und Linux. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "icon": "https://raw.githubusercontent.com/themanaworld/tmwa/552e58feefde969ce1d56b4c6cd74099d68465e7/share/tmwa/TheManaWorldLogo.png"
     },
     {
       "id": "pokemon-revolution-online",
@@ -827,8 +850,7 @@
     },
     {
       "id": "pokemon-infinite-fusion",
-      "route": "external",
-      "platform": "windows",
+      "route": "library",
       "title": "Pokémon Infinite Fusion",
       "developer": "Infinite-Fusion-Team",
       "category": "Pokémon-Fanspiel",
@@ -842,15 +864,24 @@
       ],
       "description": "Fanspiel, in dem sich beliebige Pokémon kombinieren lassen.",
       "compat": {
-        "status": "incompatible",
-        "note": "Geprüft am Repository infinitefusion/infinitefusion-e18 (Commit 064a096, 22.01.2025, Spielversion 6.4.5): Game.exe ist mkxp-z 2.4.0 (Dateiversion) mit Ruby 3.1 (x64-msvcrt-ruby310.dll); Skripte als Ordner Data/Scripts, Basis Pokémon Essentials 19.1.dev (stark verändert). Passt zu Akenos mkxp-z 2.4.2 / Ruby 3.1; die PS5-Runtime ist noch nicht fertig (braucht OpenGL). Akeno lädt nichts herunter."
+        "status": "experimental",
+        "note": "Das offizielle Repository infinitefusion/infinitefusion-e18 ist der Spielordner (Game.ini, Data, Graphics, mkxp-z mit Ruby 3.1). Akeno lädt das GitHub-Archiv der Veröffentlichung 6.5 (Commit b016e42) und prüft, dass das ZIP genau diesen Commit nennt – GitHub nennt für Archive weder Größe noch SHA-256. Läuft in Akenos mkxp-z-Runtime; auf der PS5 noch nicht getestet. Eigene Fusions-Sprites lädt das Spiel selbst von den Servern der Entwickler nach."
       },
-      "page": "https://github.com/infinitefusion/infinitefusion-e18"
+      "page": "https://github.com/infinitefusion/infinitefusion-e18",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "github_archive": {
+        "repo": "infinitefusion/infinitefusion-e18",
+        "commit": "b016e42d3c1f7e22551067d3f92cdbccc71da0c2",
+        "tag": "6.5"
+      },
+      "version": "6.5",
+      "icon": "https://raw.githubusercontent.com/infinitefusion/infinitefusion-e18/064a09664aca2e83e28dff436fa37fff72236481/Graphics/Titles/pokelogo.png"
     },
     {
       "id": "pokemon-insurgence",
       "route": "external",
-      "platform": "windows",
+      "platform": "mkxpz",
       "title": "Pokémon Insurgence",
       "developer": "Insurgence-Team",
       "category": "Pokémon-Fanspiel",
@@ -865,14 +896,14 @@
       "description": "Fanspiel mit eigener Region und dunklerer Geschichte.",
       "page": "https://p-insurgence.com/",
       "compat": {
-        "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials, ältere Fassung) mit klassischer RGSS-Game.exe; Version 1.2.7 verlangt das RGSS-RTP. Ob es unter mkxp-z ohne Anpassungen läuft und welche Essentials-Version es nutzt, ist nicht geprüft (Release-Seite von hier aus nicht erreichbar). Braucht Akenos mkxp-z-Runtime (in Arbeit) und das RTP aus der eigenen Kopie unter <data>/rtp/xp. Akeno lädt nichts herunter."
+        "status": "experimental",
+        "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
       }
     },
     {
       "id": "pokemon-reborn",
       "route": "external",
-      "platform": "windows",
+      "platform": "mkxpz",
       "title": "Pokémon Reborn",
       "developer": "Reborn-Team",
       "category": "Pokémon-Fanspiel",
@@ -887,14 +918,14 @@
       "description": "Umfangreiches, anspruchsvolles Fanspiel in einer verfallenen Stadt.",
       "page": "https://www.rebornevo.com/",
       "compat": {
-        "status": "incompatible",
-        "note": "RPG Maker XP, Pokémon Essentials stark überarbeitet (gemeinsame Engine mit Rejuvenation/Desolation); laut Entwicklerposts läuft Reborn 19.5 auf mkxp-z. Die genaue mkxp-z-/Essentials-Version ist nicht geprüft (Release-Seite von hier aus nicht erreichbar). Braucht Akenos mkxp-z-Runtime (in Arbeit, benötigt OpenGL). Akeno lädt nichts herunter."
+        "status": "experimental",
+        "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
       }
     },
     {
       "id": "pokemon-rejuvenation",
       "route": "external",
-      "platform": "windows",
+      "platform": "mkxpz",
       "title": "Pokémon Rejuvenation",
       "developer": "Rejuvenation-Team",
       "category": "Pokémon-Fanspiel",
@@ -908,14 +939,15 @@
       ],
       "description": "Langes Fanspiel mit eigener Region und hohem Schwierigkeitsgrad.",
       "compat": {
-        "status": "incompatible",
-        "note": "RPG Maker XP mit stark überarbeitetem Pokémon Essentials (Engine geteilt mit Reborn); laut Entwicklerpost offiziell mit mkxp(-z) spielbar. Version 13.5 ist nicht selbst geprüft (Release-Seite von hier aus nicht erreichbar), daher keine Versionsangabe. Braucht Akenos mkxp-z-Runtime (in Arbeit, benötigt OpenGL). Akeno lädt nichts herunter."
-      }
+        "status": "experimental",
+        "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
+      },
+      "page": "https://www.rebornevo.com/rejuvdown/"
     },
     {
       "id": "pokemon-xenoverse",
       "route": "external",
-      "platform": "windows",
+      "platform": "mkxpz",
       "title": "Pokémon Xenoverse",
       "developer": "Xenoverse-Team",
       "category": "Pokémon-Fanspiel",
@@ -929,9 +961,10 @@
       ],
       "description": "Fanspiel mit eigener Region und eigenen Pokémon.",
       "compat": {
-        "status": "incompatible",
-        "note": "RPG Maker XP (Pokémon Essentials). Akenos eingebaute RPG-Maker-Runtime (EasyRPG) spielt nur RPG Maker 2000/2003; XP-Spiele brauchen eine eigene Runtime (z. B. mkxp-z). Akeno lädt nichts herunter."
-      }
+        "status": "experimental",
+        "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
+      },
+      "page": "https://www.xenoverse.it/"
     },
     {
       "id": "pokemon-uranium",
@@ -952,6 +985,2163 @@
       "compat": {
         "status": "untested",
         "note": "Die Entwickler haben den offiziellen Download 2016 eingestellt. Akeno nennt und bietet keine Quelle."
+      }
+    },
+    {
+      "id": "space-funeral",
+      "route": "library",
+      "title": "Space Funeral",
+      "developer": "thecatamites",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "classic"
+      ],
+      "description": "Surreales Kult-Rollenspiel aus dem Jahr 2010: Philip und Leg Horse reisen durch eine verfallene, blutige Welt.",
+      "page": "https://thecatamites.itch.io/space-funeral",
+      "icon": "https://img.itch.zone/aW1nLzc4NTY1NDMucG5n/315x250%23c/dWA69B.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://thecatamites.itch.io/space-funeral"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp). Vom Autor kostenlos auf itch.io veröffentlicht."
+      }
+    },
+    {
+      "id": "hello-charlotte-ep1",
+      "route": "library",
+      "title": "Hello Charlotte EP1: Junk Food, Gods and Teddy Bears",
+      "developer": "etherane",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Erster Teil der Horror-Abenteuerreihe um Charlotte, die von einer Stimme gelenkt wird.",
+      "page": "https://etherane.itch.io/hello-charlotte-ep1",
+      "icon": "https://img.itch.zone/aW1hZ2UvODY4NDgvMTE1NTU1MC5naWY=/315x250%23c/ppH5lh.gif",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://etherane.itch.io/hello-charlotte-ep1"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      },
+      "age": "Laut Autorin für ältere Jugendliche (verstörende Inhalte)"
+    },
+    {
+      "id": "hello-charlotte-ep2",
+      "route": "library",
+      "title": "Hello Charlotte EP2: Requiem Aeternam Deo",
+      "developer": "etherane",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Fortsetzung der Hello-Charlotte-Reihe mit neuen Welten und Rätseln.",
+      "page": "https://etherane.itch.io/hello-charlotte-ep2",
+      "icon": "https://img.itch.zone/aW1hZ2UvODY4NTUvNDA4OTIzLnBuZw==/315x250%23c/XbWSVt.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://etherane.itch.io/hello-charlotte-ep2"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      },
+      "age": "Laut Autorin für ältere Jugendliche (verstörende Inhalte)"
+    },
+    {
+      "id": "confinium",
+      "route": "library",
+      "title": "CONFINIUM",
+      "developer": "xintetsu",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Spin-off-Abenteuer in RPG Maker 2003 mit eigener Pixelgrafik.",
+      "page": "https://xintetsu.itch.io/confinium",
+      "icon": "https://img.itch.zone/aW1hZ2UvMjE2NDgyLzExNzcwNTEucG5n/315x250%23c/ZrqUSW.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://xintetsu.itch.io/confinium"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "swans-at-the-welkin",
+      "route": "library",
+      "title": "Swans At The Welkin",
+      "developer": "norpoleon",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer",
+        "Krimi"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Interaktive Kriminalgeschichte: ein Rätsel in einem kleinen Ort.",
+      "page": "https://norpoleon.itch.io/swans-at-the-welkin",
+      "icon": "https://img.itch.zone/aW1nLzI1MDU2OTczLnBuZw==/315x250%23c/re4nNK.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://norpoleon.itch.io/swans-at-the-welkin"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "alive-antrax",
+      "route": "library",
+      "title": "ALIVE",
+      "developer": "antrax-tm",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Abenteuer in den Überresten der alten Welt.",
+      "page": "https://antrax-tm.itch.io/alive",
+      "icon": "https://img.itch.zone/aW1nLzc2NzUyMDEucG5n/315x250%23c/un9JPd.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://antrax-tm.itch.io/alive"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "friend-hunt",
+      "route": "library",
+      "title": "Friend Hunt",
+      "developer": "choko-flan",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kurzes Abenteuer über die Suche nach einem neuen Freund.",
+      "page": "https://choko-flan.itch.io/friend-hunt",
+      "icon": "https://img.itch.zone/aW1hZ2UvMjI3NjE1LzEwNzY2NDYucG5n/315x250%23c/MPsJqo.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://choko-flan.itch.io/friend-hunt"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "doll-date",
+      "route": "library",
+      "title": "Doll Date",
+      "developer": "stella-lise",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rätsel",
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kurzes Rätselabenteuer über eine Puppe, die zu einem Treffen will.",
+      "page": "https://stella-lise.itch.io/doll-date",
+      "icon": "https://img.itch.zone/aW1nLzI0OTQzNDkwLnBuZw==/315x250%23c/muOKdp.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://stella-lise.itch.io/doll-date"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "expiate",
+      "route": "library",
+      "title": "Expiate",
+      "developer": "p0lter",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "yume-nikki",
+        "fan"
+      ],
+      "description": "Yume-Nikki-Fanspiel mit gefährlichen Traumwelten.",
+      "page": "https://p0lter.itch.io/expiate",
+      "icon": "https://img.itch.zone/aW1hZ2UvMjcyMDgxLzEzMzE3MzEucG5n/315x250%23c/wSDh8F.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://p0lter.itch.io/expiate"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "dotonon",
+      "route": "library",
+      "title": "dotonon",
+      "developer": "7eruvalin",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "yume-nikki"
+      ],
+      "description": "Traum-Erkundungsspiel im Stil von Yume Nikki.",
+      "page": "https://7eruvalin.itch.io/dotonon",
+      "icon": "https://img.itch.zone/aW1nLzE4NTAzNDIxLnBuZw==/315x250%23c/3dNq4w.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://7eruvalin.itch.io/dotonon"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "mis-fits-2",
+      "route": "library",
+      "title": "MiS-FiTS 2",
+      "developer": "stoic-rose",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Ein Drache trifft in der Wüste auf eine Blume.",
+      "page": "https://stoic-rose.itch.io/mis-fits-2",
+      "icon": "https://img.itch.zone/aW1nLzI4NTI4OTgzLnBuZw==/315x250%23c/YFtRKI.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://stoic-rose.itch.io/mis-fits-2"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "lime-corruption",
+      "route": "library",
+      "title": "Lime Corruption",
+      "developer": "lestervine",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rätsel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rätselspiel: Mit einem Handschuh Felder kopieren und andere Felder verändern.",
+      "page": "https://lestervine.itch.io/lime-corruption",
+      "icon": "https://img.itch.zone/aW1nLzE4NTcwNzg3LnBuZw==/315x250%23c/vo4wHZ.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://lestervine.itch.io/lime-corruption"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "lime-and-orange",
+      "route": "library",
+      "title": "Lime and Orange: Retro TV Adventure",
+      "developer": "lestervine",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Lustiges Abenteuer über eine Ente und einen verfluchten Fernseher.",
+      "page": "https://lestervine.itch.io/lime-and-orange-retro-tv-adventure",
+      "icon": "https://img.itch.zone/aW1nLzI0MDc0MjM3LnBuZw==/315x250%23c/35WvFj.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://lestervine.itch.io/lime-and-orange-retro-tv-adventure"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "dregs",
+      "route": "library",
+      "title": "DREGS – a Leftover RPG",
+      "developer": "fleshsmoothie",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kleines Rollenspiel aus Resten eines größeren Projekts.",
+      "page": "https://fleshsmoothie.itch.io/dregs-a-leftover-rpg",
+      "icon": "https://img.itch.zone/aW1nLzIzOTYyNjUzLnBuZw==/315x250%23c/B%2FZGmi.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://fleshsmoothie.itch.io/dregs-a-leftover-rpg"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "encore-yusonin",
+      "route": "library",
+      "title": "Encore",
+      "developer": "yusonin",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Eine neue Vorstellung beginnt – kurzes Erkundungsspiel.",
+      "page": "https://yusonin.itch.io/encore",
+      "icon": "https://img.itch.zone/aW1nLzc0NjM2MTIucG5n/315x250%23c/iPDVGc.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://yusonin.itch.io/encore"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "immersit",
+      "route": "library",
+      "title": "Immersit",
+      "developer": "xenonquark996",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "yume-nikki",
+        "fan"
+      ],
+      "description": "Yume-Nikki-Fanspiel, ursprünglich für den Dream Diary Jam 5.",
+      "page": "https://xenonquark996.itch.io/immersit",
+      "icon": "https://img.itch.zone/aW1nLzYzNjQ0OTYucG5n/315x250%23c/H8h1O8.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://xenonquark996.itch.io/immersit"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "flux-rindre",
+      "route": "library",
+      "title": "FLUX",
+      "developer": "rindre",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Als Psychologe reist du durch eine surreale Welt.",
+      "page": "https://rindre.itch.io/flux",
+      "icon": "https://img.itch.zone/aW1hZ2UvNzc0NzUvMzYxOTQwLmdpZg==/original/JVPHrG.gif",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://rindre.itch.io/flux"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "the-world-ends-today",
+      "route": "library",
+      "title": "The World Ends Today",
+      "developer": "nomsense",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Verabschiede dich von deinen Freunden und stelle dich dem Unvermeidlichen.",
+      "page": "https://nomsense.itch.io/theworldendstoday",
+      "icon": "https://img.itch.zone/aW1nLzI1NDQwMDQ3LnBuZw==/315x250%23c/Y0ClLp.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://nomsense.itch.io/theworldendstoday"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "froehliche-schatzjagd",
+      "route": "library",
+      "title": "Fröhliche Schatzjagd!",
+      "developer": "kingzi",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Roguelite"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "deutsch"
+      ],
+      "description": "Roguelite-Schatzsuche, gebaut mit RPG Maker 2003.",
+      "page": "https://kingzi.itch.io/frohliche-schatzjagd",
+      "icon": "https://img.itch.zone/aW1nLzIwMDA0NTI3LnBuZw==/315x250%23c/rwpdH7.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://kingzi.itch.io/frohliche-schatzjagd"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "onsen-rpg",
+      "route": "library",
+      "title": "Onsen RPG – A Tale of Yu",
+      "developer": "fwtrm2k3",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Gemütliches Fantasy-Rollenspiel rund um heiße Quellen.",
+      "page": "https://fwtrm2k3.itch.io/onsen-rpg-a-tale-of-yu",
+      "icon": "https://img.itch.zone/aW1nLzE4NTY4Njg0LmpwZw==/315x250%23c/c1NhZd.jpg",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://fwtrm2k3.itch.io/onsen-rpg-a-tale-of-yu"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "vex-quest-3",
+      "route": "library",
+      "title": "Vex Quest III",
+      "developer": "johngoldiv",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Indie-Rollenspiel um das Abenteuer von Vex.",
+      "page": "https://johngoldiv.itch.io/vex-quest-iii",
+      "icon": "https://img.itch.zone/aW1nLzI2MDA3NzQ0LnBuZw==/315x250%23c/EijsBV.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://johngoldiv.itch.io/vex-quest-iii"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "reset-requiem",
+      "route": "library",
+      "title": "Reset Requiem",
+      "developer": "chromaticproductions",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rollenspiel über Träumereien und Requien.",
+      "page": "https://chromaticproductions.itch.io/reset-requiem",
+      "icon": "https://img.itch.zone/aW1nLzI3OTEyNTc0LnBuZw==/315x250%23c/nEbWK0.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://chromaticproductions.itch.io/reset-requiem"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "a-celestial-weapon",
+      "route": "library",
+      "title": "A Celestial Weapon",
+      "developer": "moonwolfv",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Eine Superwaffe soll auf ein unschuldiges Land abgefeuert werden – kann man sie aufhalten?",
+      "page": "https://moonwolfv.itch.io/a-celestial-weapon",
+      "icon": "https://img.itch.zone/aW1nLzE4MDIzNjQwLnBuZw==/315x250%23c/NhyRso.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://moonwolfv.itch.io/a-celestial-weapon"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "antemortem-wasteland",
+      "route": "library",
+      "title": "antemortem:wasteland",
+      "developer": "globglump",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Ein Spiel über mutierte Insekten.",
+      "page": "https://globglump.itch.io/antemortemwasteland",
+      "icon": "https://img.itch.zone/aW1nLzE1MjQ1NzQwLnBuZw==/315x250%23c/IDLX6p.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://globglump.itch.io/antemortemwasteland"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "sojourn-through-the-decade",
+      "route": "library",
+      "title": "Sojourn through the Decade",
+      "developer": "dagitabsoft",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Autobiografisches Rollenspiel zu zehn Jahren Game-Jams (RPG Maker 2000).",
+      "page": "https://dagitabsoft.itch.io/sojourn-through-the-decade",
+      "icon": "https://img.itch.zone/aW1nLzE0ODEyNzY1LnBuZw==/315x250%23c/2iIBI8.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://dagitabsoft.itch.io/sojourn-through-the-decade"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "phantom-negative",
+      "route": "library",
+      "title": "Phantom.Negative",
+      "developer": "seacliff",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kurzes Retro-Rollenspiel in RPG Maker 2000.",
+      "page": "https://seacliff.itch.io/phantomnegative",
+      "icon": "https://img.itch.zone/aW1hZ2UvMTIyNTA4LzU2NDIxNS5wbmc=/315x250%23c/FbXX2e.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://seacliff.itch.io/phantomnegative"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "god-ga-que",
+      "route": "library",
+      "title": "WELCOME TO THE GOD-GA-'QUE",
+      "developer": "fleshbird",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Ein Spiel über Vögel und Beerdigungen (RPG Maker 2000).",
+      "page": "https://fleshbird.itch.io/wttggq",
+      "icon": "https://img.itch.zone/aW1nLzI3MDcyNzExLnBuZw==/315x250%23c/Wnm5PO.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://fleshbird.itch.io/wttggq"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "golden-sword",
+      "route": "library",
+      "title": "Golden Sword",
+      "developer": "abadonlenus",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Klassisches Rollenspiel: Eine Legende wird geboren (RPG Maker 2000).",
+      "page": "https://abadonlenus.itch.io/golden-sword",
+      "icon": "https://img.itch.zone/aW1nLzI5MTYzNTc3LnBuZw==/315x250%23c/glKmuR.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://abadonlenus.itch.io/golden-sword"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "iso-ddj",
+      "route": "library",
+      "title": "Iso",
+      "developer": "catjamsprinkles",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "yume-nikki"
+      ],
+      "description": "Traum-Erkundungsspiel aus dem Dream Diary Jam.",
+      "page": "https://catjamsprinkles.itch.io/iso",
+      "icon": "https://img.itch.zone/aW1nLzYzNjk5MDEucG5n/315x250%23c/ZyEhK3.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://catjamsprinkles.itch.io/iso"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "super-mimi-souls",
+      "route": "library",
+      "title": "Super Mimi Souls",
+      "developer": "prinnyhero",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Klassisches RPG-Maker-2003-Spiel.",
+      "page": "https://prinnyhero.itch.io/super-mimi-souls",
+      "icon": "https://img.itch.zone/aW1nLzY1MjA4MTIucG5n/315x250%23c/eYNSqU.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://prinnyhero.itch.io/super-mimi-souls"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "cynthias-amazing-adventure",
+      "route": "library",
+      "title": "Cynthia's Amazing Adventure DX!",
+      "developer": "clownycobalt",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kurzes RPG-Maker-2003-Abenteuer.",
+      "page": "https://clownycobalt.itch.io/cynthias-amazing-adventure-dx",
+      "icon": "https://img.itch.zone/aW1nLzI1Nzk0MzYzLnBuZw==/315x250%23c/VxDOmN.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://clownycobalt.itch.io/cynthias-amazing-adventure-dx"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "penelope",
+      "route": "library",
+      "title": "PENELOPE",
+      "developer": "kedragy",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Hilf einer Hündin, ihre Erinnerungen wiederzufinden.",
+      "page": "https://kedragy.itch.io/penelope",
+      "icon": "https://img.itch.zone/aW1nLzExNDIyODk4LnBuZw==/315x250%23c/xK%2BHWY.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://kedragy.itch.io/penelope"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "you-and-me",
+      "route": "library",
+      "title": "you&me",
+      "developer": "nyrator",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Erkundung"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "yume-nikki",
+        "fan"
+      ],
+      "description": "Yume-Nikki-Fanspiel über Träume, Ängste und Verbindungen.",
+      "page": "https://nyrator.itch.io/you-n-me",
+      "icon": "https://img.itch.zone/aW1hZ2UvMTU0MDM1LzcwNTkxNS5wbmc=/315x250%23c/zL3zKs.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://nyrator.itch.io/you-n-me"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "project-heavens-door",
+      "route": "library",
+      "title": "Project HEAVEN'S DOOR",
+      "developer": "seraphcircle",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rollenspiel nach Ragnarök in einer leeren Welt.",
+      "page": "https://seraphcircle.itch.io/dawn-of-a-new-world",
+      "icon": "https://img.itch.zone/aW1hZ2UvMTkwMTE2Lzg5NjYwNy5wbmc=/315x250%23c/ZlZEwN.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://seraphcircle.itch.io/dawn-of-a-new-world"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "shadows-penance",
+      "route": "library",
+      "title": "Shadow's Penance",
+      "developer": "bluelightphoenix",
+      "category": "RPG Maker 2000/2003",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Story-orientiertes JRPG in RPG Maker 2003.",
+      "page": "https://bluelightphoenix.itch.io/shadows-penance",
+      "icon": "https://img.itch.zone/aW1nLzE4NTEwOTk4LmpwZw==/315x250%23c/4pRkob.jpg",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "easyrpg",
+      "engine": "rpgmaker2k",
+      "itch": {
+        "page": "https://bluelightphoenix.itch.io/shadows-penance"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker 2000/2003 – läuft in Akenos EasyRPG-Runtime (auf der PS5 mit anderen RM2k/2k3-Spielen bestätigt, dieses Spiel selbst noch nicht getestet). Akeno lädt die Windows-Datei über die offizielle itch.io-API mit deinem itch.io-Konto (Einstellungen → itch.io-Konto); itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Manche Spiele brauchen das RTP (/data/akeno/rtp)."
+      }
+    },
+    {
+      "id": "pocket-mirror-classic",
+      "route": "library",
+      "title": "Pocket Mirror Classic (2016)",
+      "developer": "AstralShift",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Die Originalfassung des Horror-Rätselabenteuers Pocket Mirror von 2016.",
+      "page": "https://astralshiftpro.itch.io/pocket-mirror-classic",
+      "icon": "https://img.itch.zone/aW1hZ2UvNDU2MTYvMzU3ODQ3LnBuZw==/315x250%23c/r64rjR.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://astralshiftpro.itch.io/pocket-mirror-classic"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "fiora-full-bloom",
+      "route": "library",
+      "title": "Fiora: Full Bloom",
+      "developer": "nyx",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rollenspiel, in dem Namen zu Waffen werden (RPG Maker XP).",
+      "page": "https://nyx.itch.io/fiora-full-bloom",
+      "icon": "https://img.itch.zone/aW1nLzM3NjkzMDUucG5n/315x250%23c/Bn05SH.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://nyx.itch.io/fiora-full-bloom"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "if-you-had-one-turn",
+      "route": "library",
+      "title": "If You Had One Turn (Director's Cut)",
+      "developer": "nyx",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Zehn Sekunden bis zum Tod – kurzes Rollenspiel (RPG Maker XP).",
+      "page": "https://nyx.itch.io/if-you-had-one-turn",
+      "icon": "https://img.itch.zone/aW1nLzE3MjA1NDYxLnBuZw==/315x250%23c/LCZjUF.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://nyx.itch.io/if-you-had-one-turn"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "akumu-oni",
+      "route": "library",
+      "title": "Akumu Oni",
+      "developer": "hopeless-klown",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror",
+        "fan"
+      ],
+      "description": "Kurzes, intensives Ao-Oni-Fanspiel über Schuld (RPG Maker XP).",
+      "page": "https://hopeless-klown.itch.io/akumu-oni",
+      "icon": "https://img.itch.zone/aW1nLzIyMjMwNTcxLnBuZw==/315x250%23c/TjeucC.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://hopeless-klown.itch.io/akumu-oni"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "where-rhett-ends",
+      "route": "library",
+      "title": "Where Rhett Ends",
+      "developer": "dantes-crypt",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Rhett lebt nach einem Unfall bei einem Freund – Horror-Abenteuer (RPG Maker XP).",
+      "page": "https://dantes-crypt.itch.io/where-rhett-ends",
+      "icon": "https://img.itch.zone/aW1nLzIxNzA2MTY0LnBuZw==/315x250%23c/gPjePH.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://dantes-crypt.itch.io/where-rhett-ends"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "summer-of-babel",
+      "route": "library",
+      "title": "Summer of Babel",
+      "developer": "tlumpling",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Kurzes, erzählerisches Rollenspiel (RPG Maker XP).",
+      "page": "https://tlumpling.itch.io/summer-of-babel",
+      "icon": "https://img.itch.zone/aW1nLzE4NTU4MjM3LnBuZw==/315x250%23c/CiEedH.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://tlumpling.itch.io/summer-of-babel"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "without-me",
+      "route": "library",
+      "title": "Without Me",
+      "developer": "tiredlyrebird",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rückblick auf Dinge, an die man sich nicht erinnert (RPG Maker XP).",
+      "page": "https://tiredlyrebird.itch.io/without-me",
+      "icon": "https://img.itch.zone/aW1nLzE5OTcwNTIxLnBuZw==/315x250%23c/cn38kW.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://tiredlyrebird.itch.io/without-me"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "traumerei-1",
+      "route": "library",
+      "title": "Träumerei Chapter 1",
+      "developer": "Veynn",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Erstes Kapitel der düsteren Abenteuerreihe Träumerei (RPG Maker VX Ace).",
+      "page": "https://veynn.itch.io/traumerei-chapter-1",
+      "icon": "https://img.itch.zone/aW1nLzE5MTg4ODkucG5n/315x250%23c/TYVJjJ.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://veynn.itch.io/traumerei-chapter-1"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "traumerei-2",
+      "route": "library",
+      "title": "Träumerei Chapter 2",
+      "developer": "Veynn",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Zweites Kapitel von Träumerei (RPG Maker VX Ace).",
+      "page": "https://veynn.itch.io/traumerei-chapter-2",
+      "icon": "https://img.itch.zone/aW1nLzIzMjYzMDcuanBn/315x250%23c/RIecpG.jpg",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://veynn.itch.io/traumerei-chapter-2"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "traumerei-3",
+      "route": "library",
+      "title": "Träumerei Chapter 3",
+      "developer": "Veynn",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Drittes Kapitel von Träumerei (RPG Maker VX Ace).",
+      "page": "https://veynn.itch.io/trumerei-chapter-3",
+      "icon": "https://img.itch.zone/aW1nLzI4NjE0MTYucG5n/315x250%23c/MpVCIm.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://veynn.itch.io/trumerei-chapter-3"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "traumerei-4",
+      "route": "library",
+      "title": "Träumerei Chapter 4",
+      "developer": "Veynn",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Viertes Kapitel von Träumerei (RPG Maker VX Ace).",
+      "page": "https://veynn.itch.io/trumerei-chapter-4",
+      "icon": "https://img.itch.zone/aW1nLzM3ODc0OTkucG5n/315x250%23c/v9nnxh.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://veynn.itch.io/trumerei-chapter-4"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "city-of-bones",
+      "route": "library",
+      "title": "City of Bones",
+      "developer": "Veynn",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Kurzes Horror-Abenteuer: Pass auf, wohin du trittst (RPG Maker VX Ace).",
+      "page": "https://veynn.itch.io/city-of-bones",
+      "icon": "https://img.itch.zone/aW1nLzE2NjIyNTIucG5n/315x250%23c/NUNMRj.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://veynn.itch.io/city-of-bones"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "invisible-opus",
+      "route": "library",
+      "title": "INVISIBLE OPUS",
+      "developer": "caimluna",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Als Ritter suchst du verlorene Gedichte (RPG Maker VX Ace).",
+      "page": "https://caimluna.itch.io/invisible-opus",
+      "icon": "https://img.itch.zone/aW1nLzI3OTI2NjU1LnBuZw==/315x250%23c/8WSYCP.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://caimluna.itch.io/invisible-opus"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "the-seventh-warrior",
+      "route": "library",
+      "title": "The Seventh Warrior",
+      "developer": "Retro Valley",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Rollenspiel im SNES-Stil (RPG Maker VX Ace).",
+      "page": "https://retro-valley.itch.io/the-seventh-warrior",
+      "icon": "https://img.itch.zone/aW1nLzY4NjM2OTYucG5n/315x250%23c/NXgM6B.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://retro-valley.itch.io/the-seventh-warrior"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "farewell-with-grace",
+      "route": "library",
+      "title": "Farewell, With Grace",
+      "developer": "sunyow",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Abenteuer",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "horror"
+      ],
+      "description": "Düsteres Insel-Abenteuer (RPG Maker VX Ace).",
+      "page": "https://sunyow.itch.io/farewell-with-grace",
+      "icon": "https://img.itch.zone/aW1nLzI0NTg3NTUyLnBuZw==/315x250%23c/cyaAOs.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://sunyow.itch.io/farewell-with-grace"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "predictability-of-fate",
+      "route": "library",
+      "title": "The Predictability of Fate",
+      "developer": "vel-lori",
+      "category": "RPG Maker XP/VX/Ace",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker"
+      ],
+      "description": "Auf der Suche nach einer Priesterin offenbart Zephyr seinem Freund ein Geheimnis (RPG Maker VX Ace).",
+      "page": "https://vel-lori.itch.io/the-predictability-of-fate",
+      "icon": "https://img.itch.zone/aW1nLzk0NDkxNDIucG5n/315x250%23c/EOK2Ng.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://vel-lori.itch.io/the-predictability-of-fate"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "pokemon-rizumu",
+      "route": "library",
+      "title": "Pokémon Rizumu Edition",
+      "developer": "rizumuvt",
+      "category": "Pokémon-Fanspiel",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "pokemon",
+        "fan"
+      ],
+      "description": "Pokémon-Fanspiel (Pokémon Essentials, RPG Maker XP) über Rizumus Geschichte.",
+      "page": "https://rizumuvt.itch.io/pokemon-rizumu-edition",
+      "icon": "https://img.itch.zone/aW1nLzE5MTk4OTQxLnBuZw==/315x250%23c/QsqEsZ.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://rizumuvt.itch.io/pokemon-rizumu-edition"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "pokemon-paracosm",
+      "route": "library",
+      "title": "Pokémon Paracosm",
+      "developer": "enneagon",
+      "category": "Pokémon-Fanspiel",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "pokemon",
+        "fan"
+      ],
+      "description": "Kleines Pokémon-Fanspiel (Pokémon Essentials): eine Reise, um die Zeit anzuhalten.",
+      "page": "https://enneagon.itch.io/pkmn-paracosm",
+      "icon": "https://img.itch.zone/aW1nLzI5ODE2OTkzLnBuZw==/315x250%23c/TvJ%2Bv6.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://enneagon.itch.io/pkmn-paracosm"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "pokemon-princeton",
+      "route": "library",
+      "title": "Princéton: Bluff City Vacations",
+      "developer": "mousewifegames",
+      "category": "Pokémon-Fanspiel",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "pokemon",
+        "fan"
+      ],
+      "description": "Pokémon-Fanabenteuer in Bluff City (Pokémon Essentials).",
+      "page": "https://mousewifegames.itch.io/princeton",
+      "icon": "https://img.itch.zone/aW1nLzExMTY3NDU1LnBuZw==/315x250%23c/WiOOu3.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://mousewifegames.itch.io/princeton"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "pokemon-rex",
+      "route": "library",
+      "title": "Pokémon Rex Version",
+      "developer": "thunderlord582",
+      "category": "Pokémon-Fanspiel",
+      "genres": [
+        "Rollenspiel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "rpgmaker",
+        "pokemon",
+        "fan"
+      ],
+      "description": "Pokémon-Fanspiel auf Basis von Pokémon Essentials.",
+      "page": "https://thunderlord582.itch.io/pokemon-rex-version-v1-6",
+      "icon": "https://img.itch.zone/aW1nLzkwNDEwMzQuanBn/315x250%23c/grQrbb.jpg",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "mkxpz",
+      "engine": "rpgmakerxp",
+      "itch": {
+        "page": "https://thunderlord582.itch.io/pokemon-rex-version-v1-6"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "RPG Maker XP/VX/VX Ace – für Akenos mkxp-z-Runtime (im Vollbuild enthalten, auf der PS5 noch nicht mit einem Spiel bestätigt). Download über die offizielle itch.io-API mit deinem itch.io-Konto; itch.io nennt keine Prüfsumme, Akeno prüft die Größe und erkennt die Engine an den Dateien. Spiele ohne eingebettete Grafiken brauchen das RTP als eigene Kopie (/data/akeno/rtp/xp, vx, vxace)."
+      }
+    },
+    {
+      "id": "ddlc",
+      "route": "library",
+      "title": "Doki Doki Literature Club!",
+      "developer": "Team Salvato",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel",
+        "Psycho-Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn",
+        "horror"
+      ],
+      "description": "Psychologische Horror-Visual-Novel im Gewand einer Schul-Dating-Sim (2017, Ren'Py 6.99).",
+      "page": "https://teamsalvato.itch.io/ddlc",
+      "icon": "https://img.itch.zone/aW1hZ2UvMTA2NTk5LzU4NjAxMi5naWY=/original/%2Fz0let.gif",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://teamsalvato.itch.io/ddlc"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft). Team Salvato verteilt das Spiel kostenlos über itch.io und ddlc.moe."
+      },
+      "age": "Laut Team Salvato nicht für Kinder oder leicht verstörbare Personen (ab 13, Inhaltswarnungen beachten)"
+    },
+    {
+      "id": "butterfly-soup",
+      "route": "library",
+      "title": "Butterfly Soup",
+      "developer": "Brianna Lei",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Visual Novel über queere Mädchen, Baseball und erste Liebe (2017).",
+      "page": "https://brianna-lei.itch.io/butterfly-soup",
+      "icon": "https://img.itch.zone/aW1hZ2UvMTQzODk5LzgzMTY0OC5wbmc=/315x250%23c/Q6ST2A.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://brianna-lei.itch.io/butterfly-soup"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "hello-charlotte-hg",
+      "route": "library",
+      "title": "Hello Charlotte: Heaven's Gate",
+      "developer": "etherane",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel",
+        "Horror"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn",
+        "horror"
+      ],
+      "description": "Ableger der Hello-Charlotte-Reihe als Visual Novel (2018).",
+      "page": "https://etherane.itch.io/hg",
+      "icon": "https://img.itch.zone/aW1hZ2UvMjY5MjE3LzE0OTQ5NDQucG5n/315x250%23c/N7x8Vv.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://etherane.itch.io/hg"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "one-night-hot-springs",
+      "route": "library",
+      "title": "one night, hot springs",
+      "developer": "npckc",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Kurze Visual Novel: Eine junge trans Frau besucht mit einer Freundin ein Onsen (2018).",
+      "page": "https://npckc.itch.io/one-night-hot-springs",
+      "icon": "https://img.itch.zone/aW1hZ2UvMjI2OTM3LzEwNzcwMDcucG5n/315x250%23c/b4hXQk.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://npckc.itch.io/one-night-hot-springs"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "dawn-chorus",
+      "route": "library",
+      "title": "Dawn Chorus",
+      "developer": "Dawn Chorus Team",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Queere Romantik-Visual-Novel (2020).",
+      "page": "https://dawn-chorus.itch.io/dawn-chorus",
+      "icon": "https://img.itch.zone/aW1nLzIyNjc4MTkwLmdpZg==/original/hWWLn3.gif",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://dawn-chorus.itch.io/dawn-chorus"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "cryptid-crush",
+      "route": "library",
+      "title": "Cryptid Crush",
+      "developer": "Drowsy Drake Studios",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Von Pen-&-Paper-Rollenspielen inspirierte Kryptiden-Dating-Sim (2020).",
+      "page": "https://drowsy-drake-studios.itch.io/cryptid-crush",
+      "icon": "https://img.itch.zone/aW1nLzc3ODExNzYucG5n/315x250%23c/7KnUQC.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://drowsy-drake-studios.itch.io/cryptid-crush"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "starry-flowers",
+      "route": "library",
+      "title": "Starry Flowers",
+      "developer": "NomNomNami",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Kurze Visual Novel über zwei Hexenjungen, die sich verlieben (2021).",
+      "page": "https://nomnomnami.itch.io/starry-flowers",
+      "icon": "https://img.itch.zone/aW1nLzUzMDcyMzMucG5n/315x250%23c/fgEBtz.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://nomnomnami.itch.io/starry-flowers"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "stillwater",
+      "route": "library",
+      "title": "Stillwater",
+      "developer": "Studio Clump",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel",
+        "Krimi"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Privatdetektiv Hugo Laurent gerät in ein trübes Rätsel (2021).",
+      "page": "https://studioclump.itch.io/stillwater",
+      "icon": "https://img.itch.zone/aW1nLzcxMDA5MTIuZ2lm/original/IochNk.gif",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://studioclump.itch.io/stillwater"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "error143",
+      "route": "library",
+      "title": "ERROR143",
+      "developer": "Jenny Pham",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Voll vertonte Rivals-to-Lovers-Visual-Novel (2022, vermutlich Ren'Py 7 oder 8).",
+      "page": "https://jennyvipham.itch.io/error143",
+      "icon": "https://img.itch.zone/aW1nLzIyNDEzNzA3LnBuZw==/315x250%23c/su4fdE.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://jennyvipham.itch.io/error143"
+      },
+      "compat": {
+        "status": "untested",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "just-kiss-him-already",
+      "route": "library",
+      "title": "Just Kiss Him Already!",
+      "developer": "ekkoberry",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Hilf zwei Jungen, endlich zusammenzukommen (2022, vermutlich Ren'Py 8).",
+      "page": "https://ekkoberry.itch.io/just-kiss-him-already",
+      "icon": "https://img.itch.zone/aW1nLzk5MjcxNjUucG5n/315x250%23c/q8Rc3F.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://ekkoberry.itch.io/just-kiss-him-already"
+      },
+      "compat": {
+        "status": "untested",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "just-kiss-her-already",
+      "route": "library",
+      "title": "Just Kiss Her Already!",
+      "developer": "ekkoberry",
+      "category": "Visual Novel",
+      "genres": [
+        "Visual Novel"
+      ],
+      "tags": [
+        "singleplayer",
+        "indie",
+        "itch",
+        "vn"
+      ],
+      "description": "Hilf zwei Mädchen, endlich zusammenzukommen (2023, vermutlich Ren'Py 8).",
+      "page": "https://ekkoberry.itch.io/just-kiss-her-already",
+      "icon": "https://img.itch.zone/aW1nLzExNDYxMjM3LnBuZw==/315x250%23c/84dAKO.png",
+      "controller": "DualSense über die Runtime (Tastaturbelegung des Spiels)",
+      "online": "Kein Online-Modus",
+      "needs_runtime": "renpy",
+      "engine": "renpy",
+      "itch": {
+        "page": "https://ekkoberry.itch.io/just-kiss-her-already"
+      },
+      "compat": {
+        "status": "untested",
+        "note": "Ren'Py-Visual-Novel – Akenos Ren'Py-7-Runtime (im Vollbuild, auf der PS5 noch nicht mit einem Spiel bestätigt) spielt Ren'Py 6.99 und 7.x; Ren'Py-8-Builds laufen noch nicht. Die Version erkennt Akeno beim Installieren an den Dateien. Download über die offizielle itch.io-API mit deinem itch.io-Konto (keine Prüfsumme von itch.io, Größe geprüft)."
+      }
+    },
+    {
+      "id": "shattered-pixel-dungeon",
+      "route": "library",
+      "title": "Shattered Pixel Dungeon",
+      "developer": "Shattered Pixel (Evan Debenham)",
+      "category": "Roguelike",
+      "genres": [
+        "Roguelike",
+        "Dungeon-Crawler"
+      ],
+      "tags": [
+        "singleplayer",
+        "open-source",
+        "indie"
+      ],
+      "license": "GPL-3.0",
+      "description": "Freier, rundenbasierter Roguelike-Dungeon-Crawler auf Basis von Pixel Dungeon.",
+      "online": "Kein Online-Modus",
+      "controller": "Gamepad-Unterstützung im Spiel",
+      "page": "https://shatteredpixel.com/",
+      "needs_runtime": "java",
+      "engine": "java",
+      "icon": "https://raw.githubusercontent.com/00-Evan/shattered-pixel-dungeon/0fbf411d7e785c4cd99e2459d5361e2c534d65f6/desktop/src/main/assets/icons/icon_256.png",
+      "github": {
+        "repo": "00-Evan/shattered-pixel-dungeon",
+        "asset": "ShatteredPD-*-Java.jar"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Offizielle Desktop-JAR aus der neuesten GitHub-Veröffentlichung, mit GitHubs SHA-256 geprüft. libGDX mit LWJGL3 (OpenGL) in Akenos Java-Runtime – auf der PS5 noch nicht getestet."
+      }
+    },
+    {
+      "id": "unciv",
+      "route": "library",
+      "title": "Unciv",
+      "developer": "yairm210 und Mitwirkende",
+      "category": "Strategie",
+      "genres": [
+        "Rundenstrategie",
+        "4X"
+      ],
+      "tags": [
+        "singleplayer",
+        "multiplayer",
+        "online",
+        "open-source"
+      ],
+      "license": "MPL-2.0",
+      "description": "Freies Rundenstrategie-Spiel im Stil von Civilization V, mit Mods und Online-Mehrspieler.",
+      "online": "Optional: Mehrspieler über den offiziellen Unciv-Server (Dropbox-freier Server der Entwickler)",
+      "controller": "Maus empfohlen",
+      "page": "https://github.com/yairm210/Unciv",
+      "needs_runtime": "java",
+      "engine": "java",
+      "icon": "https://raw.githubusercontent.com/yairm210/Unciv/af2bdcf467ac325979f95eacf221846874b93472/android/uncivicon-playstore.png",
+      "github": {
+        "repo": "yairm210/Unciv",
+        "asset": "Unciv.jar"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Offizielle Desktop-JAR (Unciv.jar) aus der neuesten GitHub-Veröffentlichung, mit GitHubs SHA-256 geprüft. libGDX mit LWJGL3 (OpenGL) in Akenos Java-Runtime – auf der PS5 noch nicht getestet."
+      }
+    },
+    {
+      "id": "cataclysm-dda",
+      "route": "library",
+      "title": "Cataclysm: Dark Days Ahead",
+      "developer": "CleverRaven und Mitwirkende",
+      "category": "Roguelike",
+      "genres": [
+        "Roguelike",
+        "Survival"
+      ],
+      "tags": [
+        "singleplayer",
+        "open-source"
+      ],
+      "license": "CC BY-SA 3.0",
+      "description": "Rundenbasiertes Survival-Roguelike in einer postapokalyptischen Welt.",
+      "online": "Kein Online-Modus",
+      "controller": "Tastatur nötig (sehr viele Tastenbefehle)",
+      "page": "https://cataclysmdda.org/",
+      "needs_runtime": "windows",
+      "engine": "windows",
+      "icon": "https://raw.githubusercontent.com/CleverRaven/Cataclysm-DDA/49eef965a8bda40b876d090a11253bfb122c8b31/build-data/osx/AppIcon.iconset/icon_512x512.png",
+      "github": {
+        "repo": "CleverRaven/Cataclysm-DDA",
+        "asset": "cdda-windows-with-graphics-x64-*.zip"
+      },
+      "compat": {
+        "status": "experimental",
+        "note": "Offizielles Windows-ZIP mit Grafik (SDL2, Software-Rendering möglich) aus der neuesten stabilen GitHub-Veröffentlichung, mit GitHubs SHA-256 geprüft. Für Akenos Windows-Runtime – auf der PS5 noch nicht getestet; ohne Tastatur kaum spielbar."
+      }
+    },
+    {
+      "id": "teeworlds",
+      "route": "library",
+      "title": "Teeworlds",
+      "developer": "Teeworlds-Team",
+      "category": "Shooter",
+      "genres": [
+        "2D-Shooter",
+        "Plattformspiel"
+      ],
+      "tags": [
+        "online",
+        "multiplayer",
+        "open-source"
+      ],
+      "license": "Zlib (Code), CC BY-SA 3.0 (Daten)",
+      "version": "0.7.5",
+      "description": "Schneller 2D-Mehrspieler-Shooter mit Enterhaken, Teams und Capture the Flag.",
+      "online": "Offizielle Masterserver und Community-Server",
+      "controller": "Maus und Tastatur empfohlen",
+      "page": "https://www.teeworlds.com/",
+      "needs_runtime": "windows",
+      "engine": "windows",
+      "icon": "https://raw.githubusercontent.com/teeworlds/teeworlds/5d682733e482950f686663c129adc4b751c8d790/datasrc/ui/gui_logo.png",
+      "download": "https://github.com/teeworlds/teeworlds/releases/download/0.7.5/teeworlds-0.7.5-win64.zip",
+      "sha256": "83cd75884a0e8339b4910da1bfe4d737af794d35600cd065e7c2222750b37585",
+      "size": 10255484,
+      "compat": {
+        "status": "experimental",
+        "note": "Offizielles Windows-64-ZIP der Version 0.7.5 aus der GitHub-Veröffentlichung von teeworlds/teeworlds; SHA-256 und Größe im Katalog festgelegt (von Akeno beim Erstellen des Katalogs geprüft). SDL2 mit OpenGL in Akenos Windows-Runtime – auf der PS5 noch nicht getestet. Der Linux-Build braucht libX11 und freetype, die Akenos Linux-Runtime nicht bereitstellt. Online nur auf Servern der offiziellen Serverliste."
       }
     }
   ]

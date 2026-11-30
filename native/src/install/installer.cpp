@@ -682,11 +682,15 @@ bool Installer::finish_library(Entry &entry, const std::string &archive, const s
     const std::string unpacked = fs::join(job_dir, "game");
     // --- Windows runtime: one Windows program or installer (an itch.io "setup.exe") is the game
     // folder's only file; the play mode runs an installer silently (play/wine_launch.cpp).
-    if (game.format == "exe")
+    // --- catalog: a Java game published as one .jar (Mindustry, Shattered Pixel Dungeon) stays one file ---
+    const bool single_jar = game.format == "jar";
+    // --- end catalog
+    if (game.format == "exe" || single_jar)
     {
         std::string name = fs::leaf(game.asset_name);
-        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ".exe") || name.find('\\') != std::string::npos)
-            name = "setup.exe";
+        const char *ending = single_jar ? ".jar" : ".exe";
+        if (name.empty() || name[0] == '.' || !ends_with(lower(name), ending) || name.find('\\') != std::string::npos)
+            name = single_jar ? "game.jar" : "setup.exe";
         if (!fs::make_dirs(unpacked) || !fs::rename(archive, fs::join(unpacked, name)))
         {
             error = "Das Programm kann nicht in den Spielordner gelegt werden";

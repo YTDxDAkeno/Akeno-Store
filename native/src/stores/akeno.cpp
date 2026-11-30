@@ -221,6 +221,9 @@ bool akeno_catalog(std::string_view text, std::vector<Game> &out, std::string &e
             game.size = static_cast<std::uint64_t>(std::max<std::int64_t>(0, entry["size"].integer()));
             game.profile = "akeno-" + key;
             game.engine_hint = entry.str("engine");
+            // A direct download that is one Java archive (kept as a file, not unpacked).
+            if (lower(entry.str("format")) == "jar" || ends_with(lower(game.artifact_url), ".jar"))
+                game.format = "jar";
             // Or the official GitHub release, resolved on the console when the player installs it
             // (GitHub's SHA-256 digest; the size GitHub states for older assets without one).
             const json::Value github = entry["github"];
@@ -315,7 +318,12 @@ class AkenoCatalog final : public Provider
             return itch::resolve_install(context, game, error);
         if (game.source_repo.empty())
             return Provider::resolve(context, game, error);
-        return resolve_github_latest(context, game.source_repo, game.asset_name, game, error, true);
+        if (!resolve_github_latest(context, game.source_repo, game.asset_name, game, error, true))
+            return false;
+        // A Java game published as one .jar is kept as that file (Installer::finish_library).
+        if (ends_with(lower(game.asset_name), ".jar"))
+            game.format = "jar";
+        return true;
     }
 
     bool refresh(ProviderContext &context, std::vector<Game> &out, std::string &error) override
