@@ -404,13 +404,11 @@ Compat App::shown_compat(const Game &game, std::string *note) const
             state = "Akenos HTML5-Runtime ist enthalten, kann Online-Spiele aber noch nicht starten (WebSockets und "
                     "WebGL fehlen).";
         else
-        {
-            state = "Akenos " + runtime_name(needed) + "-Runtime ist in diesem Build enthalten. Der Katalog hinterlegt "
-                    "für dieses Spiel noch keinen Download; eigene Spieldateien lassen sich über Bibliothek → "
+            // The runtime is there, but this entry has no download Akeno may fetch: not "experimental",
+            // the player cannot try it from the store (console test 30.11.2026).
+            state = "Akenos " + runtime_name(needed) + "-Runtime ist in diesem Build enthalten, aber für dieses Spiel "
+                    "gibt es keinen Download, den Akeno laden darf. Eigene Spieldateien lassen sich über Bibliothek → "
                     "Eigene Spieldateien einrichten.";
-            if (shown == Compat::Incompatible)
-                shown = Compat::Experimental;
-        }
         if (note)
             *note = game.compat_note.empty() ? state : state + " " + game.compat_note;
         return shown;
@@ -1977,12 +1975,12 @@ void App::draw_tile(const Game &game, float x, float y, float size, bool focused
     else if (game.access == Access::Install && game.runtime == "akeno")
         badge = game.engine_hint == "rpgmaker2k" ? "RPG Maker · Akeno" : "Akeno-Runtime", fill = theme::accent.with_alpha(0.95f);
     else if (game.access == Access::Runtime)
-        badge = play::runtime_built("html5") ? "HTML5 · online fehlt" : "HTML5 · fehlt";
+        badge = "Nur online im Browser";
     else if (game.access == Access::Upcoming)
         badge = "Demnächst";
     else if (game.access == Access::External)
         badge = game.has_tag("giveaway")                                  ? "Gratis · PC"
-                : shown_compat(game, nullptr) == Compat::Experimental       ? "Experimentell"
+                : !needed_runtime(game).empty() && play::runtime_built(needed_runtime(game)) ? "Ohne Download"
                                                                             : "Nicht unterstützt";
     if (!badge.empty())
         draw_badge(badge, r.x + 12, r.y + 12, fill, ink);

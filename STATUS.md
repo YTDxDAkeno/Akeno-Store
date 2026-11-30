@@ -9,6 +9,17 @@ Legende: ✅ erreicht · ⬜ offen · — nicht zutreffend
 im Spielmodus neu, eine eingebaute Runtime spielt das Spiel. Weiterleitungen an andere Apps
 (Browser, MihawkOS, Emulator-Apps) gibt es nicht mehr ([docs/RUNTIMES.md](docs/RUNTIMES.md)).
 
+**Konsolentest `01.006.005` (Nutzer, 30. November 2026):**
+
+- **RPG-Maker-2000/2003-Spiele laufen auf der PS5** (erste auf der Konsole spielbare Runtime).
+- **OpenGL-Test bestanden:** Mesa 26.2.0, „4.6 (Compatibility Profile)“, PS5 AGC, 300 Bilder in 5,07 s,
+  Pixel korrekt (über EGL direkt; der SDL-Weg lehnte den Kontext ab: „G19 SDL requires one unshared OpenGL
+  context with default flags“).
+- Hub startet mit allen Runtimes (Wine, Linux, HTML5, Java, GL, mkxp-z, Ren'Py 7).
+- Doki Doki Literature Club (Ren'Py 7) stürzt beim Start ab; letzte Zeile „Ren'Py 7 starting“, davor
+  `chdir … failed`. `/data access: no enabler answered` – etaHEN beantwortet die Freigabe nicht.
+- Windows-Spiele und HTML5 weiter ohne Erfolg; Hauptmenü-Kacheln erscheinen nicht.
+
 **Konsolentest `01.006.002` (Nutzer, 29. November 2026):**
 
 - **Windows-Runtime auf der Konsole eingerichtet:** Komponente geladen, der Präfix entstand im Hub ohne PC
