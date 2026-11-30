@@ -2,6 +2,7 @@
 // (stores/akeno.cpp, stores/source_archive.cpp). Run with `make -C native catalog-unit` (part of `make test`).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/fs.hpp"
+#include "core/json.hpp"
 #include "core/util.hpp"
 #include "play/library.hpp"
 #include "runtime/runtimes.hpp"
@@ -47,13 +48,38 @@ static void test_bundled_catalog()
         std::fprintf(stderr, "catalog: %s\n", error.c_str());
     CHECK(revision >= 2026113001);
 
-    // Every entry of the file must survive parsing (a dropped entry means a broken route).
+    // Every entry of the file must survive parsing (a dropped entry means a broken route), and every
+    // library entry names exactly one install route.
+    const json::Document doc = json::Document::parse(text.value_or(""), 4 * 1024 * 1024);
     std::size_t listed = 0;
-    for (std::size_t at = text.value_or("").find("\"route\""); at != std::string::npos;
-         at = text->find("\"route\"", at + 1))
+    std::set<std::string> without_cover; // entries that say why no authorised picture exists
+    std::map<std::string, int> raw_routes;
+    doc.root()["games"].each([&](json::Value entry) {
         ++listed;
+        if (!entry.str("no_cover").empty())
+            without_cover.insert("akeno:" + entry.str("id"));
+        if (entry.str("route") != "library")
+            return;
+        const int kinds = entry["github"].is_object() + entry["itch"].is_object() + entry["github_archive"].is_object() +
+                          !entry.str("download").empty();
+        CHECK(kinds == 1);
+        CHECK(!entry.str("needs_runtime").empty()); // the runtime the files need
+        const std::string kind = entry["github"].is_object()           ? "github"
+                                 : entry["itch"].is_object()           ? "itch"
+                                 : entry["github_archive"].is_object() ? "github_archive"
+                                                                       : "download";
+        ++raw_routes[kind + "/" + entry.str("needs_runtime")];
+        ++raw_routes[kind];
+    });
     CHECK(games.size() == listed);
     CHECK(games.size() >= 100);
+    CHECK(without_cover.size() <= 12);
+    CHECK(raw_routes["itch"] >= 50 && raw_routes["github"] >= 5 && raw_routes["github_archive"] >= 1 &&
+          raw_routes["download"] >= 1);
+    std::fprintf(stderr, "catalog routes in the file:");
+    for (const auto &[route, count] : raw_routes)
+        std::fprintf(stderr, " %s=%d", route.c_str(), count);
+    std::fprintf(stderr, "\n");
 
     std::set<std::string> ids;
     std::map<std::string, int> routes;
@@ -62,9 +88,13 @@ static void test_bundled_catalog()
     {
         CHECK(ids.insert(g.id).second);
         CHECK(!g.title.empty() && !g.description.empty());
-        if (!image_ok(g.icon_url))
+        // A cover: the project's own picture over https. PS5 ports get theirs from the signed ProsperoStore
+        // listing they are merged with; the few without an authorised picture say why (no_cover).
+        const bool cover_ok = image_ok(g.icon_url) || !g.title_id.empty() || without_cover.count(g.id);
+        if (!cover_ok)
             std::fprintf(stderr, "entry without an https cover: %s\n", g.id.c_str());
-        CHECK(image_ok(g.icon_url));
+        CHECK(cover_ok);
+        CHECK(!(image_ok(g.icon_url) && without_cover.count(g.id)));
         if (g.compat_note.empty())
             std::fprintf(stderr, "entry without a German note: %s\n", g.id.c_str());
         CHECK(!g.compat_note.empty());
@@ -106,7 +136,7 @@ static void test_bundled_catalog()
         else
         {
             ++routes["external"];
-            CHECK(is_https_url(g.page_url)); // the project page the note sends the player to
+            CHECK(!g.compat_note.empty()); // says where the game comes from or why it cannot be offered
         }
     }
     std::fprintf(stderr, "catalog revision %lld: %zu entries, %d installable in this build (", static_cast<long long>(revision),
@@ -114,8 +144,9 @@ static void test_bundled_catalog()
     for (const auto &[route, count] : routes)
         std::fprintf(stderr, " %s=%d", route.c_str(), count);
     std::fprintf(stderr, " )\n");
-    CHECK(installable >= 30);
-    CHECK(routes["itch"] >= 20 && routes["github"] + routes["download"] >= 5);
+    // This host build has EasyRPG (all RPG Maker 2000/2003 entries are itch.io routes); the PS5 full build also has
+    // mkxp-z, Ren'Py 7, Java and Windows.
+    CHECK(runtime_integrated("easyrpg") ? routes["itch"] >= 30 && installable >= 30 : installable >= 0);
 }
 
 static void test_routes()

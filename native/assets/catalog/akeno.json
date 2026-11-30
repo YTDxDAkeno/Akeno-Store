@@ -295,7 +295,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Online-Browserspiel mit WebGL: braucht Akenos HTML5-Runtime."
-      }
+      },
+      "no_cover": "Kein öffentlicher Quelltext; das Logo liegt nur auf tetr.io, das sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "stendhal",
@@ -529,7 +530,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Kein PS5-Port. Die Engine Quake3e gibt es nativ im ProsperoStore (PPSA99319); ob sie die OpenArena-Daten lädt, ist nicht geprüft."
-      }
+      },
+      "no_cover": "Die OpenArena-Quellen enthalten nur das Quake-III-Symbol von ioquake3, kein eigenes Logo."
     },
     {
       "id": "warfork",
@@ -553,6 +555,7 @@
         "status": "incompatible",
         "note": "Nur über Steam erhältlich; Steam-Spiele bleiben an das Steam-Konto gebunden. Braucht Akenos Windows-Runtime."
       },
+      "page": "https://github.com/Warfork/warfork-qfusion",
       "icon": "https://raw.githubusercontent.com/Warfork/warfork-qfusion/db4227ab685bd149f3f0163c40725228bf04513f/assets/data0_21pure/gfx/ui/loadinglogo.png"
     },
     {
@@ -744,7 +747,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime. Akeno lädt nichts herunter."
-      }
+      },
+      "no_cover": "Kein öffentliches Bild außerhalb der Projektseite, die sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "toontown-corporate-clash",
@@ -769,7 +773,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Nur mit dem offiziellen Launcher und Konto. Braucht Akenos Windows-Runtime."
-      }
+      },
+      "no_cover": "Kein öffentliches Bild außerhalb der Projektseite, die sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "the-mana-world",
@@ -822,7 +827,8 @@
       "compat": {
         "status": "incompatible",
         "note": "Eigener PC-Client mit Konto; Engine und Bedingungen für andere Laufzeitumgebungen sind von hier aus nicht prüfbar (pokemonrevolution.net war nicht erreichbar). Kandidat für Akenos Windows-Runtime. Akeno lädt nichts herunter."
-      }
+      },
+      "no_cover": "Kein öffentliches Bild außerhalb der Projektseite, die sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-blaze-online",
@@ -846,7 +852,8 @@
       "compat": {
         "status": "untested",
         "note": "Fanprojekt; Verfügbarkeit und Client nicht geprüft. Akeno lädt nichts herunter."
-      }
+      },
+      "no_cover": "Kein öffentliches Bild außerhalb der Projektseite, die sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-infinite-fusion",
@@ -898,7 +905,8 @@
       "compat": {
         "status": "experimental",
         "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
-      }
+      },
+      "no_cover": "Bilder nur auf p-insurgence.com, das sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-reborn",
@@ -920,7 +928,8 @@
       "compat": {
         "status": "experimental",
         "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
-      }
+      },
+      "no_cover": "Bilder nur auf rebornevo.com, das sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-rejuvenation",
@@ -942,7 +951,8 @@
         "status": "experimental",
         "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
       },
-      "page": "https://www.rebornevo.com/rejuvdown/"
+      "page": "https://www.rebornevo.com/rejuvdown/",
+      "no_cover": "Bilder nur auf rebornevo.com, das sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-xenoverse",
@@ -964,7 +974,8 @@
         "status": "experimental",
         "note": "RPG Maker XP (Pokémon Essentials). Download nur auf der Projektseite der Entwickler (kein fester Download mit Größe oder Prüfsumme, den Akeno prüfen könnte). Den entpackten Spielordner per FTP nach /data/akeno/games kopieren; Akeno erkennt ihn unter Bibliothek → Eigene Spieldateien und startet ihn mit der mkxp-z-Runtime (im Vollbuild, auf der PS5 noch nicht mit diesem Spiel getestet)."
       },
-      "page": "https://www.xenoverse.it/"
+      "page": "https://www.xenoverse.it/",
+      "no_cover": "Bilder nur auf xenoverse.it, das sich für den Katalog nicht prüfen ließ."
     },
     {
       "id": "pokemon-uranium",
@@ -985,7 +996,8 @@
       "compat": {
         "status": "untested",
         "note": "Die Entwickler haben den offiziellen Download 2016 eingestellt. Akeno nennt und bietet keine Quelle."
-      }
+      },
+      "no_cover": "Das Projekt wird nicht mehr verteilt; Akeno nennt weder Quelle noch Bild."
     },
     {
       "id": "space-funeral",
