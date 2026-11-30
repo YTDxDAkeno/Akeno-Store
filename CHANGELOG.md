@@ -1,5 +1,13 @@
 # Änderungen
 
+## 01.006.007 – Größerer Akeno-Katalog
+
+- **Katalog von 38 auf 108 Einträge**, 75 davon mit echtem Download: 35 RPG-Maker-2000/2003-Fangames, 20 RPG-Maker-XP/VX/Ace- und Pokémon-Essentials-Spiele, 11 Ren'Py-Visual-Novels (über das itch.io-Konto), Pokémon Infinite Fusion, Mindustry, Shattered Pixel Dungeon, Unciv, SRB2, Luanti, OpenRA, Cataclysm: DDA und Teeworlds. Alle Quellen sind die Seiten der Entwickler; keine Spiegel, keine ROMs.
+- **Neue Installationswege:** itch.io-Seiten aus dem Katalog laufen über die offizielle itch.io-API mit dem eigenen Konto; GitHub-Quellarchive werden an einen Commit gebunden und geprüft; einzelne `.jar`-Dateien bleiben unverändert.
+- **Titelbilder:** 97 Bildadressen geprüft; 11 Einträge ohne erreichbares offizielles Bild sind begründet markiert.
+- Reborn, Rejuvenation, Insurgence und Xenoverse bleiben ohne Direktdownload, weil die Entwickler nur auf eigenen Seiten ohne prüfbare Datei anbieten.
+- Kein Eintrag ist auf der PS5 gestartet worden.
+
 ## 01.006.006 – Rechte im Spielmodus ohne etaHEN-Befehlsserver
 
 - **Lapy-Hilfsprogramm:** antwortet etaHEN nicht, schickt Akeno den Lapy-JB-Daemon (MIT, aus Quellen
